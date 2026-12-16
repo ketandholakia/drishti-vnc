@@ -3,8 +3,8 @@
 A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3.
 
 **Status:** phase 2. The Gradle project, JNI wrapper, session ViewModel, test
-screen, About screen and tests are written. The `native` workflow is green on
-GitHub Actions (run 49816934661, commit `7d14a0b`):
+screen, About screen and tests are written. The `native` workflow runs on every
+push and pull request and is green on GitHub Actions:
 
 - `android`: installs NDK 29.0.14206865, CMake 3.22.1,
   `platforms;android-37.1` and build-tools 36.0.0, runs the JVM unit tests,
@@ -15,9 +15,10 @@ GitHub Actions (run 49816934661, commit `7d14a0b`):
 - `host-smoke`: builds the Linux host binary against OpenSSL 3.5.5 and
   libjpeg-turbo 3.1.3 and passes the 20-cycle connect/click/disconnect test
   against TigerVNC and x11vnc.
-
-The instrumented test still needs a device or emulator with a real VNC server;
-nothing has been exercised on an Android device yet.
+- `emulator` (matrix): runs `VncSessionInstrumentedTest` on a KVM-accelerated
+  x86_64 emulator against TigerVNC and x11vnc started on the runner host, for
+  API 26 (minSdk, 4 KB pages) and API 37.0 on a 16 KB page-size system image
+  (the test step asserts the guest reports a 16384-byte page size).
 
 ## Modules
 
@@ -65,7 +66,8 @@ x11vnc (needs the packages listed in the workflow):
 
 Instrumented test (connect, first frame, left click, disconnect, then 20
 reconnects checking for leftover native threads and native-heap growth). It is
-skipped unless a server is supplied through instrumentation arguments:
+skipped unless a server is supplied through instrumentation arguments; the
+password is always supplied as an argument, never compiled into the test:
 
     adb shell am instrument -w \
       -e vncHost 10.0.2.2 -e vncPort 5900 -e vncPassword secret \
@@ -76,6 +78,45 @@ skipped unless a server is supplied through instrumentation arguments:
 16 KB page alignment of the packaged libraries:
 
     bash scripts/check-16kb.sh app/build/outputs/apk/debug/app-debug.apk
+
+### Emulator CI job
+
+`emulator` in `.github/workflows/native.yml` runs on `ubuntu-24.04` with KVM
+enabled through the usual udev rule for `/dev/kvm`.
+
+| Matrix entry | API level | System image | Emulator channel | AVD settings |
+|---|---|---|---|---|
+| `api26` | 26 (minSdk) | `system-images;android-26;google_apis;x86_64` | stable | default profile, 2 cores |
+| `api37-16k` | `37.0` | `system-images;android-37.0;google_apis_ps16k;x86_64` | canary | `pixel_7_pro`, 4 GB RAM, 8 GB data partition, `-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator` |
+
+- Why these images: API 26 is `minSdk` and its `google_apis` x86_64 image is
+  the smallest 64-bit image at that level. API 37.0 matches the `targetSdk`
+  major level; `google_apis_ps16k` is the only Google APIs variant published
+  with 16 KB pages for API 37 (API 37 has no ATD image, and is published only
+  as minor versions, hence the quoted `"37.0"`).
+- The 16 KB AVD would not finish booting with the default (profile-less,
+  ~1.5 GB) hardware; it boots with the settings above. The test step runs
+  `adb shell getconf PAGESIZE` first and fails unless the guest reports 16384.
+- Servers: `scripts/start-vnc-servers.sh` starts TigerVNC (`:71`, port 5971,
+  VncAuth) and `x11vnc` on Xvfb (`:72`, port 5972), both on `127.0.0.1`, with
+  a 1024x768 generated photo set as the root background. The emulator reaches
+  them through `10.0.2.2`. The throwaway password is the job-level
+  `VNC_PASSWORD` (`drishti1`, same as the host smoke test).
+- `scripts/run-emulator-tests.sh` runs `:app:connectedDebugAndroidTest` once
+  per server, passing `vncHost=10.0.2.2`, `vncPort` and `vncPassword` as
+  `android.testInstrumentationRunnerArguments.*` Gradle properties (AGP passes
+  them to the runner as `-e`). It stops the emulator itself at the end because
+  the emulator's `crashpad_handler` can otherwise outlive the emulator and
+  keep `android-emulator-runner` from finishing after the tests passed.
+- Caching: `actions/cache@v6.1.0` keeps `~/.gradle/caches` and
+  `~/.gradle/wrapper` keyed on the Gradle files, and the AVD
+  (`~/.android/avd/*`, `~/.android/adb*`) keyed on AVD name, API level and
+  target. On a cache miss a first `android-emulator-runner` step boots the AVD
+  once so its quickboot snapshot is saved. Animations are disabled on the test
+  step (`disable-animations: true`).
+- On failure the job uploads `emulator-<entry>-failure`: `artifacts/` (logcat,
+  crash log, tombstones pulled from `/data/tombstones`, and the connected-test
+  results/reports copied after each server run) plus the Gradle report paths.
 
 ## Pinned versions
 
@@ -99,6 +140,10 @@ skipped unless a server is supplied through instrumentation arguments:
 | kotlinx-coroutines | 1.11.0 |
 | JUnit | 4.13.2 |
 | androidx.test ext-junit / runner / rules / espresso | 1.3.0 / 1.7.0 / 1.7.0 / 3.7.0 |
+| GitHub Actions: checkout / setup-java / upload-artifact / cache | v7.0.1 / v6.3.0 / v7.0.2 / v6.1.0 |
+| reactivecircus/android-emulator-runner | v2.38.0 |
+| Emulator package | latest on `stable` (37.3.10.0 for API 26) or `canary` (37.4.4 for API 37), not version-pinned |
+| CI system images | `android-26;google_apis;x86_64`, `android-37.0;google_apis_ps16k;x86_64` |
 
 The OpenSSL and libjpeg-turbo versions are the ones the 20-cycle
 TigerVNC/x11vnc host test was last run with; they were not bumped for Android.
@@ -131,6 +176,17 @@ official 3.1.3 release tarball digest.
 - The desktop resize event is emitted from the native `MallocFrameBuffer`
   override (LibVNCClient has no public resize callback), and
   `FramebufferUpdated` is coalesced to one event per server update message.
+- **Android 17 local network permission.** Apps targeting SDK 37 are blocked
+  from connecting to local-network addresses (including the emulator host at
+  `10.0.2.2`) until `ACCESS_LOCAL_NETWORK` is granted. The manifest declares
+  it, the test screen requests it before the first connection on API 37+, and
+  `VncSessionInstrumentedTest` grants it with `GrantPermissionRule` on API 37+
+  because it drives `VncSession` without the UI. This was found by the API 37
+  emulator job: without the grant LibVNCClient logged
+  `ConnectClientToTcpAddr6: connect` / `Unable to connect to VNC server`.
+- The existing `android` and `host-smoke` jobs are unchanged apart from the
+  action version bumps (checkout v7.0.1, setup-java v6.3.0, upload-artifact
+  v7.0.2).
 
 ## Native design
 
