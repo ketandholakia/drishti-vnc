@@ -22,11 +22,23 @@ collect_diagnostics() {
   adb wait-for-device >/dev/null 2>&1 || true
   adb pull /data/tombstones "$OUT/tombstones" >/dev/null 2>&1 || true
 }
+stop_emulator() {
+  # Stop the emulator here instead of leaving it to the action's shutdown:
+  # the emulator's crashpad_handler can outlive it and keep the step's stdio
+  # pipes open, which hangs the action's Node process after the tests passed.
+  adb emu kill >/dev/null 2>&1 || true
+  for _ in $(seq 1 30); do
+    pgrep -f qemu-system >/dev/null 2>&1 || break
+    sleep 1
+  done
+  pkill -f crashpad_handler >/dev/null 2>&1 || true
+}
 finish() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
     collect_diagnostics
   fi
+  stop_emulator
 }
 trap finish EXIT
 
