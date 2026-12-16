@@ -9,12 +9,15 @@ A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3
 | Component | Version |
 |---|---|
 | LibVNCClient | 0.9.15 plus Ubuntu security and CMake 4 patches (`native/patches`) |
-| OpenSSL | 3.5.10 |
-| libjpeg-turbo | 3.2.1 |
+| OpenSSL | 3.5.5 |
+| libjpeg-turbo | 3.1.3 |
 | zlib | from the NDK |
 | NDK | r29 (29.0.14206865) |
 
-Hashes and URLs are in `native/versions.cmake`.
+Hashes and URLs are in `native/versions.cmake`. The OpenSSL hash is the one
+published in `openssl-3.5.5.tar.gz.sha256` on openssl.org; the libjpeg-turbo
+hash is the official 3.1.3 release tarball digest. These are the versions the
+20-cycle TigerVNC/x11vnc host test was run with.
 
 ## Build (Linux, macOS or WSL2; not plain Windows)
 
