@@ -2,7 +2,70 @@
 
 A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3.
 
-**Status:** phase 1, native build only. The Gradle project and app do not exist yet.
+**Status:** phase 2. The Gradle project, JNI wrapper, session ViewModel, test
+screen, About screen and tests are written. The Kotlin/Java sources, the app,
+the instrumented-test sources and the JVM unit tests compile against
+`android-37.1` using Android Studio's JDK. The native superbuild and APK
+packaging need a Unix-like host (OpenSSL), so they cannot be built on this
+Windows machine; `.github/workflows/native.yml` builds the APK for all three
+ABIs on Linux and checks the 16 KB alignment. The instrumented test still needs
+a device or emulator with a real VNC server.
+
+## Modules
+
+| Module | Contents |
+|---|---|
+| `vnc-core` | Java JNI declarations, Kotlin `VncSession`/`VncEvent`, dirty-rect tracking |
+| `native` | CMake superbuild (OpenSSL, libjpeg-turbo, LibVNCClient) and `vnc_jni.c` |
+| `session` | Pure `SessionStateMachine` and the Android `SessionViewModel` |
+| `data` | `SettingsStore` (host/port) |
+| `app` | Compose test screen, `SurfaceView` renderer, About screen |
+
+## Build
+
+Requirements: JDK 17, Android SDK platform `android-37.1`, build-tools 36.0.0,
+NDK 29.0.14206865, CMake 3.22.1, ninja, perl, make, patch, nasm.
+
+    export ANDROID_HOME=/path/to/sdk
+    ./gradlew :app:assembleDebug
+    ./gradlew :app:assembleDebugAndroidTest
+
+The APK is `app/build/outputs/apk/debug/app-debug.apk` and contains
+`lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so`. The native superbuild builds
+OpenSSL, libjpeg-turbo and LibVNCClient for each ABI, so a full build is slow.
+
+### Native-only build (Linux, macOS or WSL2; not plain Windows)
+
+    scripts/build-native.sh            # all three ABIs, then the 16 KB check
+    ABIS=arm64-v8a scripts/build-native.sh
+
+Output: `build/jniLibs/<abi>/libvncclient.so`.
+
+## Tests
+
+JVM unit tests (state machine and first-frame area accounting):
+
+    ./gradlew :vnc-core:testDebugUnitTest :session:testDebugUnitTest
+
+Linux host test, 20 connect/click/disconnect cycles against TigerVNC and
+x11vnc (needs the packages listed in the workflow):
+
+    cmake -S native -B build/host -G Ninja && cmake --build build/host
+    scripts/smoke-test.sh build/host/vnc_smoke
+
+Instrumented test (connect, first frame, left click, disconnect, then 20
+reconnects checking for leftover native threads and native-heap growth). It is
+skipped unless a server is supplied through instrumentation arguments:
+
+    adb shell am instrument -w \
+      -e vncHost 10.0.2.2 -e vncPort 5900 -e vncPassword secret \
+      com.vittix.drishtivnc.test/androidx.test.runner.AndroidJUnitRunner
+
+`10.0.2.2` is the host loopback from the Android emulator.
+
+16 KB page alignment of the packaged libraries:
+
+    bash scripts/check-16kb.sh app/build/outputs/apk/debug/app-debug.apk
 
 ## Pinned versions
 
@@ -12,25 +75,60 @@ A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3
 | OpenSSL | 3.5.5 |
 | libjpeg-turbo | 3.1.3 |
 | zlib | from the NDK |
-| NDK | r29 (29.0.14206865) |
+| Android Gradle plugin | 9.4.1 |
+| Gradle | 9.6.0 |
+| Kotlin / Compose compiler plugin | 2.5.0 |
+| compileSdk / targetSdk / minSdk | 37.1 / 37 / 26 |
+| SDK build-tools | 36.0.0 |
+| NDK | 29.0.14206865 |
+| CMake | 3.22.1 |
+| Compose BOM | 2026.12.00 |
+| AndroidX activity-compose | 1.13.0 |
+| AndroidX lifecycle | 2.11.1 |
+| AndroidX core-ktx | 1.19.1 |
+| kotlinx-coroutines | 1.11.0 |
+| JUnit | 4.13.2 |
+| androidx.test ext-junit / runner / rules / espresso | 1.3.0 / 1.7.0 / 1.7.0 / 3.7.0 |
 
-Hashes and URLs are in `native/versions.cmake`. The OpenSSL hash is the one
-published in `openssl-3.5.5.tar.gz.sha256` on openssl.org; the libjpeg-turbo
-hash is the official 3.1.3 release tarball digest. These are the versions the
-20-cycle TigerVNC/x11vnc host test was run with.
+The OpenSSL and libjpeg-turbo versions are the ones the 20-cycle
+TigerVNC/x11vnc host test was last run with; they were not bumped for Android.
+Hashes and URLs are in `native/versions.cmake`. The OpenSSL hash is from
+`openssl-3.5.5.tar.gz.sha256` on openssl.org; the libjpeg-turbo hash is the
+official 3.1.3 release tarball digest.
 
-## Build (Linux, macOS or WSL2; not plain Windows)
+### Choices that are not covered by a test yet
 
-Install cmake 3.22+, ninja, perl, make, patch, nasm and the NDK, then:
+- **AGP 9.4.1 + Kotlin 2.5.0 + Gradle 9.6.0.** AGP 9.4.1 is the newest stable
+  AGP that Kotlin 2.5.0 documents as fully supported; AGP 9.5.x is newer but
+  outside that range. AGP 9.4 requires Gradle 9.6.0 and JDK 17.
+- **compileSdk 37.1 / targetSdk 37.** Compose 1.13.1 (BOM 2026.12.00)
+  requires a compile SDK of at least 37.1, so the modules set
+  `compileSdk = 37` and `compileSdkMinor = 1`, which selects the SDK package
+  `platforms;android-37.1`. The workflow installs exactly that. `targetSdk`
+  stays at the 37 major level.
+- **Built-in Kotlin.** AGP 9 compiles Kotlin itself, so no
+  `org.jetbrains.kotlin.android` plugin is applied. The Compose plugin at 2.5.0
+  raises AGP's default KGP (2.2.10) to 2.5.0.
+- **AndroidX versions** were checked to exist on Google Maven, but the project
+  has not been compiled with them on this machine.
+- The desktop resize event is emitted from the native `MallocFrameBuffer`
+  override (LibVNCClient has no public resize callback), and
+  `FramebufferUpdated` is coalesced to one event per server update message.
 
-    export ANDROID_HOME=/path/to/sdk
-    scripts/build-native.sh            # all three ABIs, then the 16 KB check
+## Native design
 
-Output: `build/jniLibs/<abi>/libvncclient.so`. Set `ABIS=arm64-v8a` for one ABI.
-
-## Host smoke test (Linux x86_64)
-
-    cmake -S native -B build/host -G Ninja && cmake --build build/host
-    scripts/smoke-test.sh build/host/vnc_smoke
-
-Packages: `tigervnc-standalone-server tigervnc-tools x11vnc xvfb x11-utils imagemagick feh zlib1g-dev`.
+- One `rfbClient` per `VncSession`, on one pthread created on first `start()`.
+- Callbacks are marshalled into a Kotlin `Flow`: `Connected`,
+  `FramebufferUpdated(dirty rect)`, `DesktopResized`, `Error`, `Disconnected`.
+  `FramebufferUpdated` carries the bounding box of all rectangles decoded in one
+  server update; pixel data is copied into the `Bitmap` before the event is sent.
+- Pointer moves are coalesced to the newest position and sent at most once per
+  loop iteration (one server message/frame). Key events go through a small
+  queue. `SendPointerEvent`/`SendKeyEvent` are serialized by a mutex.
+- The framebuffer is allocated by a custom `MallocFrameBuffer` and freed by the
+  wrapper on every exit path, because `rfbClientCleanup()` does not free it and
+  `rfbInitClient()` frees the client when it fails.
+- The password is requested from Kotlin only when LibVNCClient asks for it and
+  is not retained by the wrapper.
+- `FrameProgress` counts the area of the rectangles actually received, so an
+  update carrying only pseudo-encodings is not mistaken for the first frame.
