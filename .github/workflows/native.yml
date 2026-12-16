@@ -81,19 +81,37 @@ jobs:
             api-level: "26"
             target: google_apis
             avd-name: dvnc-api26
+            channel: stable
+            profile: ""
+            ram-size: ""
+            disk-size: ""
+            boot-timeout: "600"
+            emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
             expect-page-size: ""
           # Recent API (same 37 major level as targetSdk) on a 16 KB page-size
           # system image, so the 16 KB build is exercised at runtime.
           # Quoted so YAML keeps "37.0": the SDK package is android-37.0, not 37.
+          # The ps16k image needs a real device profile, 4 GB of RAM and a
+          # larger data partition to finish booting on a CI runner; without
+          # them it stays "device offline" until the boot timeout.
           - name: api37-16k
             api-level: "37.0"
             target: google_apis_ps16k
             avd-name: dvnc-api37-16k
+            channel: canary
+            profile: pixel_7_pro
+            ram-size: 4096M
+            disk-size: 8G
+            boot-timeout: "900"
+            emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator
             expect-page-size: "16384"
     env:
       # Throwaway password for the runner-hosted test servers. The test reads it
       # from the vncPassword instrumentation argument, never from its source.
       VNC_PASSWORD: drishti1
+      # Give the emulator time to write a first-boot snapshot before it is
+      # killed; the default 20 s can truncate the snapshot on slow runners.
+      ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: 120
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -147,7 +165,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ matrix.avd-name }}-${{ matrix.api-level }}-${{ matrix.target }}-v1
+          key: avd-${{ matrix.avd-name }}-${{ matrix.api-level }}-${{ matrix.target }}-v2
 
       - name: Create AVD and generate snapshot for caching
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -156,9 +174,14 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
           arch: x86_64
+          channel: ${{ matrix.channel }}
+          profile: ${{ matrix.profile }}
+          ram-size: ${{ matrix.ram-size }}
+          disk-size: ${{ matrix.disk-size }}
           avd-name: ${{ matrix.avd-name }}
+          emulator-boot-timeout: ${{ matrix.boot-timeout }}
           force-avd-creation: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: ${{ matrix.emulator-options }}
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
 
@@ -170,9 +193,14 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
           arch: x86_64
+          channel: ${{ matrix.channel }}
+          profile: ${{ matrix.profile }}
+          ram-size: ${{ matrix.ram-size }}
+          disk-size: ${{ matrix.disk-size }}
           avd-name: ${{ matrix.avd-name }}
+          emulator-boot-timeout: ${{ matrix.boot-timeout }}
           force-avd-creation: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save ${{ matrix.emulator-options }}
           disable-animations: true
           script: bash scripts/run-emulator-tests.sh
 
