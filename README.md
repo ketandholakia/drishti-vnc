@@ -3,16 +3,21 @@
 A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3.
 
 **Status:** phase 2. The Gradle project, JNI wrapper, session ViewModel, test
-screen, About screen and tests are written. On a Linux host (WSL2 Ubuntu, JDK
-17, Linux build-tools 36.0.0, NDK 29.0.14206865, CMake 3.22.1)
-`./gradlew :app:assembleDebug :app:assembleDebugAndroidTest` succeeds: the
-native superbuild compiles OpenSSL, libjpeg-turbo and LibVNCClient for all
-three ABIs, the APK contains `lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so`,
-`scripts/check-16kb.sh` reports 16 KB alignment for every `.so` in the APK,
-and the JVM unit tests pass. The workflow has not run on GitHub yet (the
-repository has no remote). The instrumented test still needs a device or
-emulator with a real VNC server; nothing has been exercised on an Android
-device yet.
+screen, About screen and tests are written. The `native` workflow is green on
+GitHub Actions (run 49816934661, commit `7d14a0b`):
+
+- `android`: installs NDK 29.0.14206865, CMake 3.22.1,
+  `platforms;android-37.1` and build-tools 36.0.0, runs the JVM unit tests,
+  builds the debug APK and the instrumented-test APK for all three ABIs,
+  passes `scripts/check-16kb.sh` on every `.so` in the APK, and checks that
+  `lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so` are all packaged.
+  The same build was also reproduced locally in WSL2.
+- `host-smoke`: builds the Linux host binary against OpenSSL 3.5.5 and
+  libjpeg-turbo 3.1.3 and passes the 20-cycle connect/click/disconnect test
+  against TigerVNC and x11vnc.
+
+The instrumented test still needs a device or emulator with a real VNC server;
+nothing has been exercised on an Android device yet.
 
 ## Modules
 
@@ -114,9 +119,9 @@ official 3.1.3 release tarball digest.
 - **Built-in Kotlin.** AGP 9 compiles Kotlin itself, so no
   `org.jetbrains.kotlin.android` plugin is applied. The Compose plugin at 2.5.0
   raises AGP's default KGP (2.2.10) to 2.5.0.
-- **AndroidX versions** were checked to exist on Google Maven and have been
-  compiled and packaged into the debug APK, but only on WSL2 Ubuntu 26.04 with
-  JDK 17; the GitHub `ubuntu-24.04` runner has not run the workflow yet.
+- **AndroidX versions** were checked to exist on Google Maven and are compiled
+  and packaged by the green GitHub Actions `android` job (JDK 17, ubuntu-24.04)
+  and by the WSL2 reproduction.
 - **Tooling that had to be supplied for the local Linux check.** The WSL2
   check used Linux build-tools 36.0.0, the Linux NDK r29 archive, CMake 3.22.1
   and Ninja 1.13.2, plus the SDK-platform files installed by `sdkmanager`
