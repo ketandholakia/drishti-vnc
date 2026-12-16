@@ -6,10 +6,12 @@
  * LibVNCClient after creation, so no LibVNCClient state is shared.
  *
  * Commands (pointer/key) are queued by Kotlin threads under queue_lock and
- * drained by the session thread once per loop iteration.  Pointer moves are
- * coalesced: only the newest position/button state survives, so the server
- * sees at most one SendPointerEvent per message/frame.  Sends happen under
- * send_lock.
+ * drained by the session thread once per loop iteration.  Pointer motion is
+ * coalesced: consecutive positions with the same button mask collapse to the
+ * newest one, so the server sees at most one SendPointerEvent per
+ * message/frame.  A button-state change is never dropped, though: a tap that
+ * arrives as press+release inside one iteration is sent as two events on
+ * consecutive iterations.  Sends happen under send_lock.
  *
  * The framebuffer is allocated by our MallocFrameBuffer override and freed by
  * this file on every exit path, because rfbClientCleanup() does not free
@@ -37,6 +39,8 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 #define KEY_QUEUE_CAP 128
+/* Button-state changes must survive until they are sent; motion coalesces. */
+#define POINTER_QUEUE_CAP 8
 /* WaitForMessage timeout in microseconds; also the pointer coalescing window. */
 #define WAIT_TIMEOUT_US 20000
 /* Keep disconnect() bounded when the host is unreachable. */
@@ -50,6 +54,12 @@ typedef struct {
     int keysym;
     int down;
 } key_event;
+
+typedef struct {
+    int x;
+    int y;
+    int mask;
+} pointer_event;
 
 typedef struct dvnc_session {
     JavaVM *vm;
@@ -71,10 +81,9 @@ typedef struct dvnc_session {
 
     pthread_mutex_t queue_lock;
     pthread_mutex_t send_lock;
-    int pointer_dirty;
-    int pointer_x;
-    int pointer_y;
-    int pointer_mask;
+    pointer_event pointers[POINTER_QUEUE_CAP];
+    int pointer_head;
+    int pointer_count;
     key_event keys[KEY_QUEUE_CAP];
     int key_head;
     int key_count;
@@ -268,10 +277,27 @@ static void cb_finished_update(rfbClient *client) {
 
 static void enqueue_pointer(dvnc_session *s, int x, int y, int mask) {
     pthread_mutex_lock(&s->queue_lock);
-    s->pointer_x = x;
-    s->pointer_y = y;
-    s->pointer_mask = mask;
-    s->pointer_dirty = 1;
+    if (s->pointer_count > 0) {
+        pointer_event *last =
+            &s->pointers[(s->pointer_head + s->pointer_count - 1) % POINTER_QUEUE_CAP];
+        if (last->mask == mask) {
+            /* Same button state: pure motion, so the newest point wins. */
+            last->x = x;
+            last->y = y;
+            pthread_mutex_unlock(&s->queue_lock);
+            return;
+        }
+    }
+    if (s->pointer_count < POINTER_QUEUE_CAP) {
+        pointer_event *slot =
+            &s->pointers[(s->pointer_head + s->pointer_count) % POINTER_QUEUE_CAP];
+        slot->x = x;
+        slot->y = y;
+        slot->mask = mask;
+        s->pointer_count++;
+    } else {
+        LOGE("pointer queue overflow, dropping button state %d", mask);
+    }
     pthread_mutex_unlock(&s->queue_lock);
 }
 
@@ -295,12 +321,14 @@ static int pump_commands(dvnc_session *s, rfbClient *client) {
     key_event keys[KEY_QUEUE_CAP];
 
     pthread_mutex_lock(&s->queue_lock);
-    if (s->pointer_dirty) {
+    if (s->pointer_count > 0) {
+        pointer_event *head = &s->pointers[s->pointer_head];
         have_pointer = 1;
-        px = s->pointer_x;
-        py = s->pointer_y;
-        mask = s->pointer_mask;
-        s->pointer_dirty = 0;
+        px = head->x;
+        py = head->y;
+        mask = head->mask;
+        s->pointer_head = (s->pointer_head + 1) % POINTER_QUEUE_CAP;
+        s->pointer_count--;
     }
     while (s->key_count > 0 && key_count < KEY_QUEUE_CAP) {
         keys[key_count++] = s->keys[s->key_head];

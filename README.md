@@ -122,9 +122,11 @@ official 3.1.3 release tarball digest.
   `FramebufferUpdated(dirty rect)`, `DesktopResized`, `Error`, `Disconnected`.
   `FramebufferUpdated` carries the bounding box of all rectangles decoded in one
   server update; pixel data is copied into the `Bitmap` before the event is sent.
-- Pointer moves are coalesced to the newest position and sent at most once per
-  loop iteration (one server message/frame). Key events go through a small
-  queue. `SendPointerEvent`/`SendKeyEvent` are serialized by a mutex.
+- Pointer motion is coalesced to the newest position per button state and sent at
+  most once per loop iteration (one server message/frame). Button-state changes
+  are queued, so a tap that arrives as press+release within one iteration is
+  still sent as two events on consecutive iterations. Key events go through a
+  small queue. `SendPointerEvent`/`SendKeyEvent` are serialized by a mutex.
 - The framebuffer is allocated by a custom `MallocFrameBuffer` and freed by the
   wrapper on every exit path, because `rfbClientCleanup()` does not free it and
   `rfbInitClient()` frees the client when it fails.
