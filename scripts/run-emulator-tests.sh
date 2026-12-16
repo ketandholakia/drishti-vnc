@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Runs VncSessionInstrumentedTest on the already-booted emulator against the
+# TigerVNC (5971) and x11vnc (5972) servers started by start-vnc-servers.sh,
+# one after the other.  Meant to be run as the `script` of
+# reactivecircus/android-emulator-runner, so adb already targets the emulator.
+#
+# The password comes from $VNC_PASSWORD and is only passed to the test as the
+# vncPassword instrumentation argument; it is never compiled into the test.
+# On any failure, logcat and native tombstones are copied to artifacts/ and
+# the connected-test reports are already under artifacts/<server>/.
+set -uo pipefail
+: "${VNC_PASSWORD:?set VNC_PASSWORD to the throwaway test password}"
+HOST=10.0.2.2
+OUT=artifacts
+mkdir -p "$OUT"
+status=0
+
+collect_diagnostics() {
+  adb logcat -d > "$OUT/logcat.txt" 2>&1 || true
+  adb logcat -d -b crash > "$OUT/logcat-crash.txt" 2>&1 || true
+  adb root >/dev/null 2>&1 || true
+  adb wait-for-device >/dev/null 2>&1 || true
+  adb pull /data/tombstones "$OUT/tombstones" >/dev/null 2>&1 || true
+}
+finish() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    collect_diagnostics
+  fi
+}
+trap finish EXIT
+
+if [ -n "${EXPECT_PAGE_SIZE:-}" ]; then
+  page_size=$(adb shell getconf PAGESIZE 2>/dev/null | tr -d '\r')
+  echo "emulator page size: ${page_size:-unknown} (expected $EXPECT_PAGE_SIZE)"
+  if [ "$page_size" != "$EXPECT_PAGE_SIZE" ]; then
+    echo "::error::emulator reports page size '${page_size}', expected $EXPECT_PAGE_SIZE"
+    exit 1
+  fi
+fi
+echo "emulator sdk: $(adb shell getprop ro.build.version.sdk | tr -d '\r'), abi: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+
+for entry in tigervnc:5971 x11vnc:5972; do
+  name=${entry%%:*}
+  port=${entry##*:}
+  echo "::group::VncSessionInstrumentedTest against $name at $HOST:$port"
+  ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest \
+    -Pandroid.testInstrumentationRunnerArguments.vncHost="$HOST" \
+    -Pandroid.testInstrumentationRunnerArguments.vncPort="$port" \
+    -Pandroid.testInstrumentationRunnerArguments.vncPassword="$VNC_PASSWORD"
+  rc=$?
+  mkdir -p "$OUT/$name"
+  cp -r app/build/outputs/androidTest-results "$OUT/$name/" 2>/dev/null || true
+  cp -r app/build/reports/androidTests "$OUT/$name/" 2>/dev/null || true
+  if [ "$rc" -ne 0 ]; then
+    echo "::error::VncSessionInstrumentedTest failed against $name"
+    status=1
+  fi
+  echo "::endgroup::"
+done
+exit $status

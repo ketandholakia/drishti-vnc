@@ -8,9 +8,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: "17"
@@ -52,7 +52,7 @@ jobs:
             echo "found lib/$abi/libvncclient.so"
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: apk
           path: |
@@ -62,9 +62,126 @@ jobs:
   host-smoke:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - run: >
           sudo apt-get update && sudo apt-get install -y ninja-build nasm zlib1g-dev
           tigervnc-standalone-server tigervnc-tools x11vnc xvfb x11-utils imagemagick feh
       - run: cmake -S native -B build/host -G Ninja && cmake --build build/host
       - run: scripts/smoke-test.sh build/host/vnc_smoke
+
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # minSdk 26, 4 KB pages.
+          - name: api26
+            api-level: 26
+            target: google_apis
+            avd-name: dvnc-api26
+            expect-page-size: ""
+          # Recent API (same 37 major level as targetSdk) on a 16 KB page-size
+          # system image, so the 16 KB build is exercised at runtime.
+          - name: api37-16k
+            api-level: 37.0
+            target: google_apis_ps16k
+            avd-name: dvnc-api37-16k
+            expect-page-size: 16384
+    env:
+      # Throwaway password for the runner-hosted test servers. The test reads it
+      # from the vncPassword instrumentation argument, never from its source.
+      VNC_PASSWORD: drishti1
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install native build tools and VNC servers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build nasm binutils unzip \
+            tigervnc-standalone-server tigervnc-tools x11vnc xvfb x11-utils imagemagick feh
+
+      - name: Install NDK, CMake and SDK platform
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "ndk;29.0.14206865" "cmake;3.22.1" \
+            "platforms;android-37.1" "build-tools;36.0.0"
+
+      - name: Make the wrapper executable
+        run: chmod +x gradlew
+
+      - name: Gradle cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Build debug APK and instrumented-test APK
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Start TigerVNC and x11vnc on the runner host
+        run: scripts/start-vnc-servers.sh
+
+      - name: AVD cache
+        id: avd-cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ matrix.avd-name }}-${{ matrix.api-level }}-${{ matrix.target }}-v1
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          avd-name: ${{ matrix.avd-name }}
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      - name: Run VncSessionInstrumentedTest against TigerVNC and x11vnc
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        env:
+          EXPECT_PAGE_SIZE: ${{ matrix.expect-page-size }}
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          avd-name: ${{ matrix.avd-name }}
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/run-emulator-tests.sh
+
+      - name: Upload emulator failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: emulator-${{ matrix.name }}-failure
+          path: |
+            artifacts/
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+          if-no-files-found: ignore
