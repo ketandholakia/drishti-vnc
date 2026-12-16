@@ -78,17 +78,18 @@ jobs:
         include:
           # minSdk 26, 4 KB pages.
           - name: api26
-            api-level: 26
+            api-level: "26"
             target: google_apis
             avd-name: dvnc-api26
             expect-page-size: ""
           # Recent API (same 37 major level as targetSdk) on a 16 KB page-size
           # system image, so the 16 KB build is exercised at runtime.
+          # Quoted so YAML keeps "37.0": the SDK package is android-37.0, not 37.
           - name: api37-16k
-            api-level: 37.0
+            api-level: "37.0"
             target: google_apis_ps16k
             avd-name: dvnc-api37-16k
-            expect-page-size: 16384
+            expect-page-size: "16384"
     env:
       # Throwaway password for the runner-hosted test servers. The test reads it
       # from the vncPassword instrumentation argument, never from its source.

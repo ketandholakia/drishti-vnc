@@ -52,6 +52,8 @@ for entry in tigervnc:5971 x11vnc:5972; do
   mkdir -p "$OUT/$name"
   cp -r app/build/outputs/androidTest-results "$OUT/$name/" 2>/dev/null || true
   cp -r app/build/reports/androidTests "$OUT/$name/" 2>/dev/null || true
+  # Show the JUnit summary lines in the job log.
+  find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -H '<testsuite ' {} + 2>/dev/null || true
   if [ "$rc" -ne 0 ]; then
     echo "::error::VncSessionInstrumentedTest failed against $name"
     status=1
