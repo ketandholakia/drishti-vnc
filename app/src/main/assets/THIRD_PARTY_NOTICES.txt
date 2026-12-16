@@ -1,0 +1,71 @@
+Drishti VNC - third-party notices
+=================================
+
+Drishti VNC is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.  The complete GPLv3 text is on the "GPLv3" tab.  There is no warranty,
+to the extent permitted by law.
+
+This application is a combined work that links the following libraries into
+libvncclient.so.  The corresponding source code is available from the project
+repository this APK was built from.
+
+LibVNCClient 0.9.15
+-------------------
+Copyright (C) 2002-2024 LibVNCClient contributors, including Johannes
+Schindelin, Karl Runge and the LibVNCServer project.
+Licence: GNU General Public License, version 2 or later.
+Project: https://github.com/LibVNC/libvncserver
+
+LibVNCClient is distributed under the GPLv2-or-later; this app as a whole is
+distributed under GPLv3, which is compatible with that licence.
+
+OpenSSL 3.5.5
+-------------
+Copyright (C) 1998-2024 The OpenSSL Project Authors.
+Copyright (C) 1995-1998 Eric A. Young, Tim J. Hudson.
+Licence: Apache License 2.0.
+Project: https://www.openssl.org/
+
+The OpenSSL licence text is at https://www.openssl.org/source/license.html.
+Only libssl.a and libcrypto.a are linked; no OpenSSL application or module is
+included in the APK.
+
+libjpeg-turbo 3.1.3
+-------------------
+Copyright (C) 1998-2024 The libjpeg-turbo Project.
+Copyright (C) 1991-2020 Thomas G. Lane, Guido Vollbeding.
+Licence: IJG (BSD-style), BSD 3-Clause, and the zlib licence for some parts.
+Project: https://libjpeg-turbo.org/
+
+The IJG licence permits use, copying, modification and distribution of this
+software and its documentation for any purpose, provided that:
+  (1) if any part of the source code for this software is distributed, then
+      this README file must be included, with this copyright and no-warranty
+      notice unaltered; and any additions, deletions, or changes to the
+      original files must be clearly indicated in accompanying documentation;
+  (2) if only executable code is distributed, then the accompanying
+      documentation must state that "this software is based in part on the work
+      of the Independent JPEG Group";
+  (3) permission for use of this software is granted only if the user accepts
+      full responsibility for any undesirable consequences; the authors accept
+      NO LIABILITY for damages of any kind.
+
+zlib (from the Android NDK)
+---------------------------
+Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler.
+Licence: zlib licence.
+
+This software is provided 'as-is', without any express or implied warranty.
+In no event will the authors be held liable for any damages arising from the
+use of this software.  Permission is granted to anyone to use this software for
+any purpose, including commercial applications, and to alter it and
+redistribute it freely, subject to the following restrictions:
+  1. The origin of this software must not be misrepresented; you must not claim
+     that you wrote the original software.  If you use this software in a
+     product, an acknowledgement in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
