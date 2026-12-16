@@ -18,6 +18,11 @@ set(COMMON_ARGS
   -DCMAKE_BUILD_TYPE=Release
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON
   -DCMAKE_INSTALL_LIBDIR=lib)
+if(CMAKE_MAKE_PROGRAM)
+  # AGP passes the Ninja path explicitly (ninja may not be on PATH).  The
+  # ExternalProject sub-builds inherit the generator and need the same path.
+  list(APPEND COMMON_ARGS -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM})
+endif()
 
 if(ANDROID)
   list(APPEND COMMON_ARGS
