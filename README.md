@@ -4,7 +4,8 @@ A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3
 
 **Status:** phase 2. The Gradle project, JNI wrapper, session ViewModel, test
 screen, About screen and tests are written. The `native` workflow runs on every
-push and pull request and is green on GitHub Actions:
+push and pull request and is green on GitHub Actions (run 49853273166, commit
+`e40ee8d`):
 
 - `android`: installs NDK 29.0.14206865, CMake 3.22.1,
   `platforms;android-37.1` and build-tools 36.0.0, runs the JVM unit tests,
@@ -18,7 +19,11 @@ push and pull request and is green on GitHub Actions:
 - `emulator` (matrix): runs `VncSessionInstrumentedTest` on a KVM-accelerated
   x86_64 emulator against TigerVNC and x11vnc started on the runner host, for
   API 26 (minSdk, 4 KB pages) and API 37.0 on a 16 KB page-size system image
-  (the test step asserts the guest reports a 16384-byte page size).
+  (the test step asserts the guest reports a 16384-byte page size, and the run
+  logs show `emulator page size: 16384`). Both entries run both tests against
+  both servers: `connectReceivesFirstFrameClicksAndDisconnects` and
+  `twentyReconnectsDoNotLeakThreadsOrNativeMemory`, 2 tests / 0 failures per
+  server.
 
 ## Modules
 
