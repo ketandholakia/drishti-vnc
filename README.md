@@ -3,13 +3,16 @@
 A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3.
 
 **Status:** phase 2. The Gradle project, JNI wrapper, session ViewModel, test
-screen, About screen and tests are written. The Kotlin/Java sources, the app,
-the instrumented-test sources and the JVM unit tests compile against
-`android-37.1` using Android Studio's JDK. The native superbuild and APK
-packaging need a Unix-like host (OpenSSL), so they cannot be built on this
-Windows machine; `.github/workflows/native.yml` builds the APK for all three
-ABIs on Linux and checks the 16 KB alignment. The instrumented test still needs
-a device or emulator with a real VNC server.
+screen, About screen and tests are written. On a Linux host (WSL2 Ubuntu, JDK
+17, Linux build-tools 36.0.0, NDK 29.0.14206865, CMake 3.22.1)
+`./gradlew :app:assembleDebug :app:assembleDebugAndroidTest` succeeds: the
+native superbuild compiles OpenSSL, libjpeg-turbo and LibVNCClient for all
+three ABIs, the APK contains `lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so`,
+`scripts/check-16kb.sh` reports 16 KB alignment for every `.so` in the APK,
+and the JVM unit tests pass. The workflow has not run on GitHub yet (the
+repository has no remote). The instrumented test still needs a device or
+emulator with a real VNC server; nothing has been exercised on an Android
+device yet.
 
 ## Modules
 
@@ -39,7 +42,9 @@ OpenSSL, libjpeg-turbo and LibVNCClient for each ABI, so a full build is slow.
     scripts/build-native.sh            # all three ABIs, then the 16 KB check
     ABIS=arm64-v8a scripts/build-native.sh
 
-Output: `build/jniLibs/<abi>/libvncclient.so`.
+Output: `build/jniLibs/<abi>/libvncclient.so`. Plain Windows cannot build the
+superbuild because OpenSSL's `Configure` needs a Unix shell; use WSL2 or the
+GitHub Actions workflow instead.
 
 ## Tests
 
@@ -109,8 +114,15 @@ official 3.1.3 release tarball digest.
 - **Built-in Kotlin.** AGP 9 compiles Kotlin itself, so no
   `org.jetbrains.kotlin.android` plugin is applied. The Compose plugin at 2.5.0
   raises AGP's default KGP (2.2.10) to 2.5.0.
-- **AndroidX versions** were checked to exist on Google Maven, but the project
-  has not been compiled with them on this machine.
+- **AndroidX versions** were checked to exist on Google Maven and have been
+  compiled and packaged into the debug APK, but only on WSL2 Ubuntu 26.04 with
+  JDK 17; the GitHub `ubuntu-24.04` runner has not run the workflow yet.
+- **Tooling that had to be supplied for the local Linux check.** The WSL2
+  check used Linux build-tools 36.0.0, the Linux NDK r29 archive, CMake 3.22.1
+  and Ninja 1.13.2, plus the SDK-platform files installed by `sdkmanager`
+  (`platforms;android-37.1`). The workflow installs the same NDK, CMake,
+  platform and build-tools with `sdkmanager` and apt's `ninja-build` and
+  `nasm`.
 - The desktop resize event is emitted from the native `MallocFrameBuffer`
   override (LibVNCClient has no public resize callback), and
   `FramebufferUpdated` is coalesced to one event per server update message.
