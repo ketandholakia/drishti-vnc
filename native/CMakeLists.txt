@@ -49,7 +49,6 @@ endif()
 ExternalProject_Add(openssl_ext
   URL "${DVNC_OPENSSL_URL}"
   URL_HASH SHA256=${DVNC_OPENSSL_SHA256}
-  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
   BUILD_IN_SOURCE TRUE
   CONFIGURE_COMMAND ${OPENSSL_ENV} perl ./Configure ${OPENSSL_TARGET} ${OPENSSL_EXTRA}
     no-shared no-module no-tests no-apps no-docs no-engine -fPIC
@@ -63,7 +62,6 @@ ExternalProject_Add(openssl_ext
 ExternalProject_Add(jpeg_ext
   URL "${DVNC_JPEG_URL}"
   URL_HASH SHA256=${DVNC_JPEG_SHA256}
-  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
   CMAKE_ARGS ${COMMON_ARGS}
     -DCMAKE_INSTALL_PREFIX=${DEPS}
     -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_TURBOJPEG=OFF -DREQUIRE_SIMD=ON
@@ -74,7 +72,6 @@ ExternalProject_Add(libvnc_ext
   DEPENDS openssl_ext jpeg_ext
   URL "${DVNC_LIBVNC_URL}"
   URL_HASH SHA256=${DVNC_LIBVNC_SHA256}
-  DOWNLOAD_EXTRACT_TIMESTAMP FALSE
   PATCH_COMMAND ${CMAKE_COMMAND} -DPATCH_DIR=${CMAKE_CURRENT_SOURCE_DIR}/patches/libvncserver
     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/apply_patches.cmake
   CMAKE_ARGS ${COMMON_ARGS}
@@ -99,13 +96,18 @@ ExternalProject_Add(libvnc_ext
 # ---- libvncclient.so --------------------------------------------------------
 find_library(Z_LIB z REQUIRED)
 add_library(vncclient SHARED src/build_info.c)
+if(ANDROID)
+  target_sources(vncclient PRIVATE src/vnc_jni.c)
+endif()
 add_dependencies(vncclient libvnc_ext)
 target_include_directories(vncclient PRIVATE ${DEPS}/include)
 target_link_libraries(vncclient PRIVATE
   -Wl,--whole-archive ${DEPS}/lib/libvncclient.a -Wl,--no-whole-archive
   ${DEPS}/lib/libjpeg.a ${DEPS}/lib/libssl.a ${DEPS}/lib/libcrypto.a ${Z_LIB})
 if(ANDROID)
-  target_link_libraries(vncclient PRIVATE log)
+  # libm and libatomic are not implicit for NDK shared libraries; libjpeg-turbo
+  # and OpenSSL pull a few math and 64-bit-atomic symbols in on 32-bit ABIs.
+  target_link_libraries(vncclient PRIVATE log atomic m)
 else()
   find_package(Threads REQUIRED)
   target_link_libraries(vncclient PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
