@@ -91,6 +91,11 @@ class SessionViewModel(private val settings: SettingsStore) : ViewModel() {
         session.start()
     }
 
+    /** Reports a problem found before any connection is attempted. */
+    fun reportInputError(message: String) {
+        if (state.value is SessionState.Closed) machine.invalidInput(message)
+    }
+
     fun disconnect() {
         machine.disconnected()
         releaseSession()

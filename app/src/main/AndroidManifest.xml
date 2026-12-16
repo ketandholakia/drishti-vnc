@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17+ blocks connections to local-network hosts (a VNC server on
+         the LAN, or 10.0.2.2 from an emulator) for apps targeting SDK 37 until
+         this runtime permission is granted.  Ignored on older releases. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <application
         android:allowBackup="false"

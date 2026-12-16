@@ -1,8 +1,11 @@
 package com.vittix.drishtivnc
 
+import android.Manifest
+import android.os.Build
 import android.os.Debug
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import com.vittix.drishtivnc.core.VncConfig
 import com.vittix.drishtivnc.core.VncEvent
 import com.vittix.drishtivnc.core.VncSession
@@ -16,6 +19,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Collections
@@ -30,9 +34,21 @@ import java.util.Collections
  *
  * Run it on a device or emulator with the TigerVNC/x11vnc test server from
  * scripts/smoke-test.sh (or any server) reachable from the device.
+ *
+ * Android 17 (API 37) blocks local-network sockets until ACCESS_LOCAL_NETWORK
+ * is granted. The app asks for it from the connection screen; the test grants
+ * it directly because it drives [VncSession] without the UI.
  */
 @RunWith(AndroidJUnit4::class)
 class VncSessionInstrumentedTest {
+
+    @get:Rule
+    val localNetworkAccess: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_PERMISSION_SDK) {
+            GrantPermissionRule.grant(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        } else {
+            GrantPermissionRule.grant()
+        }
 
     private val arguments get() = InstrumentationRegistry.getArguments()
     private val host: String? get() = arguments.getString("vncHost")
@@ -146,5 +162,6 @@ class VncSessionInstrumentedTest {
     private companion object {
         const val TIMEOUT_MS = 30_000L
         const val BUTTON1 = 1
+        const val LOCAL_NETWORK_PERMISSION_SDK = 37
     }
 }
