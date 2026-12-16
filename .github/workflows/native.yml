@@ -1,0 +1,26 @@
+name: native
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build nasm
+      - run: yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" >/dev/null
+      # The runner presets ANDROID_NDK_HOME to another NDK; use the pinned one.
+      - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" scripts/build-native.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jniLibs
+          path: build/jniLibs
+  host-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          sudo apt-get update && sudo apt-get install -y ninja-build nasm zlib1g-dev
+          tigervnc-standalone-server tigervnc-tools x11vnc xvfb x11-utils imagemagick feh
+      - run: cmake -S native -B build/host -G Ninja && cmake --build build/host
+      - run: scripts/smoke-test.sh build/host/vnc_smoke

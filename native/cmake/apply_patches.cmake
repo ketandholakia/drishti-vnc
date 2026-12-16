@@ -1,0 +1,10 @@
+# Usage: cmake -DPATCH_DIR=... -P apply_patches.cmake   (run inside the source tree)
+find_program(PATCH_EXE patch REQUIRED)
+file(STRINGS "${PATCH_DIR}/series" series)
+foreach(name IN LISTS series)
+  execute_process(COMMAND "${PATCH_EXE}" -p1 --forward --batch -i "${PATCH_DIR}/${name}"
+                  RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Patch failed: ${name}")
+  endif()
+endforeach()
