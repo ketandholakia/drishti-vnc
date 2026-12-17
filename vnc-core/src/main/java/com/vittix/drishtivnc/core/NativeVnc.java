@@ -17,10 +17,11 @@ final class NativeVnc {
 
     /**
      * Returns 0 if the native session could not be allocated.
-     * jpegQuality and compressLevel are 0..9 (Tight/JPEG quality, zlib level).
+     * jpegQuality and compressLevel are 0..9 (Tight/JPEG quality, zlib level);
+     * encodings is LibVNCClient's space-separated encoding preference list.
      */
     static native long create(NativeCallbacks callbacks, String host, int port,
-                              int jpegQuality, int compressLevel);
+                              int jpegQuality, int compressLevel, String encodings);
 
     /**
      * Starts the session thread. Must be called after the handle has been

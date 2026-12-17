@@ -52,10 +52,10 @@
 #define DVNC_ERR_UNREACHABLE 3
 #define DVNC_ERR_PROTOCOL 4
 
-/* Tight (JPEG) first, then ZRLE, Hextile, CopyRect and Raw.  LibVNCClient
- * appends the DesktopSize (NewFBSize) pseudo-encoding and, because Tight is
- * present, LastRect too. */
-#define DVNC_ENCODINGS "tight zrle hextile copyrect raw"
+/* Default encoding order lives in VncConfig.DEFAULT_ENCODINGS; the caller
+ * passes its encoding list here so diagnostics can force one encoding.
+ * LibVNCClient appends the DesktopSize (NewFBSize) pseudo-encoding and,
+ * because Tight is present, LastRect too. */
 
 #define KEY_QUEUE_CAP 128
 /* Button-state changes must survive until they are sent; motion coalesces. */
@@ -95,6 +95,7 @@ typedef struct dvnc_session {
     jmethodID on_password;
 
     char *host;
+    char *encodings;
     int port;
     int jpeg_quality;
     int compress_level;
@@ -499,7 +500,7 @@ static void *session_thread(void *arg) {
     client->connectTimeout = CONNECT_TIMEOUT_S;
     /* Bounds the join in disconnect() when a server stalls mid-message. */
     client->readTimeout = READ_TIMEOUT_S;
-    client->appData.encodingsString = DVNC_ENCODINGS;
+    client->appData.encodingsString = s->encodings;
     client->appData.enableJPEG = TRUE;
     client->appData.qualityLevel = s->jpeg_quality;
     client->appData.compressLevel = s->compress_level;
@@ -616,24 +617,40 @@ JNIEXPORT jlong JNICALL
 Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
                                                  jobject callbacks,
                                                  jstring host, jint port,
-                                                 jint jpeg_quality, jint compress_level) {
+                                                 jint jpeg_quality, jint compress_level,
+                                                 jstring encodings) {
     (void)clazz;
-    if (!callbacks || !host || port <= 0 || port > 65535) return 0;
+    if (!callbacks || !host || !encodings || port <= 0 || port > 65535) return 0;
     if (jpeg_quality < 0 || jpeg_quality > 9) return 0;
     if (compress_level < 0 || compress_level > 9) return 0;
 
     const char *host_chars = (*env)->GetStringUTFChars(env, host, NULL);
     if (!host_chars) return 0;
+    const char *enc_chars = (*env)->GetStringUTFChars(env, encodings, NULL);
+    if (!enc_chars) {
+        (*env)->ReleaseStringUTFChars(env, host, host_chars);
+        return 0;
+    }
+    if (enc_chars[0] == '\0') {
+        (*env)->ReleaseStringUTFChars(env, host, host_chars);
+        (*env)->ReleaseStringUTFChars(env, encodings, enc_chars);
+        return 0;
+    }
 
     dvnc_session *s = (dvnc_session *)calloc(1, sizeof(dvnc_session));
     if (!s) {
         (*env)->ReleaseStringUTFChars(env, host, host_chars);
+        (*env)->ReleaseStringUTFChars(env, encodings, enc_chars);
         return 0;
     }
 
     s->host = strdup(host_chars);
+    s->encodings = strdup(enc_chars);
     (*env)->ReleaseStringUTFChars(env, host, host_chars);
-    if (!s->host) {
+    (*env)->ReleaseStringUTFChars(env, encodings, enc_chars);
+    if (!s->host || !s->encodings) {
+        free(s->host);
+        free(s->encodings);
         free(s);
         return 0;
     }
@@ -642,18 +659,21 @@ Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
     s->compress_level = compress_level;
     if ((*env)->GetJavaVM(env, &s->vm) != JNI_OK) {
         free(s->host);
+        free(s->encodings);
         free(s);
         return 0;
     }
     s->callbacks = (*env)->NewGlobalRef(env, callbacks);
     if (!s->callbacks) {
         free(s->host);
+        free(s->encodings);
         free(s);
         return 0;
     }
     if (!find_methods(env, s, callbacks)) {
         (*env)->DeleteGlobalRef(env, s->callbacks);
         free(s->host);
+        free(s->encodings);
         free(s);
         return 0;
     }
@@ -724,6 +744,7 @@ Java_com_vittix_drishtivnc_core_NativeVnc_disconnect(JNIEnv *env, jclass clazz,
     pthread_mutex_destroy(&s->send_lock);
     if (s->callbacks) (*env)->DeleteGlobalRef(env, s->callbacks);
     free(s->host);
+    free(s->encodings);
     free(s);
 }
 

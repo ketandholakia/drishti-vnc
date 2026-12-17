@@ -23,7 +23,13 @@ data class VncConfig(
     val port: Int,
     val jpegQuality: Int = 6,
     val compressLevel: Int = 5,
-)
+    /** LibVNCClient appData.encodingsString; first supported encoding wins. */
+    val encodings: String = DEFAULT_ENCODINGS,
+) {
+    companion object {
+        const val DEFAULT_ENCODINGS = "tight zrle hextile copyrect raw"
+    }
+}
 
 /** Must stay in sync with the DVNC_ERR_* constants in native/src/vnc_jni.c. */
 enum class VncErrorKind {
@@ -112,6 +118,7 @@ class VncSession(
             NativeVnc.create(
                 this, config.host, config.port,
                 config.jpegQuality.coerceIn(0, 9), config.compressLevel.coerceIn(0, 9),
+                config.encodings,
             )
         } catch (_: Throwable) {
             0L

@@ -27,7 +27,11 @@ data class FrameInvalidation(
     val desktopChanged: Boolean,
 )
 
-class SessionViewModel(private val repository: ProfileRepository) : ViewModel() {
+class SessionViewModel(
+    private val repository: ProfileRepository,
+    /** Override for diagnostics/performance runs; defaults to the app's encoding order. */
+    private val encodings: String = VncConfig.DEFAULT_ENCODINGS,
+) : ViewModel() {
 
     private val machine = SessionStateMachine()
     val state: StateFlow<SessionState> = machine.state
@@ -103,7 +107,13 @@ class SessionViewModel(private val repository: ProfileRepository) : ViewModel() 
         machine.connect()
         val preset = profile.qualityPreset
         val session = VncSession(
-            config = VncConfig(profile.host, profile.port, preset.jpegQuality, preset.compressLevel),
+            config = VncConfig(
+                profile.host,
+                profile.port,
+                preset.jpegQuality,
+                preset.compressLevel,
+                encodings,
+            ),
             passwordProvider = provider,
             onAuthenticationRequired = { machine.authenticationRequired() },
             onCancel = onCancel,
