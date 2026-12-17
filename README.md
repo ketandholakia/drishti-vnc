@@ -90,12 +90,82 @@ and the TigerVNC key check):
   offers Reconnect on return; an unexpected error or connection loss also
   offers Retry/Reconnect (no automatic reconnect yet).
 
+## Phase 3 features
+
+- **Encryption (TLS/VeNCrypt)** via LibVNCClient 0.9.15/OpenSSL 3.5.5.
+  Each profile chooses `Encrypted only`, `Prefer encrypted` (default) or
+  `Allow unencrypted`. Prefer encrypted selects TLS/VeNCrypt whenever offered
+  and falls back to plain VNC only when no encrypted type exists. VeNCrypt
+  X509 sub-types (X509Vnc/X509None/X509Plain) prefer certificate-verified TLS
+  over anonymous TLS; TLSVnc/TLSNone/TLSPlain report `Encrypted, server not
+  verified`; plain None/VncAuth/ARD report `Not encrypted`. The session screen
+  shows the negotiated state from LibVNCClient, not a hard-coded notice.
+- **Certificate trust:** a LibVNCClient patch adds a peer-certificate-chain
+  callback (DER, leaf first) to OpenSSL's verification hook. Drishti parses
+  the leaf and shows subject, issuer, validity and SHA-256 fingerprint before
+  the first connection to a self-signed/untrusted server. Trusting it stores
+  the fingerprint in Room for that profile; later connections with a matching
+  fingerprint are accepted as pinned without prompting. A changed fingerprint
+  blocks the connection with old/new fingerprints and only proceeds after an
+  explicit "Trust new certificate" action. Certificates signed by Android's
+  system trust store with a matching hostname connect silently. Anonymous TLS
+  is labelled `Encrypted, server not verified`; if the Keystore or secrets are
+  unavailable the user is asked for the password again.
+- **Apple ARD (security type 30):** implemented through LibVNCClient's
+  `GetCredential` callback using the profile username and password; the UI
+  notes that third-party VNC clients do not get encryption from ARD sign-in
+  and suggests an SSH tunnel.
+- **SSH tunnels in Kotlin (sshj 0.50.0, Apache 2.0):** no libssh2 in the
+  native build. sshj authenticates by password or private key (OpenSSH
+  Ed25519/ECDSA/RSA and passphrase, with BouncyCastle bcprov-jdk18on 1.87 for
+  older Android APIs), opens a loopback-only local `ServerSocket` on a free
+  port and forwards it to the VNC host/port as seen from the SSH server.
+  LibVNCClient then connects to `127.0.0.1:<local port>`. Host keys are
+  trusted on first use per profile (SHA-256 fingerprint stored in Room);
+  a changed host key blocks the tunnel with old/new fingerprints. SSH auth
+  failure, host-key change, refused forwarding and generic SSH connection
+  errors have separate titles/messages from VNC errors. Private keys are
+  imported through the system document picker and stored in encrypted
+  secrets storage, never copied to a plain file.
+- **Secrets:** saved VNC passwords, SSH passwords, SSH private keys and key
+  passphrases live in Jetpack DataStore Preferences encrypted with Tink
+  AES-256-GCM; the Tink keyset is wrapped by an Android Keystore master key.
+  Room stores only deterministic secret references and never a secret value.
+  Saving a VNC password is optional per profile (editor toggle and password
+  prompt checkbox). Optional biometric/device-credential authentication
+  (`androidx.biometric`) gates saved secrets. If the Keystore key is missing
+  or reset, decryption returns an explicit "unavailable" result, the stale
+  entry is dropped, and the user is asked for the password again instead of
+  crashing. `dataExtractionRules`/`fullBackupContent` explicitly exclude the
+  secrets DataStore and Tink keyset, in addition to `allowBackup="false"`.
+  Secret values are never logged; an instrumented test clears logcat,
+  connects, and greps the captured log for the throwaway password, and the
+  emulator runner also greps logcat after connect passes.
+- **Local cursor:** LibVNCClient is asked for RichCursor/XCursor/PointerPos
+  and the cursor-shape callback copies ARGB pixels to a Bitmap. The
+  `SurfaceView` draws the server cursor at the touchpad pointer hotspot so it
+  moves immediately without a server round trip; if the server sends no
+  shape, the previous ring overlay is used.
+- **Clipboard:** basic Latin-1 RFB cut text. Server `ServerCutText` updates
+  the Android clipboard; the phone sends clipboard text on foreground
+  resume/first frame and via the toolbar "Send clipboard" button. Non-Latin-1
+  characters are replaced with `?` rather than sending garbage. Clipboard
+  sharing is a per-profile switch, off by default. The app only reads the
+  Android clipboard in foreground lifecycle handlers/toolbar actions.
+- **Server hints:** rejected encrypted/unknown security types explain how to
+  adjust RealVNC ("Prefer on", allow legacy VNC viewers), TightVNC security
+  type 16 (unsupported by LibVNCClient; enable standard auth or use SSH), and
+  TightVNC/macOS Screen Sharing without encryption (use SSH).
+
 Known limits / choices: horizontal two-finger scroll (wheel buttons 6/7) is
 only delivered if the server accepts those buttons; a double tap toggles
 fit/100% and suppresses the second tap's click (the first click is still
-sent); `username` is stored but unused for None/VncAuth (reserved for phase 3);
-no TLS/VeNCrypt encryption yet; native read timeout is 30 s because
-LibVNCClient counts EAGAIN retries rather than wall time.
+sent); LibVNCClient 0.9.15 has no authentication handler for TightVNC
+security type 16 (servers offering standard VncAuth/None/VeNCrypt still work);
+SSH tunneling uses sshj + BouncyCastle on the JVM/Android side rather than
+libssh2; certificate pinning is TOFU/manual per profile (system-CA-valid
+certificates with matching hostnames connect silently); native read timeout is
+30 s because LibVNCClient counts EAGAIN retries rather than wall time.
 
 Performance baseline from `PerfInstrumentedTest` on run 49978047287 (TigerVNC
 with `SecurityTypes=None`, 1920x1080 busy `feh` slideshow, Balanced preset,
