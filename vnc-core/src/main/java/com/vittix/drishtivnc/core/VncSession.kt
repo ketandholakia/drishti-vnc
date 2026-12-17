@@ -322,7 +322,8 @@ class VncSession(
     }
 
     override fun onDisconnected() {
-        releaseFrameBuffer()
+        // The Bitmap is kept until close() so the last frame can still be
+        // snapshotted for the connection thumbnail.
         _firstFrameReady.value = false
         if (disconnectedSent.compareAndSet(false, true)) {
             channel.trySend(VncEvent.Disconnected)

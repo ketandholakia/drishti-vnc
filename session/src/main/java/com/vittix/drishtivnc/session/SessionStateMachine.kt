@@ -49,11 +49,11 @@ class SessionStateMachine {
         }
     }
 
-    fun fail(message: String) {
+    fun fail(message: String, kind: com.vittix.drishtivnc.core.VncErrorKind? = null) {
         while (true) {
             val current = _state.value
             if (current is SessionState.Closed) return
-            if (_state.compareAndSet(current, SessionState.Closed(message))) return
+            if (_state.compareAndSet(current, SessionState.Closed(message, kind))) return
         }
     }
 
