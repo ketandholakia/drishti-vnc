@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Runs the instrumented tests on the already-booted emulator against the
 # servers started by start-vnc-servers.sh, one pass at a time:
-#   tigervnc        (5971, VncAuth)    ConnectionFlowUiTest + VncSessionInstrumentedTest
+#   tigervnc        (5971, VncAuth)    ConnectionFlowUiTest
+#   tigervnc-session(5971, VncAuth)    VncSessionInstrumentedTest
+#   gestures        (embedded server)  GestureInstrumentedTest
 #   x11vnc          (5972, VncAuth)    VncSessionInstrumentedTest
 #   tigervnc-none   (5973, None auth)  VncSessionInstrumentedTest
 #   permission      (API 37+ only)     LocalNetworkPermissionUiTest with the
 #                                      permission revoked via adb beforehand
 #   perf            (5974, None auth)  PerfInstrumentedTest (Tight then ZRLE,
 #                                      30 s each) + DrishtiPerf summary in the log
+#
+# AndroidJUnitRunner's `class` filter may only run one class reliably, so each
+# class gets its own Gradle pass rather than a comma-separated list.
 #
 # Meant to be run as the `script` of reactivecircus/android-emulator-runner,
 # so adb already targets the emulator.  The password comes from $VNC_PASSWORD
@@ -92,7 +97,15 @@ SESSION_TEST=com.vittix.drishtivnc.VncSessionInstrumentedTest
 PKG=com.vittix.drishtivnc
 
 run_connected_tests tigervnc 5971 \
-  "-Pandroid.testInstrumentationRunnerArguments.class=$PKG.ConnectionFlowUiTest,$SESSION_TEST,$PKG.GestureInstrumentedTest"
+  "-Pandroid.testInstrumentationRunnerArguments.class=$PKG.ConnectionFlowUiTest"
+
+run_connected_tests tigervnc-session 5971 \
+  "-Pandroid.testInstrumentationRunnerArguments.class=$SESSION_TEST"
+
+# The gesture test drives an embedded Raw RFB server on loopback; it only
+# needs the emulator and does not use the external vncHost/vncPort arguments.
+run_connected_tests gestures 5971 \
+  "-Pandroid.testInstrumentationRunnerArguments.class=$PKG.GestureInstrumentedTest"
 
 run_connected_tests x11vnc 5972 \
   "-Pandroid.testInstrumentationRunnerArguments.class=$SESSION_TEST"
