@@ -42,8 +42,10 @@ class ClipboardIncomingInstrumentedTest {
         // Probe the clipboard API itself before connecting so a failure tells
         // us whether the platform clipboard or the VNC event path is at fault.
         try {
-            val manager = context.getSystemService(ClipboardManager::class.java)
-            manager?.setPrimaryClip(ClipData.newPlainText("probe", "clipboard-probe"))
+            instrumentation.runOnMainSync {
+                val manager = context.getSystemService(ClipboardManager::class.java)
+                manager?.setPrimaryClip(ClipData.newPlainText("probe", "clipboard-probe"))
+            }
             Log.i("ClipboardIncomingTest", "clipboard probe read=${readClipboard(context)}")
         } catch (t: Throwable) {
             Log.i("ClipboardIncomingTest", "clipboard probe failed: $t")
@@ -97,11 +99,20 @@ class ClipboardIncomingInstrumentedTest {
         }
     }
 
-    private fun readClipboard(context: Context): String? = try {
-        val manager = context.getSystemService(ClipboardManager::class.java) ?: return null
-        val clip = manager.primaryClip ?: return null
-        if (clip.itemCount <= 0) null else clip.getItemAt(0).coerceToText(context)?.toString()
-    } catch (_: Throwable) {
-        null
+    private fun readClipboard(context: Context): String? {
+        // On API 26 ClipboardManager constructs a Handler from the calling
+        // thread's Looper, so read it from the main thread.
+        var result: String? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            result = try {
+                val manager = context.getSystemService(ClipboardManager::class.java)
+                val clip = manager?.primaryClip
+                if (clip == null || clip.itemCount <= 0) null
+                else clip.getItemAt(0).coerceToText(context)?.toString()
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        return result
     }
 }
