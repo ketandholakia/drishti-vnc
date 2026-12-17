@@ -4,29 +4,34 @@ A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3
 
 **Status:** phase 2 (MVP, unencrypted plain VNC with None and VNC password
 authentication). The `native` workflow runs on every push and pull request and
-is green on GitHub Actions (run 49957047381, commit `d0eed3d`; all four jobs,
-including both emulator matrix entries with the Compose UI test and the
-TigerVNC key check):
+is green on GitHub Actions (run 49978047287, commit `4cd2bf2`; all four jobs,
+including both emulator matrix entries with the Compose UI test, session
+tests, gesture test, permission-denial test, Tight/ZRLE performance baseline
+and the TigerVNC key check):
 
 - `android`: installs NDK 29.0.14206865, CMake 3.22.1,
   `platforms;android-37.1` and build-tools 36.0.0, runs the JVM unit tests for
-  all modules, builds the debug APK and the instrumented-test APK for all three
-  ABIs, passes `scripts/check-16kb.sh` on every `.so` in the APK, and checks
-  that `lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so` are all packaged.
+  all modules (including the new gesture unit tests), builds the debug APK and
+  the instrumented-test APK for all three ABIs, passes `scripts/check-16kb.sh`
+  on every `.so` in the APK, and checks that
+  `lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so` are all packaged.
 - `host-smoke`: builds the Linux host binary against OpenSSL 3.5.5 and
   libjpeg-turbo 3.1.3 and passes the 20-cycle connect/click/disconnect test
   against TigerVNC and x11vnc.
 - `emulator` (matrix): KVM x86_64 emulators for API 26 (minSdk, 4 KB pages,
   cold boot) and API 37.0 on a 16 KB page-size system image (snapshot boot; the
   test step asserts `getconf PAGESIZE` is 16384). On both, `run-emulator-tests.sh`
-  runs `VncSessionInstrumentedTest` (connect/first frame/click/disconnect and
-  20 reconnects without leftover `dvnc-rfb` threads or native-heap growth)
-  against TigerVNC and x11vnc, plus `ConnectionFlowUiTest` (Compose UI: add a
-  profile, connect to TigerVNC, wait for the first frame, type "abc1" through
-  the IME field, open the extra-keys row, disconnect) on the TigerVNC pass; a
-  follow-up step checks the TigerVNC `xev` log on the runner for keysyms a, b,
-  c and 1. Failure diagnostics (logcat, crash log, tombstones, per-server test
-  reports) are uploaded as artifacts.
+  runs `ConnectionFlowUiTest` (Compose UI, manual Compose clock during the
+  connecting sheet, scroll strip), `VncSessionInstrumentedTest` against
+  TigerVNC VncAuth, x11vnc VncAuth and TigerVNC `SecurityTypes=None`,
+  `GestureInstrumentedTest` (synthetic multi-touch through the real view plus
+  an embedded None/Raw RFB server), `PerfInstrumentedTest` (Tight then ZRLE,
+  30 s each) with a `DrishtiPerf` summary in the job log, and on API 37+ only
+  `LocalNetworkPermissionUiTest` with the permission revoked via `pm revoke`
+  and "Don't allow" pressed through UiAutomator. A follow-up step checks the
+  TigerVNC `xev` log on the runner for keysyms a, b, c and 1. Failure
+  diagnostics (logcat, crash log, tombstones, per-pass test reports, perf
+  logcat) are uploaded as artifacts.
 
 ## Phase 2 features
 
@@ -39,25 +44,41 @@ TigerVNC key check):
   JNI), then drawn on a `SurfaceView` with a hardware canvas and a `Matrix`;
   the GPU scales and pans (no CPU rescaling). Redraws happen only on a server
   update or when the view moves. Fit-to-screen by default, pinch zoom,
-  two-finger pan, double-tap toggles fit and 100%. Frames per second and
-  update-to-screen latency are logged under the `DrishtiPerf` tag.
+  double-tap toggles fit and 100%. At fit-to-screen a two-finger drag sends
+  scroll-wheel notches
+  (vertical wheel, or horizontal buttons 6/7 if the server accepts them); once
+  zoomed in, a two-finger drag only pans the local view and sends no scroll.
+  An explicit Scroll toggle in the toolbar reveals a scroll strip
+  (up/down/left/right) that sends wheel notches even while zoomed in. Frames
+  per second and update-to-screen latency are logged under the `DrishtiPerf`
+  tag.
 - **Input (touchpad mode):** one-finger drag moves the remote pointer relative
-  to its current position; tap = left click; two-finger tap = right click;
-  two-finger drag = scroll wheel; long press then drag = left button held; the
-  remote pointer is drawn on top. Pointer motion coalesces, button changes are
-  never dropped. Soft keyboard through a Compose text field; extra-keys row
-  (Esc, Tab, sticky Ctrl/Alt/Super, arrows, Home, End, PgUp, PgDn, Del, F1-F12)
-  and a Ctrl+Alt+Del button. Characters map to X11 keysyms (Latin-1 code
-  points; `0x01000000 | codePoint` for other Unicode).
+  to its current position; tap = left click; two-finger tap = right click; a
+  pinch zooms; long press then drag = left button held; the remote pointer is
+  drawn on top; double-tap toggles fit/100% and suppresses the second tap's
+  click. Pointer motion coalesces, button changes are never dropped. Soft
+  keyboard through a Compose text field; extra-keys row (Esc, Tab, sticky
+  Ctrl/Alt/Super, arrows, Home, End, PgUp, PgDn, Del, F1-F12) and a
+  Ctrl+Alt+Del button. Characters map to X11 keysyms (Latin-1 code points;
+  `0x01000000 | codePoint` for other Unicode).
 - **Screens:** connection list (Recent + Saved, search, add/edit/delete),
   profile editor (name, host, port 5900 default, optional username, quality
-  preset), connecting sheet (progress, password prompt, clear error text for
-  wrong password / connection refused / server not reachable / local network
-  permission denied with an Open settings button), session screen with a
-  floating toolbar (keys, extra keys, fit/100%, Ctrl+Alt+Del, disconnect) and
-  a "Not encrypted" notice. The session screen stays on the old
-  `ACCESS_LOCAL_NETWORK` flow on API 37+: rationale first, request, and a
-  graceful denied state.
+  preset), connecting sheet (animated indeterminate progress indicator,
+  password prompt, clear error text for wrong password / connection refused /
+  server not reachable / local network permission denied with an Open settings
+  button), session screen with a two-row floating toolbar (Keys, Extra,
+  Scroll, Zoom and Ctrl+Alt+Del, Disconnect), a collapsible scroll strip and a
+  "Not encrypted" notice. The session screen stays on the old
+  `ACCESS_LOCAL_NETWORK` flow on API 37+: rationale first, system request, and
+  a graceful denied state. No test-only flags exist in production code; the
+  connecting progress indicator is a real `LinearProgressIndicator` and tests
+  drive Compose's clock by hand.
+- **Encoding override:** `VncConfig.encodings` (default
+  `DEFAULT_ENCODINGS = "tight zrle hextile copyrect raw"`) is passed through
+  `SessionViewModel` and `NativeVnc` into the native wrapper, which sets it as
+  `rfbClient.appData.encodingsString` (sent to the server in `SetEncodings`).
+  The app always uses the default; the instrumentation
+  tests use it to force a single encoding for the Tight/ZRLE baseline.
 - **Quality presets:** Fast = Tight JPEG quality 3 / zlib level 1, Balanced =
   6 / 5, Best = 9 / 9 (LibVNCClient's 0-9 scales).
 - **Storage:** Room database (`profiles`) with name, host, port, username,
@@ -69,18 +90,30 @@ TigerVNC key check):
   offers Reconnect on return; an unexpected error or connection loss also
   offers Retry/Reconnect (no automatic reconnect yet).
 
-Known limits / choices: two-finger drag both pans the local view and sends
-scroll-wheel notches (literal reading of the two requirements); a double tap
-toggles fit/100% and suppresses the second tap's click (the first click is
-still sent); `username` is stored but unused for None/VncAuth (reserved for
-phase 3); no TLS/VeNCrypt encryption yet; native read timeout is 30 s because
-LibVNCClient counts EAGAIN retries rather than wall time. Performance measured
-on the local API 36 x86_64 emulator against a throwaway Raw RFB server (not
-Tight/ZRLE, not a physical phone): a 1920x1080 update took 4.49 ms on average
-(1.47-5.88 ms over 14 steady frames, first frame 120 ms including initial
-texture upload) from `onFrameFinished` to after `unlockCanvasAndPost`; frame
-rate was limited by the Python Raw server (~0.5-2 fps). A 320x240 update took
-0.6-2.7 ms at ~15 fps. No real arm64 phone, Windows or macOS VNC server has
+Known limits / choices: horizontal two-finger scroll (wheel buttons 6/7) is
+only delivered if the server accepts those buttons; a double tap toggles
+fit/100% and suppresses the second tap's click (the first click is still
+sent); `username` is stored but unused for None/VncAuth (reserved for phase 3);
+no TLS/VeNCrypt encryption yet; native read timeout is 30 s because
+LibVNCClient counts EAGAIN retries rather than wall time.
+
+Performance baseline from `PerfInstrumentedTest` on run 49978047287 (TigerVNC
+with `SecurityTypes=None`, 1920x1080 busy `feh` slideshow, Balanced preset,
+30 s per encoding, `DrishtiPerf` update-to-screen from native frame callback to
+after `unlockCanvasAndPost`; x86_64 KVM emulators with software GPU, so this is
+a regression baseline and not proof of the 50 ms target on a real phone):
+
+| Emulator | Encoding | Frames | fps | Median | p95 | Min | Max |
+|---|---|---:|---:|---:|---:|---:|---:|
+| API 26 (4 KB pages) | Tight | 1120 | 37.33 | 11.32 ms | 39.05 ms | 0.14 ms | 52.84 ms |
+| API 26 (4 KB pages) | ZRLE | 153 | 5.10 | 2.07 ms | 2.80 ms | 1.77 ms | 4.74 ms |
+| API 37 (16 KB pages) | Tight | 277 | 9.23 | 18.73 ms | 116.37 ms | 0.67 ms | 198.70 ms |
+| API 37 (16 KB pages) | ZRLE | 87 | 2.90 | 2.04 ms | 3.50 ms | 0.60 ms | 5.48 ms |
+
+Earlier local Raw-server measurement on an API 36 x86_64 emulator: a
+1920x1080 update took 4.49 ms on average (1.47-5.88 ms over 14 steady frames,
+first frame 120 ms including initial texture upload), limited by the Python
+Raw server's ~0.5-2 fps. No real arm64 phone, Windows or macOS VNC server has
 been exercised yet.
 
 ## Modules
@@ -129,10 +162,50 @@ x11vnc (needs the packages listed in the workflow):
     cmake -S native -B build/host -G Ninja && cmake --build build/host
     scripts/smoke-test.sh build/host/vnc_smoke
 
-Instrumented test (connect, first frame, left click, disconnect, then 20
-reconnects checking for leftover native threads and native-heap growth). It is
-skipped unless a server is supplied through instrumentation arguments; the
-password is always supplied as an argument, never compiled into the test:
+Instrumented tests (all under `app/src/androidTest`):
+
+- `VncSessionInstrumentedTest` connects, waits for the first frame, left
+  clicks, disconnects, then does 20 reconnects checking for leftover native
+  threads and native-heap growth. Skipped unless `vncHost`/`vncPort` (and
+  `vncPassword` for VncAuth) are supplied as instrumentation arguments; the
+  password is never compiled into a test. It runs against TigerVNC with
+  VncAuth, `x11vnc` with VncAuth, and TigerVNC with `SecurityTypes=None`.
+- `ConnectionFlowUiTest` drives the Compose UI (add profile, connect, first
+  frame, type keys through the IME field, extra-keys row, Scroll toggle and
+  strip, disconnect). It uses `composeTestRule.mainClock.autoAdvance = false`
+  and advances the clock by hand while the connecting sheet is showing
+  (`SessionTestSupport.waitForTagWithManualClock`), so the indeterminate
+  progress animation cannot keep the test from settling.
+- `GestureInstrumentedTest` is self-contained: it embeds `RfbTestServer`, a
+  minimal RFB 3.8 None-auth Raw-encoding server on `127.0.0.1` that records
+  every pointer event. It dispatches synthetic multi-touch `MotionEvent`s to
+  the real `RemoteSurfaceView` and asserts the view transform
+  (`scale`/`offset`/`fitMode`/`canPan`, snapshotted from the `Matrix`) and the
+  pointer/scroll/button events the server received: pinch zoom, two-finger
+  drag at fit (wheel buttons, no pan), two-finger drag while zoomed (pan, no
+  scroll), and double-tap toggle.
+- `LocalNetworkPermissionUiTest` (API 37+ only) checks the denied
+  `ACCESS_LOCAL_NETWORK` flow. It runs only when the permission is already
+  revoked and `-e expectLocalNetworkDenied true` is passed; UiAutomator
+  (`androidx.test.uiautomator`) finds and presses "Don't allow" in the system
+  permission dialog, then the test asserts the denied text and the "Open
+  settings" button are displayed. An app cannot revoke its own runtime
+  permission without the process being killed, so the runner script does
+  `adb shell pm revoke com.vittix.drishtivnc
+  android.permission.ACCESS_LOCAL_NETWORK` before this pass.
+- `PerfInstrumentedTest` is skipped unless `vncHost`/`vncPort` are supplied.
+  With a 30 s window per encoding, it connects twice to the busy 1920x1080
+  server using `SessionViewModel(encodings = "tight")` then
+  `SessionViewModel(encodings = "zrle")` at the default Balanced preset,
+  brackets the measurement with `PERF_START`/`PERF_END` markers under the
+  `DrishtiPerf` tag, and fails if no frames rendered. `scripts/perf-summary.py`
+  parses the captured logcat and prints, per encoding, frames, duration, fps,
+  and the median/p95/min/max of `update_to_screen` latency (measured from the
+  native frame callback to after `unlockCanvasAndPost`; zero-latency redraws
+  are excluded from latency samples but counted as frames).
+
+Basic invocation (the filtered classes are passed as
+`-Pandroid.testInstrumentationRunnerArguments.class=...` by the runner):
 
     adb shell am instrument -w \
       -e vncHost 10.0.2.2 -e vncPort 5900 -e vncPassword secret \
@@ -168,22 +241,44 @@ enabled through the usual udev rule for `/dev/kvm`.
   on the emulator's open stdio. Both `android-emulator-runner` steps also have
   step timeouts, and each Gradle pass in `run-emulator-tests.sh` is bounded to
   420 s.
-- Servers: `scripts/start-vnc-servers.sh` starts TigerVNC (`:71`, port 5971,
-  VncAuth) and `x11vnc` on Xvfb (`:72`, port 5972), both on `127.0.0.1`, with
-  a 1024x768 generated photo set as the root background. The emulator reaches
-  them through `10.0.2.2`. The throwaway password is the job-level
-  `VNC_PASSWORD` (`drishti1`, same as the host smoke test).
+- Servers: `scripts/start-vnc-servers.sh` starts four loopback-only servers:
+  TigerVNC `:71`/5971 (VncAuth, 1024x768), `x11vnc` on Xvfb `:72`/5972
+  (VncAuth, 1024x768), TigerVNC `:73`/5973 (`SecurityTypes=None`, 1024x768)
+  for the None-auth session test, and TigerVNC `:74`/5974
+  (`SecurityTypes=None`, 1920x1080) showing a six-image JPEG slideshow
+  (`feh --fullscreen --slideshow-delay 0.1`, 1920x1080 plasma images) for the
+  performance pass. The other displays show a generated 1024x768 photo. The
+  emulator reaches them through `10.0.2.2`. The throwaway password is the
+  job-level `VNC_PASSWORD` (`drishti1`, same as the host smoke test).
+  `start-vnc-servers.sh` also fails if the slideshow process is not running and
+  logs the `xwininfo` tree to `build/vnc-servers/perf-window.txt`.
 - `scripts/run-emulator-tests.sh` runs `:app:connectedDebugAndroidTest` once
-  per server, passing `vncHost=10.0.2.2`, `vncPort` and `vncPassword` as
+  per pass, passing `vncHost=10.0.2.2`, `vncPort` and `vncPassword` as
   `android.testInstrumentationRunnerArguments.*` Gradle properties (AGP passes
-  them to the runner as `-e`). The TigerVNC pass runs both
-  `ConnectionFlowUiTest` and `VncSessionInstrumentedTest`; the x11vnc pass
-  filters to `VncSessionInstrumentedTest`. It stops the emulator itself at the
-  end because the emulator's `crashpad_handler` can otherwise outlive the
-  emulator and keep `android-emulator-runner` from finishing after the tests
-  passed. `scripts/start-vnc-servers.sh` also runs `xev -root -event keyboard`
-  on `:71` so the workflow can check that the Compose UI test's typed keys
-  (`a`, `b`, `c`, `1`) reached TigerVNC.
+  them to the runner as `-e`):
+  - `tigervnc` (5971): `ConnectionFlowUiTest`.
+  - `tigervnc-session` (5971): `VncSessionInstrumentedTest` against TigerVNC
+    with VncAuth.
+  - `gestures` (5971; the test ignores the external server and uses its
+    embedded one): `GestureInstrumentedTest`.
+  - `x11vnc` (5972): `VncSessionInstrumentedTest`.
+  - `tigervnc-none` (5973): `VncSessionInstrumentedTest` against None auth.
+  - `permission-denied` (5971, API 37+ only): revoke
+    `ACCESS_LOCAL_NETWORK` with `pm revoke`, then run
+    `LocalNetworkPermissionUiTest` with `expectLocalNetworkDenied=true`.
+  - `perf` (5974): clear logcat, run `PerfInstrumentedTest` (Tight then ZRLE,
+    30 s each), capture `DrishtiPerf` logcat to
+    `artifacts/perf-drishti-<sdk>.txt`, and run `scripts/perf-summary.py`,
+    which prints the per-encoding summary into the job log and fails the pass
+    if either encoding has no samples. These x86_64 software-GPU numbers are a
+    regression baseline, not proof of the 50 ms target on a real phone.
+  It stops the emulator itself at the end because the emulator's
+  `crashpad_handler` can otherwise outlive the emulator and keep
+  `android-emulator-runner` from finishing after the tests passed. The
+  emulator job timeout is 120 minutes and the test step timeout is 45 minutes.
+  `scripts/start-vnc-servers.sh` also runs `xev -root -event keyboard` on `:71`
+  so the workflow can check that the Compose UI test's typed keys (`a`, `b`,
+  `c`, `1`) reached TigerVNC.
 - Caching: `actions/cache@v6.1.0` keeps `~/.gradle/caches` and
   `~/.gradle/wrapper` keyed on the Gradle files, and the AVD
   (`~/.android/avd/*`, `~/.android/adb*`) keyed on AVD name, API level and
@@ -191,8 +286,9 @@ enabled through the usual udev rule for `/dev/kvm`.
   once so its quickboot snapshot is saved. Animations are disabled on the test
   step (`disable-animations: true`).
 - On failure the job uploads `emulator-<entry>-failure`: `artifacts/` (logcat,
-  crash log, tombstones pulled from `/data/tombstones`, and the connected-test
-  results/reports copied after each server run) plus the Gradle report paths.
+  crash log, tombstones pulled from `/data/tombstones`, perf logcat, and the
+  connected-test results/reports copied after each pass) plus the Gradle
+  report paths.
 
 ## Pinned versions
 
@@ -216,6 +312,7 @@ enabled through the usual udev rule for `/dev/kvm`.
 | kotlinx-coroutines | 1.11.0 |
 | JUnit | 4.13.2 |
 | androidx.test ext-junit / runner / rules / espresso | 1.3.0 / 1.7.0 / 1.7.0 / 3.7.0 |
+| androidx.test.uiautomator | 2.4.1 |
 | Room / KSP | 2.8.5 / 2.3.16 |
 | Compose UI test (ui-test-junit4 / ui-test-manifest) | from Compose BOM 2026.12.00 (Compose 1.13.1) |
 | GitHub Actions: checkout / setup-java / upload-artifact / cache | v7.0.1 / v6.3.0 / v7.0.2 / v6.1.0 |
@@ -258,10 +355,24 @@ official 3.1.3 release tarball digest.
   from connecting to local-network addresses (including the emulator host at
   `10.0.2.2`) until `ACCESS_LOCAL_NETWORK` is granted. The manifest declares
   it, the test screen requests it before the first connection on API 37+, and
-  `VncSessionInstrumentedTest` grants it with `GrantPermissionRule` on API 37+
-  because it drives `VncSession` without the UI. This was found by the API 37
-  emulator job: without the grant LibVNCClient logged
-  `ConnectClientToTcpAddr6: connect` / `Unable to connect to VNC server`.
+  the instrumented tests grant it with `GrantPermissionRule` on API 37+
+  (except the permission-denied pass) because they drive `VncSession`/session
+  screens directly. This was found by the API 37 emulator job: without the
+  grant LibVNCClient logged `ConnectClientToTcpAddr6: connect` /
+  `Unable to connect to VNC server`. Denial is tested by revoking the
+  permission from the runner with `adb shell pm revoke` and pressing the
+  system dialog's "Don't allow" through UiAutomator: a running app cannot
+  revoke its own granted runtime permission without the system killing its
+  process, so it cannot be done purely in-process.
+- **Not covered yet:** the gesture test uses synthetic `MotionEvent` objects
+  dispatched to the real view and an embedded Raw RFB server on loopback, not
+  a physical touchscreen or a real server's scroll behavior; horizontal scroll
+  is verified only as buttons 6/7 sent to that test server. The Tight/ZRLE
+  timing runs on an x86_64 emulator with software GPU (SwiftShader), so it is
+  a regression baseline, not a phone measurement of the 50 ms target. The
+  perf server's slideshow is host-side X11; whether the server actually picks
+  JPEG for a frame depends on LibVNCClient/TigerVNC heuristics. No real arm64
+  phone and no Windows/macOS VNC server have been exercised.
 - The existing `android` and `host-smoke` jobs are unchanged apart from the
   action version bumps (checkout v7.0.1, setup-java v6.3.0, upload-artifact
   v7.0.2).
