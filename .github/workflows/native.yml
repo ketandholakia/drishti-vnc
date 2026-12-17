@@ -79,7 +79,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # minSdk 26, 4 KB pages.
+          # minSdk 26, 4 KB pages. Cold boot: the quickboot snapshot of this
+          # image sometimes reports boot_completed before system services are
+          # ready, which makes the emulator action's first input command fail.
           - name: api26
             api-level: "26"
             target: google_apis
@@ -89,7 +91,7 @@ jobs:
             ram-size: ""
             disk-size: ""
             boot-timeout: "600"
-            emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+            emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
             expect-page-size: ""
           # Recent API (same 37 major level as targetSdk) on a 16 KB page-size
           # system image, so the 16 KB build is exercised at runtime.
@@ -172,6 +174,7 @@ jobs:
 
       - name: Create AVD and generate snapshot for caching
         if: steps.avd-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: ${{ matrix.api-level }}
@@ -189,6 +192,7 @@ jobs:
           script: echo "Generated AVD snapshot for caching."
 
       - name: Run VncSessionInstrumentedTest against TigerVNC and x11vnc
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2.38.0
         env:
           EXPECT_PAGE_SIZE: ${{ matrix.expect-page-size }}
