@@ -64,8 +64,11 @@
 #define WAIT_TIMEOUT_US 20000
 /* Keep disconnect() bounded when the host is unreachable. */
 #define CONNECT_TIMEOUT_S 5
-/* Bounds a stalled read; also bounds how long disconnect() can wait. */
-#define READ_TIMEOUT_S 10
+/* Bounds a stalled read; also bounds how long disconnect() can wait.
+ * LibVNCClient counts EAGAIN retries (readTimeout * 10) rather than wall time,
+ * so a large frame trickling in small TCP segments can exhaust a short value;
+ * 30 s allows ~300 read retries while still bounding disconnect(). */
+#define READ_TIMEOUT_S 30
 
 extern const char *drishti_native_build_info(void);
 
