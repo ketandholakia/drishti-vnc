@@ -27,7 +27,9 @@ interface TouchpadListener {
  * - one finger drag: relative pointer move
  * - tap: left click; two-finger tap: right click
  * - long press then drag: left button held while moving; release on lift
- * - two-finger drag: scroll wheel notches plus view pan
+ * - two-finger drag: pans the local view when zoomed in; at fit-to-screen
+ *   (nothing to pan) it sends wheel notches (vertical wheel, or horizontal
+ *   buttons 6/7)
  * - pinch: local view zoom
  * - double tap: toggle fit/100%
  *
@@ -40,6 +42,9 @@ class TouchpadController(
     var remoteWidth: Int = 0
     var remoteHeight: Int = 0
     var viewportScale: Float = 1f
+
+    /** True when the local view is zoomed in enough that panning can move it. */
+    var canPan: Boolean = false
 
     var pointerX: Int = 0
         private set
@@ -71,7 +76,8 @@ class TouchpadController(
     private var twoLastCy = 0f
     private var twoLastDist = 1f
     private var twoStartSpan = 1f
-    private var wheelAccum = 0f
+    private var wheelAccumX = 0f
+    private var wheelAccumY = 0f
 
     private enum class Mode { IDLE, ONE, TWO, TWO_LIFTED, DRAG, IGNORE }
 
@@ -109,14 +115,52 @@ class TouchpadController(
                 twoLastCy = c.second
                 twoLastDist = distance().coerceAtLeast(1f)
                 twoStartSpan = twoLastDist
-                wheelAccum = 0f
+                wheelAccumX = 0f
+                wheelAccumY = 0f
             }
             else -> mode = Mode.IGNORE
         }
     }
 
+    data class PointerPosition(val id: Int, val x: Float, val y: Float)
+
     fun move(pointerId: Int, x: Float, y: Float, timeMs: Long) {
         moveInternal(pointerId, x, y, timeMs, emitPointer = true)
+    }
+
+    /**
+     * Applies one multi-touch MOVE event atomically. Android reports both
+     * fingers of a pinch or two-finger drag in the same MotionEvent; updating
+     * them one at a time would momentarily change the span and emit spurious
+     * zoom (and scroll) events between the two pointer updates.
+     */
+    fun moveAll(positions: List<PointerPosition>, timeMs: Long) {
+        if (positions.isEmpty()) return
+        val primaryBeforeX = pointers[primaryId]?.x
+        val primaryBeforeY = pointers[primaryId]?.y
+        var changed = false
+        for (pos in positions) {
+            val p = pointers[pos.id] ?: continue
+            if (p.x != pos.x || p.y != pos.y) {
+                p.x = pos.x
+                p.y = pos.y
+                changed = true
+            }
+        }
+        if (!changed) return
+        when (mode) {
+            Mode.ONE, Mode.DRAG -> {
+                val p = pointers[primaryId] ?: return
+                val dx = p.x - (primaryBeforeX ?: p.x)
+                val dy = p.y - (primaryBeforeY ?: p.y)
+                if (mode == Mode.ONE) {
+                    oneMoved = maxOf(oneMoved, hypot(p.x - oneStartX, p.y - oneStartY))
+                }
+                if (dx != 0f || dy != 0f) movePointerBy(dx, dy)
+            }
+            Mode.TWO -> processTwoFinger()
+            Mode.TWO_LIFTED, Mode.IGNORE, Mode.IDLE -> Unit
+        }
     }
 
     private fun moveInternal(pointerId: Int, x: Float, y: Float, timeMs: Long, emitPointer: Boolean) {
@@ -134,37 +178,57 @@ class TouchpadController(
                 }
                 if (emitPointer) movePointerBy(dx, dy)
             }
-            Mode.TWO -> {
-                if (pointers.size != 2) return
-                val c = centroid()
-                val dist = distance().coerceAtLeast(1f)
-                val panDx = c.first - twoLastCx
-                val panDy = c.second - twoLastCy
-                val spanChange = abs(dist - twoStartSpan)
-                val totalMove = hypot(c.first - twoStartCx, c.second - twoStartCy)
-                if (totalMove > TAP_SLOP_PX || spanChange > TAP_SLOP_PX) twoMoved = true
-                val factor = dist / twoLastDist
-                twoLastCx = c.first
-                twoLastCy = c.second
-                twoLastDist = dist
-                if (abs(panDx) > 0.01f || abs(panDy) > 0.01f) listener.panBy(panDx, panDy)
-                if (abs(factor - 1f) > 0.001f) listener.zoomBy(factor, c.first, c.second)
-                // Two-finger drag sends wheel notches: fingers moving down pull
-                // the content down (wheel up); moving up scrolls down.
-                val remoteDy = panDy / viewportScale.coerceAtLeast(0.01f)
-                wheelAccum += remoteDy
-                while (wheelAccum >= WHEEL_STEP_PX) {
-                    wheelAccum -= WHEEL_STEP_PX
-                    click(BUTTON4)
-                }
-                while (wheelAccum <= -WHEEL_STEP_PX) {
-                    wheelAccum += WHEEL_STEP_PX
-                    click(BUTTON5)
-                }
-            }
+            Mode.TWO -> processTwoFinger()
             Mode.TWO_LIFTED -> Unit
             Mode.IGNORE -> Unit
             Mode.IDLE -> Unit
+        }
+    }
+
+    private fun processTwoFinger() {
+        if (pointers.size != 2) return
+        val c = centroid()
+        val dist = distance().coerceAtLeast(1f)
+        val panDx = c.first - twoLastCx
+        val panDy = c.second - twoLastCy
+        val spanChange = abs(dist - twoStartSpan)
+        val totalMove = hypot(c.first - twoStartCx, c.second - twoStartCy)
+        if (totalMove > TAP_SLOP_PX || spanChange > TAP_SLOP_PX) twoMoved = true
+        val factor = dist / twoLastDist
+        twoLastCx = c.first
+        twoLastCy = c.second
+        twoLastDist = dist
+        // Zoom first: a pinch that takes the view past fit-to-screen makes it
+        // pannable, and zooming itself never sends scroll.
+        if (abs(factor - 1f) > 0.001f) listener.zoomBy(factor, c.first, c.second)
+        if (canPan) {
+            // Zoomed in: two-finger drag only pans the local view and sends no
+            // scroll wheel events.
+            if (abs(panDx) > 0.01f || abs(panDy) > 0.01f) listener.panBy(panDx, panDy)
+        } else {
+            // At fit-to-screen there is nothing to pan, so two-finger drag
+            // scrolls the remote desktop: fingers moving down pull the content
+            // down (wheel up), moving right pulls it right (wheel left,
+            // button 6).
+            val scale = viewportScale.coerceAtLeast(0.01f)
+            wheelAccumX += panDx / scale
+            wheelAccumY += panDy / scale
+            while (wheelAccumY >= WHEEL_STEP_PX) {
+                wheelAccumY -= WHEEL_STEP_PX
+                click(BUTTON4)
+            }
+            while (wheelAccumY <= -WHEEL_STEP_PX) {
+                wheelAccumY += WHEEL_STEP_PX
+                click(BUTTON5)
+            }
+            while (wheelAccumX >= WHEEL_STEP_PX) {
+                wheelAccumX -= WHEEL_STEP_PX
+                click(BUTTON6)
+            }
+            while (wheelAccumX <= -WHEEL_STEP_PX) {
+                wheelAccumX += WHEEL_STEP_PX
+                click(BUTTON7)
+            }
         }
     }
 
@@ -245,8 +309,19 @@ class TouchpadController(
         pointers.clear()
         mode = Mode.IDLE
         primaryId = -1
-        wheelAccum = 0f
+        wheelAccumX = 0f
+        wheelAccumY = 0f
         lastTapTime = Long.MIN_VALUE
+    }
+
+    /**
+     * Sends explicit wheel notches for the scroll strip. Positive [dx] scrolls
+     * right (button 7), negative left (button 6); positive [dy] scrolls down
+     * (button 5), negative up (button 4).
+     */
+    fun scrollNotches(dx: Int, dy: Int) {
+        repeat(abs(dx)) { click(if (dx > 0) BUTTON7 else BUTTON6) }
+        repeat(abs(dy)) { click(if (dy > 0) BUTTON5 else BUTTON4) }
     }
 
     /** Call [LONG_PRESS_MS] after a single-finger down with no second finger. */
@@ -305,6 +380,8 @@ class TouchpadController(
         const val BUTTON3 = 4
         const val BUTTON4 = 8
         const val BUTTON5 = 16
+        const val BUTTON6 = 32
+        const val BUTTON7 = 64
 
         const val LONG_PRESS_MS = 500L
         const val TAP_MAX_MS = 300L

@@ -95,31 +95,168 @@ class TouchpadControllerTest {
     }
 
     @Test
-    fun twoFingerDragSendsWheelNotches() {
+    fun twoFingerDragAtFitSendsNoPanAndVerticalWheelNotches() {
+        pad.canPan = false
         pad.down(1, 100f, 100f, 0)
         pad.down(2, 200f, 100f, 10)
-        // Move both fingers up 40 px: two wheel-down notches of 18 px each.
+        // Move both fingers down 40 px in one MOVE per step: two wheel-up
+        // notches of 18 px each, with no transient zoom from updating one
+        // finger at a time.
         for (step in 1..4) {
-            pad.move(1, 100f, 100f - step * 10f, 20L + step * 20)
-            pad.move(2, 200f, 100f - step * 10f, 30L + step * 20)
+            val dy = step * 10f
+            pad.moveAll(
+                listOf(
+                    TouchpadController.PointerPosition(1, 100f, 100f + dy),
+                    TouchpadController.PointerPosition(2, 200f, 100f + dy),
+                ),
+                20L + step * 20,
+            )
         }
-        val wheels = rec.pointers.count { it.mask == TouchpadController.BUTTON5 }
-        assertTrue("expected >= 2 wheel down notches, got $wheels", wheels >= 2)
-        assertTrue(rec.pointers.count { it.mask == TouchpadController.BUTTON3 } == 0)
+        val wheels = rec.pointers.count { it.mask == TouchpadController.BUTTON4 }
+        assertTrue("expected >= 2 wheel up notches, got $wheels", wheels >= 2)
+        assertEquals(0, rec.pointers.count { it.mask == TouchpadController.BUTTON5 })
+        assertEquals(0, rec.pointers.count { it.mask == TouchpadController.BUTTON6 || it.mask == TouchpadController.BUTTON7 })
+        assertTrue(rec.pans.isEmpty())
+        assertTrue(rec.zooms.isEmpty())
         // Every wheel press is followed by a release at the same position.
-        val firstWheel = rec.pointers.indexOfFirst { it.mask == TouchpadController.BUTTON5 }
+        val firstWheel = rec.pointers.indexOfFirst { it.mask == TouchpadController.BUTTON4 }
         assertEquals(0, rec.pointers[firstWheel + 1].mask)
     }
 
     @Test
+    fun twoFingerDragAtFitSendsHorizontalWheelButtons() {
+        pad.canPan = false
+        // Fingers moving right pull the content right: wheel left (button 6).
+        pad.down(1, 100f, 100f, 0)
+        pad.down(2, 100f, 200f, 10)
+        for (step in 1..3) {
+            val dx = step * 10f
+            pad.moveAll(
+                listOf(
+                    TouchpadController.PointerPosition(1, 100f + dx, 100f),
+                    TouchpadController.PointerPosition(2, 100f + dx, 200f),
+                ),
+                20L + step * 20,
+            )
+        }
+        pad.up(1, 130f, 100f, 200)
+        pad.up(2, 130f, 200f, 210)
+        assertTrue(rec.pointers.any { it.mask == TouchpadController.BUTTON6 })
+        assertTrue(rec.pointers.none { it.mask == TouchpadController.BUTTON4 || it.mask == TouchpadController.BUTTON5 })
+        assertTrue(rec.pans.isEmpty())
+        assertTrue(rec.zooms.isEmpty())
+        // And the opposite direction: fingers moving left -> wheel right (7).
+        rec.pointers.clear()
+        pad.down(1, 300f, 100f, 1000)
+        pad.down(2, 300f, 200f, 1010)
+        for (step in 1..3) {
+            val dx = -step * 10f
+            pad.moveAll(
+                listOf(
+                    TouchpadController.PointerPosition(1, 300f + dx, 100f),
+                    TouchpadController.PointerPosition(2, 300f + dx, 200f),
+                ),
+                1020L + step * 20,
+            )
+        }
+        pad.up(1, 270f, 100f, 1200)
+        pad.up(2, 270f, 200f, 1210)
+        assertTrue(rec.pointers.any { it.mask == TouchpadController.BUTTON7 })
+        assertTrue(rec.pointers.none { it.mask == TouchpadController.BUTTON6 })
+        assertTrue(rec.pans.isEmpty())
+        assertTrue(rec.zooms.isEmpty())
+    }
+
+    @Test
+    fun twoFingerDragWhenZoomedOnlyPansWithoutScroll() {
+        pad.canPan = true
+        pad.viewportScale = 2f
+        pad.down(1, 100f, 100f, 0)
+        pad.down(2, 200f, 100f, 10)
+        for (step in 1..4) {
+            val dy = -step * 10f
+            pad.moveAll(
+                listOf(
+                    TouchpadController.PointerPosition(1, 100f, 100f + dy),
+                    TouchpadController.PointerPosition(2, 200f, 100f + dy),
+                ),
+                20L + step * 20,
+            )
+        }
+        pad.up(1, 100f, 60f, 200)
+        pad.up(2, 200f, 60f, 210)
+        assertTrue(rec.pans.isNotEmpty())
+        assertTrue(
+            "zoomed two-finger drag must not send scroll buttons: ${rec.pointers}",
+            rec.pointers.isEmpty(),
+        )
+        assertTrue(rec.zooms.isEmpty())
+    }
+
+    @Test
     fun pinchZoomsAndTwoFingerDragPans() {
+        pad.canPan = true
         pad.down(1, 100f, 100f, 0)
         pad.down(2, 300f, 100f, 5)
-        pad.move(1, 80f, 100f, 10)
-        pad.move(2, 320f, 100f, 20)
+        // Fingers spread apart while the centroid drifts right.
+        pad.moveAll(
+            listOf(
+                TouchpadController.PointerPosition(1, 90f, 100f),
+                TouchpadController.PointerPosition(2, 330f, 100f),
+            ),
+            10,
+        )
+        pad.moveAll(
+            listOf(
+                TouchpadController.PointerPosition(1, 60f, 100f),
+                TouchpadController.PointerPosition(2, 360f, 100f),
+            ),
+            20,
+        )
         assertTrue(rec.zooms.isNotEmpty())
         assertTrue(rec.zooms.last().first > 1f)
         assertTrue(rec.pans.isNotEmpty())
+        assertTrue(rec.pointers.isEmpty())
+    }
+
+    @Test
+    fun pinchAtFitZoomsWithoutScrollWhenCentroidStaysStill() {
+        pad.canPan = false
+        pad.viewportScale = 1f
+        pad.down(1, 100f, 100f, 0)
+        pad.down(2, 300f, 100f, 5)
+        for (step in 1..4) {
+            val spread = step * 20f
+            pad.moveAll(
+                listOf(
+                    TouchpadController.PointerPosition(1, 100f - spread, 100f),
+                    TouchpadController.PointerPosition(2, 300f + spread, 100f),
+                ),
+                10L + step * 10,
+            )
+        }
+        pad.up(1, 20f, 100f, 100)
+        pad.up(2, 380f, 100f, 110)
+        assertTrue("expected pinch zoom, got ${rec.zooms}", rec.zooms.isNotEmpty())
+        assertTrue(rec.zooms.last().first > 1f)
+        assertTrue("pinch must not pan at fit", rec.pans.isEmpty())
+        assertTrue("pinch must not scroll: ${rec.pointers}", rec.pointers.isEmpty())
+    }
+
+    @Test
+    fun scrollStripSendsExplicitWheelClicks() {
+        pad.scrollNotches(dx = 0, dy = -1)
+        pad.scrollNotches(dx = 1, dy = 1)
+        pad.scrollNotches(dx = -1, dy = 0)
+        assertEquals(
+            listOf(
+                TouchpadController.BUTTON4, 0,
+                TouchpadController.BUTTON7, 0,
+                TouchpadController.BUTTON5, 0,
+                TouchpadController.BUTTON6, 0,
+            ),
+            rec.pointers.map { it.mask },
+        )
     }
 
     @Test

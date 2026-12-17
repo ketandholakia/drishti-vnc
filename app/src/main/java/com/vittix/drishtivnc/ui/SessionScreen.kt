@@ -159,6 +159,7 @@ fun SessionScreen(
     var fitMode by remember { mutableStateOf(true) }
     var keyboardVisible by rememberSaveable { mutableStateOf(false) }
     var extraKeysVisible by rememberSaveable { mutableStateOf(false) }
+    var scrollVisible by rememberSaveable { mutableStateOf(false) }
     var imeText by rememberSaveable { mutableStateOf("") }
 
     var ctrlHeld by remember { mutableStateOf(false) }
@@ -243,12 +244,23 @@ fun SessionScreen(
                     fitMode = fitMode,
                     keyboardVisible = keyboardVisible,
                     extraKeysVisible = extraKeysVisible,
+                    scrollVisible = scrollVisible,
                     onKeyboard = { keyboardVisible = !keyboardVisible },
                     onExtraKeys = { extraKeysVisible = !extraKeysVisible },
+                    onScroll = { scrollVisible = !scrollVisible },
                     onZoom = { surfaceView?.toggleFit() },
                     onCtrlAltDel = { sendCtrlAltDel() },
                     onDisconnect = { leave() },
                 )
+                if (scrollVisible) {
+                    Spacer(Modifier.height(4.dp))
+                    ScrollStrip(
+                        onLeft = { surfaceView?.scrollNotches(-1, 0) },
+                        onUp = { surfaceView?.scrollNotches(0, -1) },
+                        onDown = { surfaceView?.scrollNotches(0, 1) },
+                        onRight = { surfaceView?.scrollNotches(1, 0) },
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -332,8 +344,10 @@ private fun SessionToolbar(
     fitMode: Boolean,
     keyboardVisible: Boolean,
     extraKeysVisible: Boolean,
+    scrollVisible: Boolean,
     onKeyboard: () -> Unit,
     onExtraKeys: () -> Unit,
+    onScroll: () -> Unit,
     onZoom: () -> Unit,
     onCtrlAltDel: () -> Unit,
     onDisconnect: () -> Unit,
@@ -342,31 +356,65 @@ private fun SessionToolbar(
         shape = RoundedCornerShape(10.dp),
         color = Color(0xCC1E1E1E),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // Two compact rows so all buttons fit a 320 dp wide screen.
+        Column(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).testTag("sessionToolbar"),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ToolbarButton(if (keyboardVisible) "Hide keys" else "Keys", "keyboardButton", onKeyboard)
-            ToolbarButton("Extra", "extraKeysButton", onExtraKeys)
-            ToolbarButton(if (fitMode) "100%" else "Fit", "zoomButton", onZoom)
-            ToolbarButton("Ctrl+Alt+Del", "cadButton", onCtrlAltDel)
-            ToolbarButton("Disconnect", "disconnectButton", onDisconnect)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ToolbarButton(if (keyboardVisible) "Hide keys" else "Keys", "keyboardButton", onKeyboard)
+                ToolbarButton("Extra", "extraKeysButton", onExtraKeys, active = extraKeysVisible)
+                ToolbarButton("Scroll", "scrollButton", onScroll, active = scrollVisible)
+                ToolbarButton(if (fitMode) "100%" else "Fit", "zoomButton", onZoom)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ToolbarButton("Ctrl+Alt+Del", "cadButton", onCtrlAltDel)
+                ToolbarButton("Disconnect", "disconnectButton", onDisconnect)
+            }
         }
     }
 }
 
 @Composable
-private fun ToolbarButton(label: String, tag: String, onClick: () -> Unit) {
-    // Plain clickable Text (not TextButton) so five buttons fit a 320 dp screen.
+private fun ScrollStrip(
+    onLeft: () -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onRight: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xCC1E1E1E),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).testTag("scrollStrip"),
+        ) {
+            ToolbarButton("◀", "scrollLeft", onLeft)
+            ToolbarButton("▲", "scrollUp", onUp)
+            ToolbarButton("▼", "scrollDown", onDown)
+            ToolbarButton("▶", "scrollRight", onRight)
+        }
+    }
+}
+
+@Composable
+private fun ToolbarButton(
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+) {
+    // Plain clickable Text (not TextButton) keeps the toolbar compact.
     Text(
         label,
-        color = Color.White,
+        color = if (active) Color(0xFFFFC107) else Color.White,
         fontSize = 11.sp,
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 9.dp)
+            .padding(horizontal = 6.dp, vertical = 8.dp)
             .testTag(tag),
     )
 }
@@ -517,12 +565,7 @@ private fun ConnectingSheet(
                 state is SessionState.Connecting -> {
                     Text("Connecting to ${profile.name}", style = MaterialTheme.typography.titleMedium)
                     Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
-                    // Determinate (static) progress: an indeterminate animation
-                    // would never let Compose UI tests reach an idle state.
-                    LinearProgressIndicator(
-                        progress = { 0.5f },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                     TextButton(onClick = onBack, modifier = Modifier.testTag("cancelConnect")) { Text("Cancel") }
                 }
                 state is SessionState.Authenticating -> {
@@ -575,10 +618,7 @@ private fun ConnectingSheet(
                         else -> {
                             Text("Preparing ${profile.name}", style = MaterialTheme.typography.titleMedium)
                             Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(
-                                progress = { 0.25f },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            )
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                             TextButton(onClick = onBack) { Text("Cancel") }
                         }
                     }

@@ -90,7 +90,9 @@ class RemoteSurfaceView @JvmOverloads constructor(
     private var latencySumMs = 0.0
     private var latencyMaxMs = 0.0
     private var latencyCount = 0
+    @Volatile
     private var frameTotal = 0L
+    @Volatile
     private var windowLatencySum = 0.0
     private var windowLatencyMax = 0.0
     private var windowLatencyCount = 0
@@ -207,7 +209,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
         }
         viewWidth = vw
         viewHeight = vh
-        touchpad.viewportScale = scale
+        updateTouchpadState()
         matrix.setScale(scale, scale)
         matrix.postTranslate(offsetX, offsetY)
 
@@ -250,6 +252,17 @@ class RemoteSurfaceView @JvmOverloads constructor(
         offsetY = if (sh <= vh) (vh - sh) / 2f else offsetY.coerceIn(vh - sh, 0f)
     }
 
+    /**
+     * Tells the gesture logic whether the desktop is currently larger than the
+     * viewport (so two-finger drag pans) or fits (so two-finger drag scrolls).
+     */
+    private fun updateTouchpadState() {
+        touchpad.viewportScale = scale
+        touchpad.canPan = remoteWidth > 0 && remoteHeight > 0 &&
+            viewWidth > 0 && viewHeight > 0 &&
+            (remoteWidth * scale > viewWidth + 0.5f || remoteHeight * scale > viewHeight + 0.5f)
+    }
+
     fun toggleFit() {
         fitMode = !fitMode
         if (fitMode) {
@@ -263,9 +276,32 @@ class RemoteSurfaceView @JvmOverloads constructor(
             offsetY = cy - (cy - offsetY) * (scale / old)
             clampOffsets()
         }
+        updateTouchpadState()
         zoomModeListener?.onZoomModeChanged(fitMode)
         scheduleRender()
     }
+
+    /** Total frames drawn since construction; used by the perf test to prove frames arrived. */
+    val renderedFrameCount: Long get() = frameTotal
+
+    /** Sends explicit scroll-wheel notches (see [TouchpadController.scrollNotches]). */
+    fun scrollNotches(dx: Int, dy: Int) {
+        touchpad.scrollNotches(dx, dy)
+    }
+
+    /** Snapshot of the render Matrix's current geometry for observability/tests. */
+    fun transformSnapshot(): TransformSnapshot =
+        TransformSnapshot(scale, offsetX, offsetY, fitMode, touchpad.canPan, viewWidth, viewHeight)
+
+    data class TransformSnapshot(
+        val scale: Float,
+        val offsetX: Float,
+        val offsetY: Float,
+        val fitMode: Boolean,
+        val canPan: Boolean,
+        val viewWidth: Int,
+        val viewHeight: Int,
+    )
 
     private fun drawRemotePointer(canvas: Canvas) {
         if (remoteWidth <= 0 || remoteHeight <= 0) return
@@ -337,6 +373,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
         offsetY = focusY - (focusY - offsetY) * applied
         scale = newScale
         clampOffsets()
+        updateTouchpadState()
         zoomModeListener?.onZoomModeChanged(false)
         scheduleRender()
     }
@@ -345,6 +382,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
         offsetX += dx
         offsetY += dy
         clampOffsets()
+        updateTouchpadState()
         scheduleRender()
     }
 
@@ -369,9 +407,13 @@ class RemoteSurfaceView @JvmOverloads constructor(
                 touchpad.down(event.getPointerId(i), event.getX(i), event.getY(i), now)
             }
             MotionEvent.ACTION_MOVE -> {
+                val positions = ArrayList<TouchpadController.PointerPosition>(event.pointerCount)
                 for (i in 0 until event.pointerCount) {
-                    touchpad.move(event.getPointerId(i), event.getX(i), event.getY(i), now)
+                    positions += TouchpadController.PointerPosition(
+                        event.getPointerId(i), event.getX(i), event.getY(i),
+                    )
                 }
+                touchpad.moveAll(positions, now)
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 val i = event.actionIndex
