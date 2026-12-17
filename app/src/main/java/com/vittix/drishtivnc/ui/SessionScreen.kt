@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -242,7 +244,10 @@ fun SessionScreen(
             )
 
             Column(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
             ) {
                 if (extraKeysVisible) {
                     ExtraKeysRow(
@@ -313,19 +318,22 @@ private fun SessionToolbar(
     onDisconnect: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.padding(8.dp),
+        modifier = modifier.statusBarsPadding().padding(8.dp),
         shape = RoundedCornerShape(10.dp),
         color = Color(0xCC1E1E1E),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).testTag("sessionToolbar"),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).testTag("sessionToolbar"),
         ) {
             Text(
                 "Not encrypted",
                 color = Color(0xFFFFC107),
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 4.dp).testTag("unencryptedNotice"),
+                fontSize = 10.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 3.dp).testTag("unencryptedNotice"),
             )
             ToolbarButton(if (keyboardVisible) "Hide keys" else "Keys", "keyboardButton", onKeyboard)
             ToolbarButton("Extra", "extraKeysButton", onExtraKeys)
@@ -340,10 +348,10 @@ private fun SessionToolbar(
 private fun ToolbarButton(label: String, tag: String, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
         modifier = Modifier.testTag(tag),
-    ) { Text(label, fontSize = 12.sp) }
+    ) { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
 }
 
 private data class ExtraKey(val label: String, val keysym: Int)
@@ -492,7 +500,12 @@ private fun ConnectingSheet(
                 state is SessionState.Connecting -> {
                     Text("Connecting to ${profile.name}", style = MaterialTheme.typography.titleMedium)
                     Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                    // Determinate (static) progress: an indeterminate animation
+                    // would never let Compose UI tests reach an idle state.
+                    LinearProgressIndicator(
+                        progress = { 0.5f },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
                     TextButton(onClick = onBack, modifier = Modifier.testTag("cancelConnect")) { Text("Cancel") }
                 }
                 state is SessionState.Authenticating -> {
@@ -545,7 +558,10 @@ private fun ConnectingSheet(
                         else -> {
                             Text("Preparing ${profile.name}", style = MaterialTheme.typography.titleMedium)
                             Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                            LinearProgressIndicator(
+                                progress = { 0.25f },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            )
                             TextButton(onClick = onBack) { Text("Cancel") }
                         }
                     }
