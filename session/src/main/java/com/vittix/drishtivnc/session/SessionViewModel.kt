@@ -88,7 +88,9 @@ class SessionViewModel(
     private val _ardSession = MutableStateFlow(false)
     val ardSession: StateFlow<Boolean> = _ardSession.asStateFlow()
 
-    private val _clipboardEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    // replay=1 keeps a ServerCutText that arrives just before the session UI's
+    // collector subscribes; the cache is reset on every new connection.
+    private val _clipboardEvents = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 8)
     val clipboardEvents: SharedFlow<String> = _clipboardEvents.asSharedFlow()
 
     private var jobs: List<Job> = emptyList()
@@ -185,6 +187,7 @@ class SessionViewModel(
     }
 
     private fun prepareConnectState(profile: ConnectionProfile) {
+        _clipboardEvents.resetReplayCache()
         _profile.value = profile
         _connectionLost.value = false
         _closedInBackground.value = false
@@ -877,6 +880,7 @@ class SessionViewModel(
         _connectionLost.value = false
         _closedInBackground.value = false
         _profile.value = null
+        _clipboardEvents.resetReplayCache()
         _securityState.value = null
         _ardSession.value = false
         _status.value = null

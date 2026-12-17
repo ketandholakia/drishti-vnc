@@ -23,6 +23,9 @@ for user in "$PW_USER" "$KEY_USER"; do
   fi
 done
 echo "$PW_USER:$SSH_PASSWORD" | sudo chpasswd
+# OpenSSH with UsePAM no rejects public-key logins for accounts whose shadow
+# password is locked ("!"), so give the key user a throwaway password too.
+echo "$KEY_USER:$SSH_PASSWORD" | sudo chpasswd
 
 ssh-keygen -q -t ed25519 -f "$STATE/client_ed25519" -N "$SSH_KEY_PASSPHRASE" -C "drishti-vnc-test"
 chmod 600 "$STATE/client_ed25519"

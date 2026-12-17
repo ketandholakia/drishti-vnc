@@ -29,6 +29,7 @@ OUT=artifacts
 mkdir -p "$OUT"
 status=0
 CLIP_FEED_PID=""
+CLIP_WATCH_PID=""
 
 collect_diagnostics() {
   timeout 30 adb logcat -d > "$OUT/logcat.txt" 2>&1 || true
@@ -54,6 +55,9 @@ finish() {
   local rc=$?
   if [ -n "${CLIP_FEED_PID:-}" ]; then
     kill "$CLIP_FEED_PID" >/dev/null 2>&1 || true
+  fi
+  if [ -n "${CLIP_WATCH_PID:-}" ]; then
+    kill "$CLIP_WATCH_PID" >/dev/null 2>&1 || true
   fi
   pkill -f "xclip -selection clipboard" >/dev/null 2>&1 || true
   echo "run-emulator-tests: exiting with status $rc"
@@ -81,7 +85,7 @@ run_connected_tests() { # <label> <port> <expected-tests> [extra gradle args...]
   echo "::group::Instrumented tests: $label at $HOST:$port (expected >= $expected tests)"
   echo "run-emulator-tests: starting $label pass"
   # Bound each pass so a stuck Gradle/device command cannot hang the whole job.
-  timeout 420 ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest \
+  timeout 420 bash scripts/run-gradle.sh --no-daemon --console=plain :app:connectedDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.vncHost="$HOST" \
     -Pandroid.testInstrumentationRunnerArguments.vncPort="$port" \
     -Pandroid.testInstrumentationRunnerArguments.vncPassword="$VNC_PASSWORD" \
@@ -207,19 +211,29 @@ CLIP_FEED_PID=""
 pkill -f "xclip -selection clipboard" >/dev/null 2>&1 || true
 
 CLIP_TOKEN="drishti-phone-clip-${sdk:-0}-$(date +%s)"
+CLIP_OBSERVED="$OUT/clipboard-out-host.txt"
+: > "$CLIP_OBSERVED"
+(
+  for _ in $(seq 1 160); do
+    for selection in clipboard primary; do
+      for target in UTF8_STRING STRING; do
+        candidate=$(timeout 2 env DISPLAY=:78 xclip -o -selection "$selection" -target "$target" 2>/dev/null || true)
+        if [[ "$candidate" == *"$CLIP_TOKEN"* ]]; then
+          printf '%s' "$candidate" > "$CLIP_OBSERVED"
+          exit 0
+        fi
+      done
+    done
+    sleep 0.5
+  done
+) &
+CLIP_WATCH_PID=$!
 run_connected_tests clipboard-out 5978 1 \
   "-Pandroid.testInstrumentationRunnerArguments.class=$PKG.ClipboardOutgoingInstrumentedTest" \
   "-Pandroid.testInstrumentationRunnerArguments.clipboardToken=$CLIP_TOKEN"
-CLIP_GOT=""
-for selection in clipboard primary; do
-  for target in UTF8_STRING STRING; do
-    candidate=$(timeout 3 env DISPLAY=:78 xclip -o -selection "$selection" -target "$target" 2>/dev/null || true)
-    if [[ "$candidate" == *"$CLIP_TOKEN"* ]]; then
-      CLIP_GOT=$candidate
-      break 2
-    fi
-  done
-done
+kill "$CLIP_WATCH_PID" >/dev/null 2>&1 || true
+wait "$CLIP_WATCH_PID" 2>/dev/null || true
+CLIP_GOT=$(cat "$CLIP_OBSERVED" 2>/dev/null || true)
 if [[ "$CLIP_GOT" != *"$CLIP_TOKEN"* ]]; then
   echo "::error::Phone clipboard token did not reach TigerVNC clipboard (got: ${CLIP_GOT:-empty})"
   status=1

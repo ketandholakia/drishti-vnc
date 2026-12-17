@@ -33,14 +33,24 @@ jobs:
       - name: Make the wrapper executable
         run: chmod +x gradlew
 
+      - name: Gradle cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: JVM unit tests
         run: >
-          ./gradlew --no-daemon
+          bash scripts/run-gradle.sh --no-daemon
           :vnc-core:testDebugUnitTest :session:testDebugUnitTest
           :data:testDebugUnitTest :app:testDebugUnitTest
 
       - name: Build debug APK and instrumented-test APK (all three ABIs)
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: bash scripts/run-gradle.sh --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: 16 KB page alignment (APK .so files)
         run: bash scripts/check-16kb.sh app/build/outputs/apk/debug/app-debug.apk
@@ -161,7 +171,7 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Build debug APK and instrumented-test APK
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: bash scripts/run-gradle.sh --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Start TigerVNC (VncAuth, None, perf, X509/TLS, clipboard) and x11vnc
         run: scripts/start-vnc-servers.sh
@@ -236,4 +246,6 @@ jobs:
             artifacts/
             app/build/outputs/androidTest-results/
             app/build/reports/androidTests/
+            build/ssh-servers/
+            build/vnc-servers/
           if-no-files-found: ignore
