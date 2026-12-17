@@ -46,6 +46,10 @@ android {
         // 16 KB linker flags live in native/CMakeLists.txt.
         jniLibs.useLegacyPackaging = false
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {
@@ -79,4 +83,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+
+    testImplementation(libs.junit)
 }
