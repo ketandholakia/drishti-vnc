@@ -95,6 +95,7 @@ run_connected_tests() { # <label> <port> <expected-tests> [extra gradle args...]
   mkdir -p "$OUT/$label"
   cp -r app/build/outputs/androidTest-results "$OUT/$label/" 2>/dev/null || true
   cp -r app/build/reports/androidTests "$OUT/$label/" 2>/dev/null || true
+  timeout 30 adb logcat -d > "$OUT/$label/logcat.txt" 2>&1 || true
   # Show the JUnit summary lines in the job log.
   find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -H '<testsuite ' {} + 2>/dev/null || true
   if [ "$rc" -ne 0 ]; then

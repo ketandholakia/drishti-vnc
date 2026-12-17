@@ -65,6 +65,7 @@ sudo /usr/sbin/sshd -t -f "$STATE/sshd-a.conf"
 sudo /usr/sbin/sshd -t -f "$STATE/sshd-b.conf"
 sudo /usr/sbin/sshd -f "$STATE/sshd-a.conf" -E "$STATE/sshd-a.log"
 sudo /usr/sbin/sshd -f "$STATE/sshd-b.conf" -E "$STATE/sshd-b.log"
+sudo chmod 644 "$STATE/sshd-a.log" "$STATE/sshd-b.log" 2>/dev/null || true
 sleep 1
 
 check_ssh() { # <name> <port>

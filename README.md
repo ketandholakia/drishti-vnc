@@ -336,28 +336,58 @@ enabled through the usual udev rule for `/dev/kvm`.
   on the emulator's open stdio. Both `android-emulator-runner` steps also have
   step timeouts, and each Gradle pass in `run-emulator-tests.sh` is bounded to
   420 s.
-- Servers: `scripts/start-vnc-servers.sh` starts four loopback-only servers:
-  TigerVNC `:71`/5971 (VncAuth, 1024x768), `x11vnc` on Xvfb `:72`/5972
-  (VncAuth, 1024x768), TigerVNC `:73`/5973 (`SecurityTypes=None`, 1024x768)
-  for the None-auth session test, and TigerVNC `:74`/5974
-  (`SecurityTypes=None`, 1920x1080) showing a six-image JPEG slideshow
-  (`feh --fullscreen --slideshow-delay 0.1`, 1920x1080 plasma images) for the
-  performance pass. The other displays show a generated 1024x768 photo. The
-  emulator reaches them through `10.0.2.2`. The throwaway password is the
-  job-level `VNC_PASSWORD` (`drishti1`, same as the host smoke test).
-  `start-vnc-servers.sh` also fails if the slideshow process is not running and
-  logs the `xwininfo` tree to `build/vnc-servers/perf-window.txt`.
+- Servers: `scripts/start-vnc-servers.sh` starts these loopback-only VNC
+  servers, all on 1024x768 except the perf server, and reaches them from the
+  emulator through `10.0.2.2`:
+  - `:71`/5971 TigerVNC VncAuth (UI/session/key log; `xev -root` records
+    keysyms a, b, c and 1 for the workflow check).
+  - `:72`/5972 `x11vnc` on Xvfb VncAuth.
+  - `:73`/5973 TigerVNC `SecurityTypes=None` (existing None-auth session pass).
+  - `:74`/5974 TigerVNC `SecurityTypes=None` 1920x1080 busy six-image JPEG
+    slideshow (`feh --fullscreen --slideshow-delay 0.1`) for perf.
+  - `:75`/5975 TigerVNC `X509Vnc` with self-signed cert A + VncAuth.
+  - `:76`/5976 TigerVNC `TLSVnc` (anonymous TLS) + VncAuth.
+  - `:77`/5977 TigerVNC `X509Vnc` with self-signed cert B + VncAuth (changed
+    fingerprint).
+  - `:78`/5978 TigerVNC `SecurityTypes=None -SendCutText -AcceptCutText` for
+    the `xclip` clipboard round trip.
+  `scripts/start-ssh-servers.sh` adds two throwaway OpenSSH daemons on
+  `:2222` (host key A) and `:2223` (host key B) with a password user
+  (`dvncpw`) and an Ed25519 key user (`dvnckey`); it generates an encrypted
+  Ed25519 client key with `SSH_KEY_PASSPHRASE`. The throwaway VNC/SSH
+  passwords and key passphrase are job-level env variables (`VNC_PASSWORD`,
+  `SSH_PASSWORD`, `SSH_KEY_PASSPHRASE`), never source code. The script also
+  fails if the perf slideshow process is not running and logs the `xwininfo`
+  tree to `build/vnc-servers/perf-window.txt`.
 - `scripts/run-emulator-tests.sh` runs `:app:connectedDebugAndroidTest` once
-  per pass, passing `vncHost=10.0.2.2`, `vncPort` and `vncPassword` as
-  `android.testInstrumentationRunnerArguments.*` Gradle properties (AGP passes
-  them to the runner as `-e`):
-  - `tigervnc` (5971): `ConnectionFlowUiTest`.
+  per pass via `scripts/run-gradle.sh` (which retries transient Maven/Gradle
+  429/network failures), passing `vncHost=10.0.2.2`, `vncPort` and
+  `vncPassword` as `android.testInstrumentationRunnerArguments.*` Gradle
+  properties (AGP passes them to the runner as `-e`). After each pass the
+  script parses the JUnit XML and enforces the expected executed-test count and
+  zero failures/errors:
+  - `secret-logcat` (5971): `SecretLeakInstrumentedTest` clears logcat,
+    connects and greps logcat for the password.
+  - `tigervnc` (5971): `ConnectionFlowUiTest`; logcat is grepped for secrets.
   - `tigervnc-session` (5971): `VncSessionInstrumentedTest` against TigerVNC
-    with VncAuth.
-  - `gestures` (5971; the test ignores the external server and uses its
-    embedded one): `GestureInstrumentedTest`.
+    VncAuth.
+  - `gestures` (5971; test uses its embedded server): `GestureInstrumentedTest`.
   - `x11vnc` (5972): `VncSessionInstrumentedTest`.
   - `tigervnc-none` (5973): `VncSessionInstrumentedTest` against None auth.
+  - `tls-x509` (5975): `SecurityInstrumentedTest` with cert A (:75), `TLSVnc`
+    (:76) and cert B (:77) for first-use trust, stored pin reconnect,
+    changed-fingerprint block/trust-new, anonymous TLS state and encrypted-only
+    rejection; logcat secret grep follows.
+  - `clipboard-in` (5978): runner feeds `xclip` clipboard changes on `:78`
+    while `ClipboardIncomingInstrumentedTest` waits for Android clipboard text.
+  - `clipboard-out` (5978): `ClipboardOutgoingInstrumentedTest` sets the
+    Android clipboard, uses "Send clipboard" and the ViewModel path; a host
+    watcher polls `xclip -o` on `:78` while the viewer is connected and fails
+    unless the phone token arrives.
+  - `ssh-tunnel` (5971 + 2222/2223): `SshTunnelInstrumentedTest` covers
+    password + saved SSH password, encrypted Ed25519 key + saved passphrase,
+    TOFU host key, changed host key block, wrong SSH password and refused
+    forward; logcat secret grep follows.
   - `permission-denied` (5971, API 37+ only): revoke
     `ACCESS_LOCAL_NETWORK` with `pm revoke`, then run
     `LocalNetworkPermissionUiTest` with `expectLocalNetworkDenied=true`.
@@ -370,29 +400,31 @@ enabled through the usual udev rule for `/dev/kvm`.
   It stops the emulator itself at the end because the emulator's
   `crashpad_handler` can otherwise outlive the emulator and keep
   `android-emulator-runner` from finishing after the tests passed. The
-  emulator job timeout is 120 minutes and the test step timeout is 45 minutes.
-  `scripts/start-vnc-servers.sh` also runs `xev -root -event keyboard` on `:71`
-  so the workflow can check that the Compose UI test's typed keys (`a`, `b`,
-  `c`, `1`) reached TigerVNC.
+  emulator job timeout is 150 minutes and the test step timeout is 60 minutes;
+  each pass is bounded to 420 s.
 - Caching: `actions/cache@v6.1.0` keeps `~/.gradle/caches` and
-  `~/.gradle/wrapper` keyed on the Gradle files, and the AVD
-  (`~/.android/avd/*`, `~/.android/adb*`) keyed on AVD name, API level and
-  target. On a cache miss a first `android-emulator-runner` step boots the AVD
-  once so its quickboot snapshot is saved. Animations are disabled on the test
-  step (`disable-animations: true`).
+  `~/.gradle/wrapper` keyed on the Gradle files in the `android` job and in the
+  `emulator` jobs, and the AVD (`~/.android/avd/*`, `~/.android/adb*`) keyed on
+  AVD name, API level and target. On a cache miss a first
+  `android-emulator-runner` step boots the AVD once so its quickboot snapshot
+  is saved. Animations are disabled on the test step
+  (`disable-animations: true`).
 - On failure the job uploads `emulator-<entry>-failure`: `artifacts/` (logcat,
   crash log, tombstones pulled from `/data/tombstones`, perf logcat, and the
-  connected-test results/reports copied after each pass) plus the Gradle
-  report paths.
+  connected-test results/reports copied after each pass), the Gradle report
+  paths, and `build/ssh-servers/*.log` / `build/vnc-servers/*.log`.
 
 ## Pinned versions
 
 | Component | Version |
 |---|---|
-| LibVNCClient | 0.9.15 plus Ubuntu security and CMake 4 patches (`native/patches`) |
+| LibVNCClient | 0.9.15 plus Ubuntu security/CMake patches and `2001_client_certificate_and_security_preference.patch` (`native/patches`) |
 | OpenSSL | 3.5.5 |
 | libjpeg-turbo | 3.1.3 |
 | zlib | from the NDK |
+| sshj / slf4j-api / asn-one | 0.50.0 / 2.0.17 / 0.8.0 |
+| Bouncy Castle bcprov-jdk18on | 1.87 |
+| Tink Android / DataStore Preferences / Biometric | 1.24.0 / 1.3.0 / 1.4.0 |
 | Android Gradle plugin | 9.4.1 |
 | Gradle | 9.6.0 |
 | Kotlin / Compose compiler plugin | 2.5.0 |

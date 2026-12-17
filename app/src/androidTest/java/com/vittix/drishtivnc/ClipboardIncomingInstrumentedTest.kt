@@ -1,7 +1,9 @@
 package com.vittix.drishtivnc
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,6 +39,15 @@ class ClipboardIncomingInstrumentedTest {
         assumeTrue("Pass -e vncHost <host> -e vncPort <port> -e clipboardPrefix <prefix>", host != null)
         val port = args.getString("vncPort")?.toIntOrNull() ?: 5978
         val context = instrumentation.targetContext
+        // Probe the clipboard API itself before connecting so a failure tells
+        // us whether the platform clipboard or the VNC event path is at fault.
+        try {
+            val manager = context.getSystemService(ClipboardManager::class.java)
+            manager?.setPrimaryClip(ClipData.newPlainText("probe", "clipboard-probe"))
+            Log.i("ClipboardIncomingTest", "clipboard probe read=${readClipboard(context)}")
+        } catch (t: Throwable) {
+            Log.i("ClipboardIncomingTest", "clipboard probe failed: $t")
+        }
         val viewModel = SessionViewModel(DrishtiDatabase.repository(context))
         val profile = ConnectionProfile(
             name = "Clipboard in",
@@ -63,7 +74,10 @@ class ClipboardIncomingInstrumentedTest {
             var received: String? = null
             val got = waitUntil(25_000) {
                 val text = readClipboard(context)
-                lastSeen = text
+                if (text != lastSeen) {
+                    lastSeen = text
+                    Log.i("ClipboardIncomingTest", "clipboard now=${text ?: "<null>"}")
+                }
                 if (text != null && text.startsWith(prefix)) {
                     received = text
                     true
