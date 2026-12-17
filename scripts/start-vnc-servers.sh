@@ -22,6 +22,9 @@ setsid Xtigervnc :71 -geometry 1024x768 -depth 24 -rfbport 5971 -localhost \
   -SecurityTypes VncAuth -PasswordFile "$STATE/passwd" > "$STATE/tigervnc.log" 2>&1 < /dev/null &
 setsid Xvfb :72 -screen 0 1024x768x24 -nolisten tcp > "$STATE/xvfb.log" 2>&1 < /dev/null &
 sleep 2
+# Record keyboard events on the TigerVNC display so CI can verify that keys
+# typed by the Compose UI test reached the server.
+setsid env DISPLAY=:71 xev -root -event keyboard > "$STATE/tigervnc.events" 2>&1 < /dev/null &
 setsid x11vnc -display :72 -rfbport 5972 -localhost -passwd "$VNC_PASSWORD" -forever -shared -quiet \
   > "$STATE/x11vnc.log" 2>&1 < /dev/null &
 sleep 2

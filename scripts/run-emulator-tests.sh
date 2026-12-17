@@ -55,11 +55,17 @@ echo "emulator sdk: $(adb shell getprop ro.build.version.sdk | tr -d '\r'), abi:
 for entry in tigervnc:5971 x11vnc:5972; do
   name=${entry%%:*}
   port=${entry##*:}
-  echo "::group::VncSessionInstrumentedTest against $name at $HOST:$port"
+  extra=()
+  if [ "$name" = "x11vnc" ]; then
+    # Compose UI test runs once, against TigerVNC; x11vnc runs the session test.
+    extra+=("-Pandroid.testInstrumentationRunnerArguments.class=com.vittix.drishtivnc.VncSessionInstrumentedTest")
+  fi
+  echo "::group::Instrumented tests against $name at $HOST:$port"
   ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.vncHost="$HOST" \
     -Pandroid.testInstrumentationRunnerArguments.vncPort="$port" \
-    -Pandroid.testInstrumentationRunnerArguments.vncPassword="$VNC_PASSWORD"
+    -Pandroid.testInstrumentationRunnerArguments.vncPassword="$VNC_PASSWORD" \
+    "${extra[@]}"
   rc=$?
   mkdir -p "$OUT/$name"
   cp -r app/build/outputs/androidTest-results "$OUT/$name/" 2>/dev/null || true
@@ -67,7 +73,7 @@ for entry in tigervnc:5971 x11vnc:5972; do
   # Show the JUnit summary lines in the job log.
   find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -H '<testsuite ' {} + 2>/dev/null || true
   if [ "$rc" -ne 0 ]; then
-    echo "::error::VncSessionInstrumentedTest failed against $name"
+    echo "::error::Instrumented tests failed against $name"
     status=1
   fi
   echo "::endgroup::"

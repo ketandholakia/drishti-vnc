@@ -34,7 +34,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: JVM unit tests
-        run: ./gradlew --no-daemon :vnc-core:testDebugUnitTest :session:testDebugUnitTest
+        run: >
+          ./gradlew --no-daemon
+          :vnc-core:testDebugUnitTest :session:testDebugUnitTest
+          :data:testDebugUnitTest :app:testDebugUnitTest
 
       - name: Build debug APK and instrumented-test APK (all three ABIs)
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
@@ -203,6 +206,16 @@ jobs:
           emulator-options: -no-snapshot-save ${{ matrix.emulator-options }}
           disable-animations: true
           script: bash scripts/run-emulator-tests.sh
+
+      - name: Verify typed keys reached TigerVNC
+        if: success()
+        run: |
+          set -euo pipefail
+          LOG=build/vnc-servers/tigervnc.events
+          for ks in "keysym 0x61, a" "keysym 0x62, b" "keysym 0x63, c" "keysym 0x31, 1"; do
+            grep -q "$ks" "$LOG" || { echo "missing '$ks' in TigerVNC key log"; tail -50 "$LOG" || true; exit 1; }
+            echo "found $ks"
+          done
 
       - name: Upload emulator failure diagnostics
         if: failure()
