@@ -16,5 +16,9 @@ abstract class DrishtiDatabase : RoomDatabase() {
                 DrishtiDatabase::class.java,
                 "drishti.db",
             ).build()
+
+        /** Builds the app's profile repository without leaking Room types to callers. */
+        fun repository(context: Context): ProfileRepository =
+            ProfileRepository(build(context).profileDao(), FileThumbnailStore(context))
     }
 }

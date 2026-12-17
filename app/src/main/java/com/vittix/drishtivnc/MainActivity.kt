@@ -4,32 +4,84 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.vittix.drishtivnc.data.SettingsStore
+import com.vittix.drishtivnc.data.DrishtiDatabase
 import com.vittix.drishtivnc.session.SessionViewModel
 import com.vittix.drishtivnc.ui.AboutScreen
+import com.vittix.drishtivnc.ui.ConnectionListScreen
 import com.vittix.drishtivnc.ui.DrishtiTheme
-import com.vittix.drishtivnc.ui.TestScreen
+import com.vittix.drishtivnc.ui.ProfileEditorScreen
+import com.vittix.drishtivnc.ui.SessionScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val settings = SettingsStore(applicationContext)
         setContent {
             DrishtiTheme {
-                val viewModel: SessionViewModel = viewModel(
-                    factory = SessionViewModel.Factory(settings),
+                val appContext = applicationContext
+                val repository = remember { DrishtiDatabase.repository(appContext) }
+                val sessionViewModel: SessionViewModel = viewModel(
+                    factory = SessionViewModel.Factory(repository),
                 )
-                var showAbout by rememberSaveable { mutableStateOf(false) }
-                if (showAbout) {
-                    AboutScreen(onBack = { showAbout = false })
-                } else {
-                    TestScreen(viewModel = viewModel, onAbout = { showAbout = true })
+                val profiles by repository.observeAll()
+                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                var screen by rememberSaveable { mutableStateOf("list") }
+                var selectedId by rememberSaveable { mutableStateOf(-1L) }
+                var editingId by rememberSaveable { mutableStateOf(-1L) }
+                var editingExisting by rememberSaveable { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+
+                when (screen) {
+                    "about" -> AboutScreen(onBack = { screen = "list" })
+                    "edit" -> {
+                        val existing = if (editingExisting) profiles.firstOrNull { it.id == editingId } else null
+                        ProfileEditorScreen(
+                            initial = existing,
+                            repository = repository,
+                            onDone = { screen = "list" },
+                        )
+                    }
+                    "session" -> {
+                        val profile = profiles.firstOrNull { it.id == selectedId }
+                        if (profile == null) {
+                            LaunchedEffect(selectedId) { screen = "list" }
+                        } else {
+                            SessionScreen(
+                                viewModel = sessionViewModel,
+                                profile = profile,
+                                onBack = { screen = "list" },
+                            )
+                        }
+                    }
+                    else -> ConnectionListScreen(
+                        profiles = profiles,
+                        onConnect = {
+                            selectedId = it.id
+                            screen = "session"
+                        },
+                        onAdd = {
+                            editingExisting = false
+                            editingId = 0L
+                            screen = "edit"
+                        },
+                        onEdit = {
+                            editingExisting = true
+                            editingId = it.id
+                            screen = "edit"
+                        },
+                        onDelete = { scope.launch { repository.delete(it.id) } },
+                        onAbout = { screen = "about" },
+                    )
                 }
             }
         }
