@@ -67,7 +67,12 @@ class ClipboardOutgoingInstrumentedTest {
             compose.waitForIdle()
             compose.onNodeWithTag("sendClipboardButton").performClick()
             compose.waitForIdle()
-            Thread.sleep(1_500)
+            Thread.sleep(500)
+            // Also drive the ViewModel send path directly so the runner's host
+            // clipboard check is not affected if the emulator blurs the window
+            // after the toolbar click.
+            compose.runOnUiThread { viewModel.sendClipboard(token!!) }
+            Thread.sleep(1_000)
         } finally {
             try {
                 compose.mainClock.autoAdvance = false

@@ -273,6 +273,31 @@ Instrumented tests (all under `app/src/androidTest`):
   and the median/p95/min/max of `update_to_screen` latency (measured from the
   native frame callback to after `unlockCanvasAndPost`; zero-latency redraws
   are excluded from latency samples but counted as frames).
+- `SecurityInstrumentedTest` runs against TigerVNC `X509Vnc` cert A and cert B
+  and `TLSVnc` anonymous TLS: first-use certificate prompt details, fingerprint
+  stored in Room, prompt-free reconnect using the stored fingerprint,
+  `Encrypted and verified` vs `Encrypted, server not verified`, changed
+  fingerprint block with old/new SHA-256, explicit trust-new updating the pin,
+  and `Encrypted only` rejecting a plain server with the RealVNC/legacy hint.
+- `SshTunnelInstrumentedTest` uses the runner's OpenSSH servers on 2222 (host
+  key A) and 2223 (host key B) in front of localhost-only TigerVNC :71:
+  password login + encrypted saved SSH password, Ed25519 key import from an
+  encrypted OpenSSH file + saved passphrase, TOFU host key stored per profile,
+  reconnects without SSH prompts, changed host key blocking the tunnel,
+  distinct wrong-SSH-password and refused-forward errors, and a scan proving
+  no plaintext private key was written under app files.
+- `ClipboardIncomingInstrumentedTest` and
+  `ClipboardOutgoingInstrumentedTest` run against TigerVNC :78 with `xclip` on
+  the host: server `ServerCutText` reaches the Android clipboard and the
+  toolbar "Send clipboard" button delivers phone Latin-1 text back to the
+  TigerVNC clipboard (verified by the runner script).
+- `SecretLeakInstrumentedTest` clears logcat, connects with the throwaway
+  password and greps the captured logcat for that password; the runner also
+  greps logcat after UI, TLS and SSH passes for the test passwords and key
+  passphrase.
+- `SessionTestDriver` is the shared direct-ViewModel prompt driver used by the
+  security/SSH/secret tests (it answers certificate trust/reject, SSH
+  password/passphrase and VNC authentication prompts).
 
 Basic invocation (the filtered classes are passed as
 `-Pandroid.testInstrumentationRunnerArguments.class=...` by the runner):

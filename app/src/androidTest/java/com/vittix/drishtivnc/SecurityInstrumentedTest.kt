@@ -69,12 +69,14 @@ class SecurityInstrumentedTest {
             true
         })
         assertTrue("first X509 connect failed: ${first.error}", first.running)
-        val prompt = assertNotNull("expected first-use certificate prompt", certPrompt).let { certPrompt!! }
+        assertNotNull("expected first-use certificate prompt", certPrompt)
+        val prompt = certPrompt!!
         assertFalse(prompt.changed)
         assertTrue(prompt.certificate.subject.isNotBlank())
         assertTrue(prompt.certificate.issuer.isNotBlank())
         assertTrue(prompt.certificate.notAfter > prompt.certificate.notBefore)
         assertTrue(prompt.certificate.sha256Fingerprint.contains(":"))
+        assertTrue(waitUntil(2_000) { vm.securityState.value == VncSecurityState.ENCRYPTED_VERIFIED })
         assertEquals(VncSecurityState.ENCRYPTED_VERIFIED, vm.securityState.value)
         assertFalse(vm.ardSession.value)
         val pinned = profileById(repo, id)
@@ -91,6 +93,7 @@ class SecurityInstrumentedTest {
         })
         assertTrue("stored-pin connect failed: ${second.error}", second.running)
         assertFalse("stored fingerprint must not prompt", promptedAgain)
+        assertTrue(waitUntil(2_000) { secondVm.securityState.value == VncSecurityState.ENCRYPTED_VERIFIED })
         assertEquals(VncSecurityState.ENCRYPTED_VERIFIED, secondVm.securityState.value)
         secondVm.disconnect()
         waitUntil(5_000) { secondVm.activeSession.value == null }
@@ -105,6 +108,7 @@ class SecurityInstrumentedTest {
         })
         assertTrue("TLSVnc connect failed: ${tls.error}", tls.running)
         assertFalse("TLSVnc must not invoke certificate verification", tlsCertPrompt)
+        assertTrue(waitUntil(2_000) { tlsVm.securityState.value == VncSecurityState.ENCRYPTED_NOT_VERIFIED })
         assertEquals(VncSecurityState.ENCRYPTED_NOT_VERIFIED, tlsVm.securityState.value)
         tlsVm.disconnect()
     }
@@ -156,6 +160,7 @@ class SecurityInstrumentedTest {
         })
         assertTrue("trusting new certificate failed: ${trusted.error}", trusted.running)
         assertEquals(newFingerprint, profileById(repo, id).certFingerprint)
+        assertTrue(waitUntil(2_000) { trustedVm.securityState.value == VncSecurityState.ENCRYPTED_VERIFIED })
         assertEquals(VncSecurityState.ENCRYPTED_VERIFIED, trustedVm.securityState.value)
         trustedVm.disconnect()
     }
@@ -198,4 +203,5 @@ class SecurityInstrumentedTest {
         assumeTrue("Pass -e vncHost <host> -e vncPassword <pw>", host != null && password.isNotEmpty())
     }
 }
+
 

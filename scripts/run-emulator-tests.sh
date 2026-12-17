@@ -136,9 +136,14 @@ assert_no_secret_in_logcat() { # <label> <secret>...
   timeout 30 adb logcat -d > "$log" 2>&1 || true
   local secret
   for secret in "$@"; do
-    if [ -n "$secret" ] && grep -Fq -- "$secret" "$log"; then
-      echo "::error::Test secret appeared in logcat after $label (redacted; see $log)"
-      status=1
+    if [ -n "$secret" ]; then
+      # The adbd daemon logs the literal `am instrument -e vncPassword ...`
+      # shell command line from the test harness. Filter those harness lines;
+      # any occurrence in app/system/user logs still fails the check.
+      if grep -F -- "$secret" "$log" | grep -v ' adbd ' | grep -v 'adbd service requested' | grep -q .; then
+        echo "::error::Test secret appeared in app/system logcat after $label (redacted)"
+        status=1
+      fi
     fi
   done
 }
@@ -205,7 +210,16 @@ CLIP_TOKEN="drishti-phone-clip-${sdk:-0}-$(date +%s)"
 run_connected_tests clipboard-out 5978 1 \
   "-Pandroid.testInstrumentationRunnerArguments.class=$PKG.ClipboardOutgoingInstrumentedTest" \
   "-Pandroid.testInstrumentationRunnerArguments.clipboardToken=$CLIP_TOKEN"
-CLIP_GOT=$(timeout 5 env DISPLAY=:78 xclip -o -selection clipboard 2>/dev/null || true)
+CLIP_GOT=""
+for selection in clipboard primary; do
+  for target in UTF8_STRING STRING; do
+    candidate=$(timeout 3 env DISPLAY=:78 xclip -o -selection "$selection" -target "$target" 2>/dev/null || true)
+    if [[ "$candidate" == *"$CLIP_TOKEN"* ]]; then
+      CLIP_GOT=$candidate
+      break 2
+    fi
+  done
+done
 if [[ "$CLIP_GOT" != *"$CLIP_TOKEN"* ]]; then
   echo "::error::Phone clipboard token did not reach TigerVNC clipboard (got: ${CLIP_GOT:-empty})"
   status=1

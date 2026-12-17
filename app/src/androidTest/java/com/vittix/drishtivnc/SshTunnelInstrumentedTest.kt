@@ -92,6 +92,7 @@ class SshTunnelInstrumentedTest {
         val first = driveSession(vm, profileById(repo, id), vncPassword, sshPassword = sshPassword, saveSsh = true)
         assertTrue("SSH password tunnel failed: ${first.error}", first.running)
         assertTrue(first.prompts.any { it is SessionPrompt.SshPassword })
+        assertTrue(waitUntil(2_000) { vm.securityState.value == VncSecurityState.NOT_ENCRYPTED })
         assertEquals(VncSecurityState.NOT_ENCRYPTED, vm.securityState.value)
         val saved = profileById(repo, id)
         val hostKeyA = saved.sshHostKeyFingerprint
@@ -127,7 +128,10 @@ class SshTunnelInstrumentedTest {
     fun ed25519KeyWithPassphraseIsStoredEncryptedAndOpensTunnel() {
         requireArgs()
         val keyText = readDeviceFile(sshKeyPath)
-        assumeTrue("Push the encrypted test key to $sshKeyPath", keyText.contains("PRIVATE KEY"))
+        assertTrue(
+            "Could not read the encrypted test key from $sshKeyPath (got ${keyText.length} chars)",
+            keyText.contains("PRIVATE KEY"),
+        )
         val name = "ssh-key-${System.nanoTime() % 100000}"
         val id = runBlocking {
             repo.save(
@@ -214,6 +218,7 @@ class SshTunnelInstrumentedTest {
             forwardVm,
             profileById(repo, baseId).copy(name = "$namePrefix-forward", port = 5999),
             vncPassword,
+            sshPassword = sshPassword,
         )
         assertFalse("refused forward must fail", forward.running)
         // Need a fresh profile id for the copied name; validate allows save with id existing? use copy retains id.
@@ -223,8 +228,10 @@ class SshTunnelInstrumentedTest {
 
     private fun readDeviceFile(path: String): String {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        // UiAutomation.executeShellCommand tokenizes the command directly (no
+        // shell), so do not quote the path.
         val pfd: ParcelFileDescriptor =
-            instrumentation.uiAutomation.executeShellCommand("cat '$path'")
+            instrumentation.uiAutomation.executeShellCommand("cat $path")
         return ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
     }
 
@@ -235,4 +242,5 @@ class SshTunnelInstrumentedTest {
         )
     }
 }
+
 

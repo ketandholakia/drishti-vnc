@@ -60,7 +60,7 @@ setsid Xtigervnc :77 -geometry 1024x768 -depth 24 -rfbport 5977 -localhost \
   -SecurityTypes X509Vnc -X509Cert "$STATE/x509-b.crt" -X509Key "$STATE/x509-b.key" \
   -PasswordFile "$STATE/passwd" > "$STATE/tigervnc-x509-b.log" 2>&1 < /dev/null &
 setsid Xtigervnc :78 -geometry 1024x768 -depth 24 -rfbport 5978 -localhost \
-  -SecurityTypes None > "$STATE/tigervnc-clip.log" 2>&1 < /dev/null &
+  -SecurityTypes None -SendCutText -AcceptCutText > "$STATE/tigervnc-clip.log" 2>&1 < /dev/null &
 sleep 2
 # Record keyboard events on the TigerVNC display so CI can verify that keys
 # typed by the Compose UI test reached the server.
