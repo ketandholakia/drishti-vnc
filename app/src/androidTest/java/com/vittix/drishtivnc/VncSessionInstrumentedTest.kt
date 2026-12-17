@@ -1,7 +1,5 @@
 package com.vittix.drishtivnc
 
-import android.Manifest
-import android.os.Build
 import android.os.Debug
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -43,12 +41,7 @@ import java.util.Collections
 class VncSessionInstrumentedTest {
 
     @get:Rule
-    val localNetworkAccess: GrantPermissionRule =
-        if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_PERMISSION_SDK) {
-            GrantPermissionRule.grant(Manifest.permission.ACCESS_LOCAL_NETWORK)
-        } else {
-            GrantPermissionRule.grant()
-        }
+    val localNetworkAccess: GrantPermissionRule = localNetworkPermissionRule()
 
     private val arguments get() = InstrumentationRegistry.getArguments()
     private val host: String? get() = arguments.getString("vncHost")
@@ -162,6 +155,5 @@ class VncSessionInstrumentedTest {
     private companion object {
         const val TIMEOUT_MS = 30_000L
         const val BUTTON1 = 1
-        const val LOCAL_NETWORK_PERMISSION_SDK = 37
     }
 }

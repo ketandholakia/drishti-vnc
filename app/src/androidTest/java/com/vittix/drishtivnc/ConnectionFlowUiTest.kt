@@ -1,7 +1,5 @@
 package com.vittix.drishtivnc
 
-import android.Manifest
-import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -12,7 +10,6 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.rule.GrantPermissionRule
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,12 +25,7 @@ import org.junit.runner.RunWith
 class ConnectionFlowUiTest {
 
     @get:Rule(order = 0)
-    val localNetworkAccess: GrantPermissionRule =
-        if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_PERMISSION_SDK) {
-            GrantPermissionRule.grant(Manifest.permission.ACCESS_LOCAL_NETWORK)
-        } else {
-            GrantPermissionRule.grant()
-        }
+    val localNetworkAccess = localNetworkPermissionRule()
 
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
@@ -57,19 +49,26 @@ class ConnectionFlowUiTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("connectionItem-$profileName").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("connectionItem-$profileName").performClick()
+        // The connecting sheet shows an indeterminate progress indicator.
+        // Turn off auto-advance so Compose's idle wait does not chase that
+        // infinite animation; advance frames by hand while the sheet is shown.
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("connectionItem-$profileName").performClick()
 
-        // TigerVNC uses VncAuth, so the connecting sheet asks for the password.
-        compose.waitUntil(30_000) {
-            compose.onAllNodesWithTag("passwordField").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("passwordField").performTextInput(password)
-        compose.onNodeWithTag("passwordSubmit").performClick()
+            // TigerVNC uses VncAuth, so the connecting sheet asks for the password.
+            waitForTagWithManualClock(compose, "passwordField", 30_000)
+            compose.onNodeWithTag("passwordField").performTextInput(password)
+            // Let the text field recompose with the password before clicking.
+            compose.mainClock.advanceTimeBy(100)
+            compose.onNodeWithTag("passwordSubmit").performClick()
 
-        // Running means the first full frame arrived and the toolbar appeared.
-        compose.waitUntil(30_000) {
-            compose.onAllNodesWithTag("sessionToolbar").fetchSemanticsNodes().isNotEmpty()
+            // Running means the first full frame arrived and the toolbar appeared.
+            waitForTagWithManualClock(compose, "sessionToolbar", 30_000)
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
+        compose.waitForIdle()
         compose.onNodeWithTag("unencryptedNotice").assertIsDisplayed()
 
         compose.onNodeWithTag("keyboardButton").performClick()
@@ -86,6 +85,14 @@ class ConnectionFlowUiTest {
         }
         compose.onNodeWithTag("extraKey-Esc").assertIsDisplayed()
 
+        // The scroll toggle is in the same floating toolbar.
+        compose.onNodeWithTag("scrollButton").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("scrollStrip").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("scrollDown").assertIsDisplayed()
+        compose.onNodeWithTag("scrollButton").performClick()
+
         // Give the native thread a moment to flush the queued keys.
         Thread.sleep(500)
 
@@ -93,9 +100,5 @@ class ConnectionFlowUiTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("addProfile").fetchSemanticsNodes().isNotEmpty()
         }
-    }
-
-    private companion object {
-        const val LOCAL_NETWORK_PERMISSION_SDK = 37
     }
 }
