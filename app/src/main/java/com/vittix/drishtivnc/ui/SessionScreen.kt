@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -231,17 +232,38 @@ fun SessionScreen(
         )
 
         if (state is SessionState.Running) {
-            SessionToolbar(
-                modifier = Modifier.align(Alignment.TopCenter),
-                fitMode = fitMode,
-                keyboardVisible = keyboardVisible,
-                extraKeysVisible = extraKeysVisible,
-                onKeyboard = { keyboardVisible = !keyboardVisible },
-                onExtraKeys = { extraKeysVisible = !extraKeysVisible },
-                onZoom = { surfaceView?.toggleFit() },
-                onCtrlAltDel = { sendCtrlAltDel() },
-                onDisconnect = { leave() },
-            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                SessionToolbar(
+                    fitMode = fitMode,
+                    keyboardVisible = keyboardVisible,
+                    extraKeysVisible = extraKeysVisible,
+                    onKeyboard = { keyboardVisible = !keyboardVisible },
+                    onExtraKeys = { extraKeysVisible = !extraKeysVisible },
+                    onZoom = { surfaceView?.toggleFit() },
+                    onCtrlAltDel = { sendCtrlAltDel() },
+                    onDisconnect = { leave() },
+                )
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = Color(0xAA1E1E1E),
+                ) {
+                    Text(
+                        "Not encrypted",
+                        color = Color(0xFFFFC107),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).testTag("unencryptedNotice"),
+                    )
+                }
+            }
 
             Column(
                 modifier = Modifier
@@ -307,7 +329,6 @@ fun SessionScreen(
 
 @Composable
 private fun SessionToolbar(
-    modifier: Modifier,
     fitMode: Boolean,
     keyboardVisible: Boolean,
     extraKeysVisible: Boolean,
@@ -318,7 +339,6 @@ private fun SessionToolbar(
     onDisconnect: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.statusBarsPadding().padding(8.dp),
         shape = RoundedCornerShape(10.dp),
         color = Color(0xCC1E1E1E),
     ) {
@@ -326,15 +346,6 @@ private fun SessionToolbar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).testTag("sessionToolbar"),
         ) {
-            Text(
-                "Not encrypted",
-                color = Color(0xFFFFC107),
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 10.sp,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 3.dp).testTag("unencryptedNotice"),
-            )
             ToolbarButton(if (keyboardVisible) "Hide keys" else "Keys", "keyboardButton", onKeyboard)
             ToolbarButton("Extra", "extraKeysButton", onExtraKeys)
             ToolbarButton(if (fitMode) "100%" else "Fit", "zoomButton", onZoom)
@@ -346,12 +357,18 @@ private fun SessionToolbar(
 
 @Composable
 private fun ToolbarButton(label: String, tag: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-        modifier = Modifier.testTag(tag),
-    ) { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+    // Plain clickable Text (not TextButton) so five buttons fit a 320 dp screen.
+    Text(
+        label,
+        color = Color.White,
+        fontSize = 11.sp,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 9.dp)
+            .testTag(tag),
+    )
 }
 
 private data class ExtraKey(val label: String, val keysym: Int)
