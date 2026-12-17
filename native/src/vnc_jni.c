@@ -51,6 +51,21 @@
 #define DVNC_ERR_CONNECTION_REFUSED 2
 #define DVNC_ERR_UNREACHABLE 3
 #define DVNC_ERR_PROTOCOL 4
+#define DVNC_ERR_ENCRYPTION_REQUIRED 5
+#define DVNC_ERR_TLS_FAILED 6
+#define DVNC_ERR_CERTIFICATE_REJECTED 7
+
+/* Must match com.vittix.drishtivnc.core.SecurityPolicy.nativeValue. */
+#define DVNC_SECURITY_ALLOW 0
+#define DVNC_SECURITY_PREFER 1
+#define DVNC_SECURITY_ONLY 2
+
+/* Must match com.vittix.drishtivnc.core.VncSecurityState ordinals. */
+#define DVNC_SEC_STATE_NOT_ENCRYPTED 0
+#define DVNC_SEC_STATE_ENCRYPTED_NOT_VERIFIED 1
+#define DVNC_SEC_STATE_ENCRYPTED_VERIFIED 2
+
+#define MAX_CUT_TEXT (1 << 20)
 
 /* Default encoding order lives in VncConfig.DEFAULT_ENCODINGS; the caller
  * passes its encoding list here so diagnostics can force one encoding.
@@ -93,12 +108,18 @@ typedef struct dvnc_session {
     jmethodID on_error;
     jmethodID on_disconnected;
     jmethodID on_password;
+    jmethodID on_certificate;
+    jmethodID on_security;
+    jmethodID on_cursor;
+    jmethodID on_cut_text;
 
     char *host;
     char *encodings;
+    char *username;
     int port;
     int jpeg_quality;
     int compress_level;
+    int security_policy;
 
     pthread_t thread;
     int thread_started;
@@ -112,6 +133,9 @@ typedef struct dvnc_session {
     key_event keys[KEY_QUEUE_CAP];
     int key_head;
     int key_count;
+    char *clipboard_data;
+    int clipboard_len;
+    int clipboard_pending;
 
     /* Owned by the session thread once it starts. */
     rfbClient *client;
@@ -229,9 +253,22 @@ static int classify_connect_failure(dvnc_session *s, char *message, size_t cap) 
                        s->last_log[0] ? s->last_log : "Could not connect";
     copy_sanitized(message, cap, text);
 
-    if (strstr(lower, "auth") || strstr(lower, "password") ||
-        strstr(lower, "too many")) {
+    if (strstr(lower, "encryption is required")) {
+        return DVNC_ERR_ENCRYPTION_REQUIRED;
+    }
+    if (strstr(lower, "authentication failed") || strstr(lower, "auth failed") ||
+        strstr(lower, "password") || strstr(lower, "too many")) {
         return DVNC_ERR_AUTH_FAILED;
+    }
+    if (strstr(lower, "certificate") || strstr(lower, "ssl") ||
+        strstr(lower, "tls") || strstr(lower, "could not verify")) {
+        return DVNC_ERR_TLS_FAILED;
+    }
+    if (strstr(lower, "unknown authentication scheme") ||
+        strstr(lower, "unknown vencrypt authentication") ||
+        strstr(lower, "security types is zero") ||
+        strstr(lower, "server refused")) {
+        return DVNC_ERR_PROTOCOL;
     }
 
     struct addrinfo hints;
@@ -335,6 +372,141 @@ static char *cb_password(rfbClient *client) {
     return copy;
 }
 
+static rfbCredential *cb_credential(rfbClient *client, int credentialType) {
+    dvnc_session *s = session_of(client);
+    if (!s) return NULL;
+
+    rfbCredential *cred = (rfbCredential *)calloc(1, sizeof(*cred));
+    if (!cred) return NULL;
+
+    if (credentialType == rfbCredentialTypeX509) {
+        /* Validation is done by the Kotlin trust decision through
+         * VerifyServerCertificate; no CA/client-cert files are used. */
+        cred->x509Credential.x509CrlVerifyMode = rfbX509CrlVerifyNone;
+        return cred;
+    }
+    if (credentialType == rfbCredentialTypeUser) {
+        char *password = cb_password(client);
+        if (!password) {
+            free(cred);
+            return NULL;
+        }
+        cred->userCredential.username = strdup(s->username ? s->username : "");
+        cred->userCredential.password = password;
+        if (!cred->userCredential.username) {
+            free(password);
+            free(cred);
+            return NULL;
+        }
+        return cred;
+    }
+    free(cred);
+    return NULL;
+}
+
+static rfbBool cb_verify_certificate(rfbClient *client,
+                                     const unsigned char *const *ders,
+                                     const int *lens, int count) {
+    dvnc_session *s = session_of(client);
+    JNIEnv *env = NULL;
+    if (!s || !s->vm || !ders || !lens || count <= 0) return FALSE;
+    if ((*s->vm)->GetEnv(s->vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return FALSE;
+
+    jclass byte_array_class = (*env)->FindClass(env, "[B");
+    if (!byte_array_class) return FALSE;
+    jobjectArray chain = (*env)->NewObjectArray(env, count, byte_array_class, NULL);
+    (*env)->DeleteLocalRef(env, byte_array_class);
+    if (!chain) return FALSE;
+
+    jbyteArray leaf = NULL;
+    for (int i = 0; i < count; i++) {
+        if (lens[i] <= 0) {
+            (*env)->DeleteLocalRef(env, chain);
+            if (leaf) (*env)->DeleteLocalRef(env, leaf);
+            return FALSE;
+        }
+        jbyteArray item = (*env)->NewByteArray(env, lens[i]);
+        if (!item) {
+            (*env)->DeleteLocalRef(env, chain);
+            if (leaf) (*env)->DeleteLocalRef(env, leaf);
+            return FALSE;
+        }
+        (*env)->SetByteArrayRegion(env, item, 0, lens[i], (const jbyte *)ders[i]);
+        (*env)->SetObjectArrayElement(env, chain, i, item);
+        if (i == 0) leaf = item;
+        else (*env)->DeleteLocalRef(env, item);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            (*env)->DeleteLocalRef(env, chain);
+            if (leaf) (*env)->DeleteLocalRef(env, leaf);
+            return FALSE;
+        }
+    }
+
+    jboolean accepted = (*env)->CallBooleanMethod(env, s->callbacks, s->on_certificate, leaf, chain);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        accepted = JNI_FALSE;
+    }
+    if (leaf) (*env)->DeleteLocalRef(env, leaf);
+    (*env)->DeleteLocalRef(env, chain);
+    return accepted == JNI_TRUE ? TRUE : FALSE;
+}
+
+static void cb_cursor_shape(rfbClient *client, int xhot, int yhot,
+                            int width, int height, int bytes_per_pixel) {
+    dvnc_session *s = session_of(client);
+    JNIEnv *env = NULL;
+    if (!s || !s->vm || width <= 0 || height <= 0 ||
+        width > 1024 || height > 1024 || bytes_per_pixel != 4) return;
+    if (!client->rcSource || !client->rcMask) return;
+    if ((*s->vm)->GetEnv(s->vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
+
+    size_t pixels = (size_t)width * (size_t)height;
+    jint *argb = (jint *)malloc(pixels * sizeof(jint));
+    if (!argb) return;
+    for (size_t i = 0; i < pixels; i++) {
+        if (!client->rcMask[i]) {
+            argb[i] = 0;
+        } else {
+            const uint8_t *p = client->rcSource + i * 4u;
+            /* Our pixel format is R,G,B,X little-endian. */
+            argb[i] = (jint)(0xFF000000u | ((uint32_t)p[0] << 16) |
+                             ((uint32_t)p[1] << 8) | (uint32_t)p[2]);
+        }
+    }
+    jintArray array = (*env)->NewIntArray(env, (jsize)pixels);
+    if (array) {
+        (*env)->SetIntArrayRegion(env, array, 0, (jsize)pixels, argb);
+        (*env)->CallVoidMethod(env, s->callbacks, s->on_cursor,
+                               (jint)xhot, (jint)yhot, (jint)width, (jint)height, array);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionDescribe(env);
+            (*env)->ExceptionClear(env);
+        }
+        (*env)->DeleteLocalRef(env, array);
+    }
+    free(argb);
+}
+
+static void cb_cut_text(rfbClient *client, const char *text, int text_len) {
+    dvnc_session *s = session_of(client);
+    JNIEnv *env = NULL;
+    if (!s || !s->vm || !text || text_len < 0 || text_len > MAX_CUT_TEXT) return;
+    if ((*s->vm)->GetEnv(s->vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
+
+    jbyteArray array = (*env)->NewByteArray(env, text_len);
+    if (!array) return;
+    (*env)->SetByteArrayRegion(env, array, 0, text_len, (const jbyte *)text);
+    (*env)->CallVoidMethod(env, s->callbacks, s->on_cut_text, array);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+    }
+    (*env)->DeleteLocalRef(env, array);
+}
+
 static rfbBool cb_malloc_framebuffer(rfbClient *client) {
     dvnc_session *s = session_of(client);
     if (!s) return FALSE;
@@ -421,11 +593,29 @@ static void enqueue_key(dvnc_session *s, int keysym, int down) {
     pthread_mutex_unlock(&s->queue_lock);
 }
 
+static void enqueue_cut_text(dvnc_session *s, const uint8_t *data, int len) {
+    if (len < 0 || len > MAX_CUT_TEXT) return;
+    char *copy = NULL;
+    if (len > 0) {
+        copy = (char *)malloc((size_t)len);
+        if (!copy) return;
+        memcpy(copy, data, (size_t)len);
+    }
+    pthread_mutex_lock(&s->queue_lock);
+    free(s->clipboard_data);
+    s->clipboard_data = copy;
+    s->clipboard_len = len;
+    s->clipboard_pending = 1;
+    pthread_mutex_unlock(&s->queue_lock);
+}
+
 /* Sends at most one coalesced pointer event and every queued key event.
  * Returns FALSE if the socket died. */
 static int pump_commands(dvnc_session *s, rfbClient *client) {
     int have_pointer = 0, px = 0, py = 0, mask = 0, key_count = 0;
     key_event keys[KEY_QUEUE_CAP];
+    char *clip_data = NULL;
+    int clip_len = -1;
 
     pthread_mutex_lock(&s->queue_lock);
     if (s->pointer_count > 0) {
@@ -442,9 +632,15 @@ static int pump_commands(dvnc_session *s, rfbClient *client) {
         s->key_head = (s->key_head + 1) % KEY_QUEUE_CAP;
         s->key_count--;
     }
+    if (s->clipboard_pending) {
+        clip_data = s->clipboard_data;
+        clip_len = s->clipboard_len;
+        s->clipboard_data = NULL;
+        s->clipboard_pending = 0;
+    }
     pthread_mutex_unlock(&s->queue_lock);
 
-    if (!have_pointer && key_count == 0) return TRUE;
+    if (!have_pointer && key_count == 0 && clip_len < 0) return TRUE;
 
     int ok = TRUE;
     pthread_mutex_lock(&s->send_lock);
@@ -457,8 +653,51 @@ static int pump_commands(dvnc_session *s, rfbClient *client) {
             ok = FALSE;
         }
     }
+    if (ok && clip_len >= 0) {
+        char empty = '\0';
+        if (!SendClientCutText(client, clip_data ? clip_data : &empty, clip_len)) {
+            ok = FALSE;
+        }
+    }
     pthread_mutex_unlock(&s->send_lock);
+    free(clip_data);
     return ok;
+}
+
+static void notify_security(dvnc_session *s, rfbClient *client) {
+    int state = DVNC_SEC_STATE_NOT_ENCRYPTED;
+    jboolean ard = JNI_FALSE;
+    if (client->authScheme == rfbARD) {
+        ard = JNI_TRUE;
+    } else if (client->authScheme == rfbTLS) {
+        state = DVNC_SEC_STATE_ENCRYPTED_NOT_VERIFIED;
+    } else if (client->authScheme == rfbVeNCrypt) {
+        switch (client->subAuthScheme) {
+            case rfbVeNCryptX509None:
+            case rfbVeNCryptX509VNC:
+            case rfbVeNCryptX509Plain:
+            case rfbVeNCryptX509SASL:
+                state = DVNC_SEC_STATE_ENCRYPTED_VERIFIED;
+                break;
+            case rfbVeNCryptTLSNone:
+            case rfbVeNCryptTLSVNC:
+            case rfbVeNCryptTLSPlain:
+            case rfbVeNCryptTLSSASL:
+                state = DVNC_SEC_STATE_ENCRYPTED_NOT_VERIFIED;
+                break;
+            default:
+                state = DVNC_SEC_STATE_NOT_ENCRYPTED;
+                break;
+        }
+    }
+    JNIEnv *env = NULL;
+    if (!s || !s->vm) return;
+    if ((*s->vm)->GetEnv(s->vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
+    (*env)->CallVoidMethod(env, s->callbacks, s->on_security, (jint)state, ard);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+    }
 }
 
 /* ---- Session thread ------------------------------------------------------- */
@@ -492,9 +731,13 @@ static void *session_thread(void *arg) {
     s->client = client;
 
     client->GetPassword = cb_password;
+    client->GetCredential = cb_credential;
+    client->VerifyServerCertificate = cb_verify_certificate;
     client->MallocFrameBuffer = cb_malloc_framebuffer;
     client->GotFrameBufferUpdate = cb_framebuffer_update;
     client->FinishedFrameBufferUpdate = cb_finished_update;
+    client->GotCursorShape = cb_cursor_shape;
+    client->GotXCutText = cb_cut_text;
     /* One colour layout everywhere: bytes R,G,B,X, wire-order little endian. */
     client->format.bigEndian = FALSE;
     client->connectTimeout = CONNECT_TIMEOUT_S;
@@ -504,6 +747,14 @@ static void *session_thread(void *arg) {
     client->appData.enableJPEG = TRUE;
     client->appData.qualityLevel = s->jpeg_quality;
     client->appData.compressLevel = s->compress_level;
+    client->appData.useRemoteCursor = TRUE;
+    if (s->security_policy == DVNC_SECURITY_ONLY) {
+        static const uint32_t encrypted_only[] = { rfbVeNCrypt, rfbTLS, 0 };
+        SetClientAuthSchemes(client, encrypted_only, -1);
+        client->requireEncryptedAuth = TRUE;
+    } else if (s->security_policy == DVNC_SECURITY_PREFER) {
+        client->preferEncryptedAuth = TRUE;
+    }
 
     free(client->serverHost);
     client->serverHost = strdup(s->host);
@@ -543,6 +794,7 @@ static void *session_thread(void *arg) {
         goto done;
     }
     initialised = 1;
+    notify_security(s, client);
     notify_connected(s);
 
     while (!atomic_load(&s->stop)) {
@@ -603,6 +855,11 @@ static int find_methods(JNIEnv *env, dvnc_session *s, jobject callbacks) {
     s->on_disconnected = (*env)->GetMethodID(env, cls, "onDisconnected", "()V");
     s->on_password = (*env)->GetMethodID(env, cls, "onPasswordRequested",
                                          "()Ljava/lang/String;");
+    s->on_certificate = (*env)->GetMethodID(env, cls, "onCertificateRequested",
+                                            "([B[[B)Z");
+    s->on_security = (*env)->GetMethodID(env, cls, "onSecurityChanged", "(IZ)V");
+    s->on_cursor = (*env)->GetMethodID(env, cls, "onCursorShape", "(IIII[I)V");
+    s->on_cut_text = (*env)->GetMethodID(env, cls, "onServerCutText", "([B)V");
     (*env)->DeleteLocalRef(env, cls);
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionDescribe(env);
@@ -610,7 +867,8 @@ static int find_methods(JNIEnv *env, dvnc_session *s, jobject callbacks) {
         return 0;
     }
     return s->on_connected && s->on_framebuffer && s->on_frame_finished &&
-           s->on_resized && s->on_error && s->on_disconnected && s->on_password;
+           s->on_resized && s->on_error && s->on_disconnected && s->on_password &&
+           s->on_certificate && s->on_security && s->on_cursor && s->on_cut_text;
 }
 
 JNIEXPORT jlong JNICALL
@@ -618,11 +876,13 @@ Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
                                                  jobject callbacks,
                                                  jstring host, jint port,
                                                  jint jpeg_quality, jint compress_level,
-                                                 jstring encodings) {
+                                                 jstring encodings, jint security_policy,
+                                                 jstring username) {
     (void)clazz;
     if (!callbacks || !host || !encodings || port <= 0 || port > 65535) return 0;
     if (jpeg_quality < 0 || jpeg_quality > 9) return 0;
     if (compress_level < 0 || compress_level > 9) return 0;
+    if (security_policy < DVNC_SECURITY_ALLOW || security_policy > DVNC_SECURITY_ONLY) return 0;
 
     const char *host_chars = (*env)->GetStringUTFChars(env, host, NULL);
     if (!host_chars) return 0;
@@ -636,30 +896,45 @@ Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
         (*env)->ReleaseStringUTFChars(env, encodings, enc_chars);
         return 0;
     }
+    const char *user_chars = NULL;
+    if (username) {
+        user_chars = (*env)->GetStringUTFChars(env, username, NULL);
+        if (!user_chars) {
+            (*env)->ReleaseStringUTFChars(env, host, host_chars);
+            (*env)->ReleaseStringUTFChars(env, encodings, enc_chars);
+            return 0;
+        }
+    }
 
     dvnc_session *s = (dvnc_session *)calloc(1, sizeof(dvnc_session));
     if (!s) {
         (*env)->ReleaseStringUTFChars(env, host, host_chars);
         (*env)->ReleaseStringUTFChars(env, encodings, enc_chars);
+        if (user_chars) (*env)->ReleaseStringUTFChars(env, username, user_chars);
         return 0;
     }
 
     s->host = strdup(host_chars);
     s->encodings = strdup(enc_chars);
+    s->username = strdup(user_chars ? user_chars : "");
     (*env)->ReleaseStringUTFChars(env, host, host_chars);
     (*env)->ReleaseStringUTFChars(env, encodings, enc_chars);
-    if (!s->host || !s->encodings) {
+    if (user_chars) (*env)->ReleaseStringUTFChars(env, username, user_chars);
+    if (!s->host || !s->encodings || !s->username) {
         free(s->host);
         free(s->encodings);
+        free(s->username);
         free(s);
         return 0;
     }
     s->port = port;
     s->jpeg_quality = jpeg_quality;
     s->compress_level = compress_level;
+    s->security_policy = security_policy;
     if ((*env)->GetJavaVM(env, &s->vm) != JNI_OK) {
         free(s->host);
         free(s->encodings);
+        free(s->username);
         free(s);
         return 0;
     }
@@ -667,6 +942,7 @@ Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
     if (!s->callbacks) {
         free(s->host);
         free(s->encodings);
+        free(s->username);
         free(s);
         return 0;
     }
@@ -674,6 +950,7 @@ Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
         (*env)->DeleteGlobalRef(env, s->callbacks);
         free(s->host);
         free(s->encodings);
+        free(s->username);
         free(s);
         return 0;
     }
@@ -723,6 +1000,24 @@ Java_com_vittix_drishtivnc_core_NativeVnc_sendKey(JNIEnv *env, jclass clazz,
 }
 
 JNIEXPORT void JNICALL
+Java_com_vittix_drishtivnc_core_NativeVnc_sendCutText(JNIEnv *env, jclass clazz,
+                                                      jlong handle, jbyteArray data) {
+    (void)clazz;
+    dvnc_session *s = (dvnc_session *)(intptr_t)handle;
+    if (!s || !data) return;
+    jsize len = (*env)->GetArrayLength(env, data);
+    if (len < 0 || len > MAX_CUT_TEXT) return;
+    if (len == 0) {
+        enqueue_cut_text(s, NULL, 0);
+        return;
+    }
+    jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    if (!bytes) return;
+    enqueue_cut_text(s, (const uint8_t *)bytes, (int)len);
+    (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+}
+
+JNIEXPORT void JNICALL
 Java_com_vittix_drishtivnc_core_NativeVnc_disconnect(JNIEnv *env, jclass clazz,
                                                      jlong handle) {
     (void)clazz;
@@ -743,8 +1038,10 @@ Java_com_vittix_drishtivnc_core_NativeVnc_disconnect(JNIEnv *env, jclass clazz,
     pthread_mutex_destroy(&s->queue_lock);
     pthread_mutex_destroy(&s->send_lock);
     if (s->callbacks) (*env)->DeleteGlobalRef(env, s->callbacks);
+    free(s->clipboard_data);
     free(s->host);
     free(s->encodings);
+    free(s->username);
     free(s);
 }
 

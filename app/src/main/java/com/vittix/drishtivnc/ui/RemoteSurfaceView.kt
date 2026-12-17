@@ -11,8 +11,10 @@ import android.os.Looper
 import android.util.AttributeSet
 import android.util.Log
 import android.view.MotionEvent
+import android.graphics.RectF
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.vittix.drishtivnc.core.RemoteCursor
 import com.vittix.drishtivnc.core.VncSession
 import com.vittix.drishtivnc.input.TouchpadController
 import com.vittix.drishtivnc.input.TouchpadListener
@@ -68,6 +70,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
     private var session: VncSession? = null
     private var observeJobs: List<Job> = emptyList()
     private var observeScope: CoroutineScope? = null
+    private var cursorJob: Job? = null
 
     private var surfaceReady = false
     private var remoteWidth = 0
@@ -126,8 +129,14 @@ class RemoteSurfaceView @JvmOverloads constructor(
         if (session === newSession) return
         session = newSession
         pendingUpdateNanos = 0L
+        cursorJob?.cancel()
+        cursorJob = null
         if (newSession == null) {
             touchpad.cancel()
+        } else {
+            cursorJob = observeScope?.launch {
+                newSession.cursor.collect { scheduleRender() }
+            }
         }
         scheduleRender()
     }
@@ -147,6 +156,8 @@ class RemoteSurfaceView @JvmOverloads constructor(
         cancelLongPressCallback()
         observeJobs.forEach { it.cancel() }
         observeJobs = emptyList()
+        cursorJob?.cancel()
+        cursorJob = null
         observeScope?.cancel()
         observeScope = null
         handler.removeCallbacksAndMessages(null)
@@ -222,7 +233,10 @@ class RemoteSurfaceView @JvmOverloads constructor(
         try {
             canvas.drawColor(Color.BLACK)
             drew = s.drawFrame(canvas, matrix, paint)
-            if (drew) drawRemotePointer(canvas)
+            if (drew) {
+                val cursor = s.cursor.value
+                if (cursor != null) drawServerCursor(canvas, cursor) else drawRemotePointer(canvas)
+            }
         } finally {
             try {
                 holder.surface.unlockCanvasAndPost(canvas)
@@ -314,6 +328,19 @@ class RemoteSurfaceView @JvmOverloads constructor(
         canvas.drawCircle(px, py, radius, pointerOutline)
         canvas.drawCircle(px, py, radius, pointerStroke)
         canvas.drawCircle(px, py, 2.5f, pointerStroke)
+    }
+
+    private fun drawServerCursor(canvas: Canvas, cursor: RemoteCursor) {
+        if (remoteWidth <= 0 || remoteHeight <= 0) return
+        val left = offsetX + (touchpad.pointerX - cursor.hotX) * scale
+        val top = offsetY + (touchpad.pointerY - cursor.hotY) * scale
+        val dst = RectF(
+            left,
+            top,
+            left + cursor.width * scale,
+            top + cursor.height * scale,
+        )
+        canvas.drawBitmap(cursor.bitmap, null, dst, paint)
     }
 
     private fun recordFrame() {

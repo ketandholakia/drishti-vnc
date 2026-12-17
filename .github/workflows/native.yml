@@ -74,7 +74,7 @@ jobs:
 
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -111,9 +111,11 @@ jobs:
             emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator
             expect-page-size: "16384"
     env:
-      # Throwaway password for the runner-hosted test servers. The test reads it
-      # from the vncPassword instrumentation argument, never from its source.
+      # Throwaway passwords for the runner-hosted test servers. Tests read them
+      # from instrumentation arguments, never from source.
       VNC_PASSWORD: drishti1
+      SSH_PASSWORD: drishti-ssh-pw1
+      SSH_KEY_PASSPHRASE: drishti-key-pass1
       # Give the emulator time to write a first-boot snapshot before it is
       # killed; the default 20 s can truncate the snapshot on slow runners.
       ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: 120
@@ -131,11 +133,12 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Install native build tools and VNC servers
+      - name: Install native build tools, VNC servers, SSH server and clipboard tool
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build nasm binutils unzip \
-            tigervnc-standalone-server tigervnc-tools x11vnc xvfb x11-utils imagemagick feh
+            tigervnc-standalone-server tigervnc-tools x11vnc xvfb x11-utils imagemagick feh \
+            openssh-server openssh-client xclip openssl
 
       - name: Install NDK, CMake and SDK platform
         run: |
@@ -160,8 +163,11 @@ jobs:
       - name: Build debug APK and instrumented-test APK
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Start TigerVNC (VncAuth, None, perf) and x11vnc on the runner host
+      - name: Start TigerVNC (VncAuth, None, perf, X509/TLS, clipboard) and x11vnc
         run: scripts/start-vnc-servers.sh
+
+      - name: Start OpenSSH test servers (password and Ed25519 key users)
+        run: bash scripts/start-ssh-servers.sh
 
       - name: AVD cache
         id: avd-cache
@@ -191,8 +197,8 @@ jobs:
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
 
-      - name: Run instrumented tests (UI, session, gestures, permission, perf)
-        timeout-minutes: 45
+      - name: Run instrumented tests (UI, session, TLS, SSH, clipboard, gestures, permission, perf)
+        timeout-minutes: 60
         uses: reactivecircus/android-emulator-runner@v2.38.0
         env:
           EXPECT_PAGE_SIZE: ${{ matrix.expect-page-size }}

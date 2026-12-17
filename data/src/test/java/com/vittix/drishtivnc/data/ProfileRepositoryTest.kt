@@ -44,6 +44,18 @@ class ProfileRepositoryTest {
             }
         }
 
+        override suspend fun setCertificateFingerprint(id: Long, fingerprint: String?) {
+            items.value = items.value.map {
+                if (it.id == id) it.copy(certFingerprint = fingerprint) else it
+            }
+        }
+
+        override suspend fun setSshHostKeyFingerprint(id: Long, fingerprint: String?) {
+            items.value = items.value.map {
+                if (it.id == id) it.copy(sshHostKeyFingerprint = fingerprint) else it
+            }
+        }
+
         fun raw(): List<ConnectionProfile> = items.value
     }
 
@@ -170,6 +182,56 @@ class ProfileRepositoryTest {
         val recent = ProfileRepository.recent(repo.all())
         assertEquals(listOf("C", "B", "A"), recent.map { it.name })
         assertEquals(listOf("C", "B"), ProfileRepository.recent(repo.all(), limit = 2).map { it.name })
+    }
+
+    @Test
+    fun validatesSecurityAndSshSettings() {
+        assertNotNull(repo.validate(ConnectionProfile(name = "n", host = "h", security = "bogus")))
+        assertNull(repo.validate(ConnectionProfile(name = "n", host = "h", security = "encrypted_only")))
+        assertNotNull(repo.validate(ConnectionProfile(name = "n", host = "h", sshEnabled = true)))
+        val ssh = ConnectionProfile(
+            name = "n",
+            host = "h",
+            sshEnabled = true,
+            sshHost = "bastion",
+            sshPort = 2222,
+            sshUsername = "me",
+            sshAuth = "key",
+        )
+        assertNull(repo.validate(ssh))
+        assertNotNull(repo.validate(ssh.copy(sshPort = 0)))
+        assertNotNull(repo.validate(ssh.copy(sshUsername = " ")))
+        assertNotNull(repo.validate(ssh.copy(sshAuth = "bogus")))
+    }
+
+    @Test
+    fun saveDefaultsBlankSshHostToVncHostAndTrims() = runBlocking {
+        val id = repo.save(
+            ConnectionProfile(
+                name = "tunnel",
+                host = " 127.0.0.1 ",
+                sshEnabled = true,
+                sshHost = " ",
+                sshUsername = " user ",
+            ),
+        )
+        val saved = repo.get(id)!!
+        assertEquals("127.0.0.1", saved.sshHost)
+        assertEquals("user", saved.sshUsername)
+    }
+
+    @Test
+    fun certificateAndHostKeyFingerprintsPersistWithoutTouchingUsage() = runBlocking {
+        val id = repo.save(ConnectionProfile(name = "pinned", host = "h"))
+        repo.recordUsage(id, byteArrayOf(1))
+        val certUpdated = repo.setCertificateFingerprint(id, "AA:BB")!!
+        assertEquals("AA:BB", certUpdated.certFingerprint)
+        val hostUpdated = repo.setSshHostKeyFingerprint(id, "SHA256:xyz")!!
+        assertEquals("SHA256:xyz", hostUpdated.sshHostKeyFingerprint)
+        val stored = repo.get(id)!!
+        assertEquals("AA:BB", stored.certFingerprint)
+        assertEquals("SHA256:xyz", stored.sshHostKeyFingerprint)
+        assertEquals(1_000L, stored.lastUsedAt)
     }
 
     @Test

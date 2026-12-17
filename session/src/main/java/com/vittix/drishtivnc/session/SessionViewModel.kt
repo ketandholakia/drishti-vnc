@@ -4,21 +4,36 @@ import android.graphics.Rect
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.vittix.drishtivnc.core.CertificateAnswer
+import com.vittix.drishtivnc.core.CertificateEvaluation
+import com.vittix.drishtivnc.core.CertificateTrust
+import com.vittix.drishtivnc.core.SecurityPolicy
+import com.vittix.drishtivnc.core.ServerCertificate
 import com.vittix.drishtivnc.core.VncConfig
 import com.vittix.drishtivnc.core.VncErrorKind
 import com.vittix.drishtivnc.core.VncEvent
+import com.vittix.drishtivnc.core.VncSecurityState
 import com.vittix.drishtivnc.core.VncSession
 import com.vittix.drishtivnc.data.ConnectionProfile
 import com.vittix.drishtivnc.data.ProfileRepository
+import com.vittix.drishtivnc.data.SecretResult
+import com.vittix.drishtivnc.data.SecretsRepository
+import com.vittix.drishtivnc.data.SshAuthMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicLong
 
 /** One redraw request for the renderer; [receivedNanos] stamps the server update. */
 data class FrameInvalidation(
@@ -31,6 +46,7 @@ class SessionViewModel(
     private val repository: ProfileRepository,
     /** Override for diagnostics/performance runs; defaults to the app's encoding order. */
     private val encodings: String = VncConfig.DEFAULT_ENCODINGS,
+    private val secrets: SecretsRepository? = null,
 ) : ViewModel() {
 
     private val machine = SessionStateMachine()
@@ -54,11 +70,39 @@ class SessionViewModel(
     private val _closedInBackground = MutableStateFlow(false)
     val closedInBackground: StateFlow<Boolean> = _closedInBackground.asStateFlow()
 
+    /** Blocking prompt shown over the connecting sheet (cert, SSH, unlock). */
+    private val _prompt = MutableStateFlow<SessionPrompt?>(null)
+    val prompt: StateFlow<SessionPrompt?> = _prompt.asStateFlow()
+
+    /** Plain explanation when a saved secret could not be used. */
+    private val _secretNotice = MutableStateFlow<String?>(null)
+    val secretNotice: StateFlow<String?> = _secretNotice.asStateFlow()
+
+    /** Progress text for tunnel setup / connecting. */
+    private val _status = MutableStateFlow<String?>(null)
+    val status: StateFlow<String?> = _status.asStateFlow()
+
+    private val _securityState = MutableStateFlow<VncSecurityState?>(null)
+    val securityState: StateFlow<VncSecurityState?> = _securityState.asStateFlow()
+
+    private val _ardSession = MutableStateFlow(false)
+    val ardSession: StateFlow<Boolean> = _ardSession.asStateFlow()
+
+    private val _clipboardEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val clipboardEvents: SharedFlow<String> = _clipboardEvents.asSharedFlow()
+
     private var jobs: List<Job> = emptyList()
     private var passwordBroker: PasswordBroker? = null
     private var backgroundJob: Job? = null
+    private var connectJob: Job? = null
     private var inBackground = false
     private var sessionHadFrame = false
+
+    private val attempt = AtomicLong(0)
+    private val promptLock = Any()
+    private var activePromptBroker: PromptBroker? = null
+    private val tunnelLock = Any()
+    private var activeTunnel: SshTunnel? = null
 
     /**
      * close() joins the LibVNCClient thread and records the thumbnail, so it
@@ -66,16 +110,55 @@ class SessionViewModel(
      */
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Starts a connection attempt for a saved profile; the password is asked for on demand. */
+    private class ConnectFailure(val kind: VncErrorKind, message: String) : Exception(message)
+
+    private data class TunnelOutcome(val profile: ConnectionProfile, val tunnel: SshTunnel)
+
+    /** Starts a connection attempt for a saved profile. */
     fun connect(profile: ConnectionProfile) {
         if (state.value !is SessionState.Closed) return
         if (profile.host.isBlank() || profile.port !in 1..65535) {
             machine.invalidInput("Enter a host and a port between 1 and 65535")
             return
         }
-        val broker = PasswordBroker()
-        passwordBroker = broker
-        startSession(profile, { broker.request() }, { broker.cancel() })
+        val validation = repository.validate(profile)
+        if (validation != null) {
+            machine.invalidInput(validation)
+            return
+        }
+        val id = attempt.incrementAndGet()
+        connectJob?.cancel()
+        prepareConnectState(profile)
+        machine.connect()
+        connectJob = viewModelScope.launch(Dispatchers.IO) {
+            var tunnel: SshTunnel? = null
+            var handedOff = false
+            try {
+                runConnect(id, profile) { opened ->
+                    tunnel = opened
+                }.also { handedOff = true }
+            } catch (c: CancellationException) {
+                if (id == attempt.get() && state.value !is SessionState.Closed) {
+                    machine.disconnected()
+                }
+                throw c
+            } catch (e: ConnectFailure) {
+                if (id == attempt.get()) {
+                    closeTunnelIfOwned(tunnel, force = true)
+                    failConnect(id, e.kind, e.message ?: "Connection failed")
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (id == attempt.get()) {
+                    closeTunnelIfOwned(tunnel, force = true)
+                    failConnect(id, VncErrorKind.UNKNOWN, "Connection failed: ${t.message ?: t.javaClass.simpleName}")
+                }
+            } finally {
+                if (!handedOff && id == attempt.get() && tunnel != null) {
+                    closeTunnelIfOwned(tunnel, force = true)
+                }
+            }
+        }
     }
 
     /** Legacy entry point kept for the old test screen; the new UI uses profiles. */
@@ -86,38 +169,357 @@ class SessionViewModel(
             machine.invalidInput("Enter a host and a port between 1 and 65535")
             return
         }
+        attempt.incrementAndGet()
+        connectJob?.cancel()
+        val profile = ConnectionProfile(name = trimmed, host = trimmed, port = port)
+        prepareConnectState(profile)
         val chars = password.toCharArray()
-        startSession(
-            ConnectionProfile(name = trimmed, host = trimmed, port = port),
-            { chars },
-            { chars.fill('\u0000') },
+        machine.connect()
+        startVncSessionFor(
+            profile = profile,
+            connectHost = trimmed,
+            connectPort = port,
+            providerOverride = { chars },
+            cancelOverride = { chars.fill('\u0000') },
         )
     }
 
-    private fun startSession(
-        profile: ConnectionProfile,
-        provider: () -> CharArray?,
-        onCancel: () -> Unit,
-    ) {
+    private fun prepareConnectState(profile: ConnectionProfile) {
         _profile.value = profile
         _connectionLost.value = false
         _closedInBackground.value = false
         _invalidation.value = null
+        _prompt.value = null
+        _secretNotice.value = null
+        _status.value = null
+        _securityState.value = null
+        _ardSession.value = false
         sessionHadFrame = false
-        machine.connect()
+    }
+
+    private fun ensureAttempt(id: Long) {
+        if (attempt.get() != id || state.value is SessionState.Closed) {
+            throw CancellationException("connection attempt superseded")
+        }
+    }
+
+    private suspend fun runConnect(id: Long, initial: ConnectionProfile, onTunnel: (SshTunnel) -> Unit) {
+        var profile = initial
+        var tunnel: SshTunnel? = null
+        if (profile.sshEnabled) {
+            val sshHost = profile.sshHost.ifBlank { profile.host }
+            _status.value = "Opening SSH tunnel to $sshHost:${profile.sshPort}..."
+            val outcome = openSshTunnel(id, profile)
+            profile = outcome.profile
+            tunnel = outcome.tunnel
+            try {
+                ensureAttempt(id)
+            } catch (c: CancellationException) {
+                closeTunnelIfOwned(tunnel, force = true)
+                throw c
+            }
+            synchronized(tunnelLock) { activeTunnel = tunnel }
+            onTunnel(tunnel)
+            _profile.value = profile
+            _status.value = "Connected through SSH tunnel; connecting to VNC..."
+        }
+        ensureAttempt(id)
+        val targetHost = if (tunnel != null) "127.0.0.1" else profile.host
+        val targetPort = if (tunnel != null) tunnel.localPort else profile.port
+        _status.value = null
+        startVncSessionFor(profile, targetHost, targetPort)
+    }
+
+    private fun failConnect(id: Long, kind: VncErrorKind, message: String) {
+        if (id != attempt.get()) return
+        if (state.value is SessionState.Closed) return
+        _connectionLost.value = true
+        _status.value = null
+        synchronized(promptLock) {
+            activePromptBroker?.cancel()
+            activePromptBroker = null
+            _prompt.value = null
+        }
+        machine.fail(message, kind)
+    }
+
+    private suspend fun openSshTunnel(id: Long, initial: ConnectionProfile): TunnelOutcome {
+        var profile = initial
+        val needsUnlock = profile.requireBiometric && secrets != null && (
+            (profile.sshAuthMode == SshAuthMode.PASSWORD && profile.sshPasswordRef != null) ||
+                (profile.sshAuthMode == SshAuthMode.KEY && profile.sshKeyRef != null)
+            )
+        var savedAllowed = true
+        if (needsUnlock) {
+            val answer = askPrompt(SessionPrompt.UnlockSecrets)
+            ensureAttempt(id)
+            savedAllowed = answer == true
+        }
+        var notice: String? = if (!savedAllowed) {
+            "Saved secrets were not unlocked. Enter the password to continue."
+        } else {
+            null
+        }
+
+        if (profile.sshAuthMode == SshAuthMode.PASSWORD) {
+            var password: String? = null
+            val savedPasswordRef = profile.sshPasswordRef
+            if (savedAllowed && savedPasswordRef != null && secrets != null) {
+                when (val result = secrets.get(savedPasswordRef)) {
+                    is SecretResult.Value -> password = result.value
+                    SecretResult.Missing, is SecretResult.Unavailable -> {
+                        notice = SecretsRepository.UNAVAILABLE_MESSAGE
+                        profile = clearSshPassword(profile)
+                        _profile.value = profile
+                    }
+                }
+            }
+            if (password == null) {
+                _secretNotice.value = notice
+                val answer = askPrompt(SessionPrompt.SshPassword(notice, profile.sshSavePassword))
+                ensureAttempt(id)
+                val input = answer as? SshSecretInput
+                    ?: throw ConnectFailure(VncErrorKind.SSH_AUTH_FAILED, "SSH password entry was cancelled")
+                password = input.value
+                profile = applySshPasswordSave(profile, input)
+                _profile.value = profile
+            }
+            _secretNotice.value = null
+            val sshHost = profile.sshHost.ifBlank { profile.host }
+            val tunnel = try {
+                SshTunnelManager.open(
+                    SshTunnelRequest(
+                        sshHost = sshHost,
+                        sshPort = profile.sshPort,
+                        sshUsername = profile.sshUsername,
+                        password = password,
+                        keyText = null,
+                        passphrase = null,
+                        vncHost = profile.host,
+                        vncPort = profile.port,
+                        storedHostKeyFingerprint = profile.sshHostKeyFingerprint,
+                    ),
+                )
+            } catch (e: SshTunnelException) {
+                throw ConnectFailure(e.kind, e.message ?: "SSH tunnel failed")
+            }
+            profile = persistHostKey(profile, tunnel.hostKeyFingerprint)
+            _profile.value = profile
+            return TunnelOutcome(profile, tunnel)
+        }
+
+        // Private-key authentication.
+        if (!savedAllowed) {
+            throw ConnectFailure(
+                VncErrorKind.SSH_KEY_FAILED,
+                "The saved SSH private key is locked. Unlock saved secrets and try again.",
+            )
+        }
+        val keyRef = profile.sshKeyRef
+        if (keyRef.isNullOrBlank() || secrets == null) {
+            throw ConnectFailure(
+                VncErrorKind.SSH_KEY_FAILED,
+                "No SSH private key is stored for this profile. Import a key in the profile editor.",
+            )
+        }
+        val keyText = when (val result = secrets.get(keyRef)) {
+            is SecretResult.Value -> result.value
+            SecretResult.Missing, is SecretResult.Unavailable ->
+                throw ConnectFailure(
+                    VncErrorKind.SSH_KEY_FAILED,
+                    SecretsRepository.UNAVAILABLE_MESSAGE + " Import the SSH private key again in the profile editor.",
+                )
+        }
+        var passphrase: String? = null
+        var passNotice: String? = notice
+        val savedPassphraseRef = profile.sshKeyPassphraseRef
+        if (savedPassphraseRef != null) {
+            when (val result = secrets.get(savedPassphraseRef)) {
+                is SecretResult.Value -> passphrase = result.value
+                SecretResult.Missing, is SecretResult.Unavailable -> {
+                    passNotice = SecretsRepository.UNAVAILABLE_MESSAGE
+                    profile = clearSshPassphrase(profile)
+                    _profile.value = profile
+                }
+            }
+        }
+        while (true) {
+            ensureAttempt(id)
+            try {
+                _secretNotice.value = passNotice
+                val sshHost = profile.sshHost.ifBlank { profile.host }
+                val tunnel = SshTunnelManager.open(
+                    SshTunnelRequest(
+                        sshHost = sshHost,
+                        sshPort = profile.sshPort,
+                        sshUsername = profile.sshUsername,
+                        password = null,
+                        keyText = keyText,
+                        passphrase = passphrase,
+                        vncHost = profile.host,
+                        vncPort = profile.port,
+                        storedHostKeyFingerprint = profile.sshHostKeyFingerprint,
+                    ),
+                )
+                _secretNotice.value = null
+                profile = persistHostKey(profile, tunnel.hostKeyFingerprint)
+                _profile.value = profile
+                return TunnelOutcome(profile, tunnel)
+            } catch (e: SshKeyLockedException) {
+                ensureAttempt(id)
+                val answer = askPrompt(SessionPrompt.SshPassphrase(passNotice ?: e.message, profile.sshSavePassphrase))
+                ensureAttempt(id)
+                val input = answer as? SshSecretInput
+                    ?: throw ConnectFailure(VncErrorKind.SSH_KEY_FAILED, "SSH key passphrase entry was cancelled")
+                passphrase = input.value
+                profile = applySshPassphraseSave(profile, input)
+                _profile.value = profile
+                passNotice = null
+            } catch (e: SshTunnelException) {
+                throw ConnectFailure(e.kind, e.message ?: "SSH tunnel failed")
+            }
+        }
+    }
+
+    private suspend fun clearSshPassword(profile: ConnectionProfile): ConnectionProfile {
+        val old = profile.sshPasswordRef
+        if (old != null) secrets?.remove(old)
+        return persistProfile(profile.copy(sshSavePassword = false, sshPasswordRef = null))
+    }
+
+    private suspend fun clearSshPassphrase(profile: ConnectionProfile): ConnectionProfile {
+        val old = profile.sshKeyPassphraseRef
+        if (old != null) secrets?.remove(old)
+        return persistProfile(profile.copy(sshSavePassphrase = false, sshKeyPassphraseRef = null))
+    }
+
+    private suspend fun applySshPasswordSave(profile: ConnectionProfile, input: SshSecretInput): ConnectionProfile {
+        if (profile.id == 0L || secrets == null) return profile
+        return if (input.save) {
+            val ref = SecretsRepository.sshPasswordKey(profile.id)
+            if (secrets.put(ref, input.value)) {
+                persistProfile(profile.copy(sshSavePassword = true, sshPasswordRef = ref))
+            } else {
+                _secretNotice.value = "The SSH password could not be saved in encrypted storage."
+                profile
+            }
+        } else {
+            val old = profile.sshPasswordRef
+            if (old != null) secrets.remove(old)
+            persistProfile(profile.copy(sshSavePassword = false, sshPasswordRef = null))
+        }
+    }
+
+    private suspend fun applySshPassphraseSave(profile: ConnectionProfile, input: SshSecretInput): ConnectionProfile {
+        if (profile.id == 0L || secrets == null) return profile
+        return if (input.save) {
+            val ref = SecretsRepository.sshPassphraseKey(profile.id)
+            if (secrets.put(ref, input.value)) {
+                persistProfile(profile.copy(sshSavePassphrase = true, sshKeyPassphraseRef = ref))
+            } else {
+                _secretNotice.value = "The SSH key passphrase could not be saved in encrypted storage."
+                profile
+            }
+        } else {
+            val old = profile.sshKeyPassphraseRef
+            if (old != null) secrets.remove(old)
+            persistProfile(profile.copy(sshSavePassphrase = false, sshKeyPassphraseRef = null))
+        }
+    }
+
+    private suspend fun persistHostKey(profile: ConnectionProfile, fingerprint: String?): ConnectionProfile {
+        if (profile.sshHostKeyFingerprint != null || fingerprint == null) return profile
+        if (profile.id == 0L) return profile.copy(sshHostKeyFingerprint = fingerprint)
+        return try {
+            repository.setSshHostKeyFingerprint(profile.id, fingerprint) ?: profile.copy(sshHostKeyFingerprint = fingerprint)
+        } catch (_: Throwable) {
+            profile.copy(sshHostKeyFingerprint = fingerprint)
+        }
+    }
+
+    private suspend fun persistProfile(profile: ConnectionProfile): ConnectionProfile {
+        if (profile.id == 0L) return profile
+        return try {
+            repository.save(profile)
+            repository.get(profile.id) ?: profile
+        } catch (_: Throwable) {
+            profile
+        }
+    }
+
+    private fun createPasswordProvider(profile: ConnectionProfile, broker: PasswordBroker): () -> CharArray? {
+        return provider@{
+            var notice: String? = null
+            val savedRef = profile.vncPasswordRef
+            if (profile.saveVncPassword && savedRef != null && secrets != null) {
+                var allowed = true
+                if (profile.requireBiometric) {
+                    val answer = askPrompt(SessionPrompt.UnlockSecrets)
+                    allowed = answer == true
+                    if (!allowed) notice = "Saved password was not unlocked. Enter it again."
+                }
+                if (allowed) {
+                    when (val result = runBlocking { secrets.get(savedRef) }) {
+                        is SecretResult.Value -> {
+                            _secretNotice.value = null
+                            return@provider result.value.toCharArray()
+                        }
+                        SecretResult.Missing, is SecretResult.Unavailable -> {
+                            notice = SecretsRepository.UNAVAILABLE_MESSAGE
+                            runBlocking { clearVncPassword(profile) }
+                        }
+                    }
+                }
+            }
+            _secretNotice.value = notice
+            val chars = broker.request()
+            if (chars != null && chars.isEmpty()) {
+                chars.fill('\u0000')
+                null
+            } else {
+                chars
+            }
+        }
+    }
+
+    private suspend fun clearVncPassword(profile: ConnectionProfile) {
+        val old = profile.vncPasswordRef
+        if (old != null) secrets?.remove(old)
+        val updated = persistProfile(profile.copy(saveVncPassword = false, vncPasswordRef = null))
+        if (_profile.value?.id == updated.id) _profile.value = updated
+    }
+
+    private fun startVncSessionFor(
+        profile: ConnectionProfile,
+        connectHost: String,
+        connectPort: Int,
+        providerOverride: (() -> CharArray?)? = null,
+        cancelOverride: (() -> Unit)? = null,
+    ) {
         val preset = profile.qualityPreset
+        val broker = if (providerOverride == null) PasswordBroker() else null
+        if (broker != null) passwordBroker = broker
+        val provider = providerOverride ?: createPasswordProvider(profile, broker!!)
+        val onCancel: () -> Unit = cancelOverride ?: {
+            if (broker != null) broker.cancel()
+        }
         val session = VncSession(
             config = VncConfig(
-                profile.host,
-                profile.port,
-                preset.jpegQuality,
-                preset.compressLevel,
-                encodings,
+                host = connectHost,
+                port = connectPort,
+                jpegQuality = preset.jpegQuality,
+                compressLevel = preset.compressLevel,
+                encodings = encodings,
+                securityPolicy = profile.securityPolicy,
+                username = profile.username,
+                tlsHost = profile.host,
             ),
             passwordProvider = provider,
             onAuthenticationRequired = { machine.authenticationRequired() },
             onCancel = onCancel,
-        )
+        ) { certificate ->
+            verifyServerCertificate(profile, certificate)
+        }
         _activeSession.value = session
 
         val eventJob = viewModelScope.launch {
@@ -135,10 +537,101 @@ class SessionViewModel(
         session.start()
     }
 
+    private fun verifyServerCertificate(profile: ConnectionProfile, certificate: ServerCertificate): CertificateAnswer {
+        val current = _profile.value ?: profile
+        val stored = current.certFingerprint ?: profile.certFingerprint
+        val evaluation = CertificateTrust(current.host.ifBlank { profile.host }).evaluate(stored, certificate)
+        return when (evaluation) {
+            CertificateEvaluation.VerifiedPinned,
+            CertificateEvaluation.VerifiedSystemCa,
+            -> CertificateAnswer.Accept
+
+            is CertificateEvaluation.FirstUse ->
+                decideCertificate(current, certificate, changed = false, oldFingerprint = null)
+
+            is CertificateEvaluation.Changed ->
+                decideCertificate(current, certificate, changed = true, oldFingerprint = evaluation.oldFingerprint)
+        }
+    }
+
+    private fun decideCertificate(
+        profile: ConnectionProfile,
+        certificate: ServerCertificate,
+        changed: Boolean,
+        oldFingerprint: String?,
+    ): CertificateAnswer {
+        val answer = askPrompt(
+            SessionPrompt.Certificate(certificate, changed, oldFingerprint),
+        ) as? CertificateAnswer
+        if (answer is CertificateAnswer.Accept) {
+            if (profile.id != 0L) {
+                val updated = runBlocking { repository.setCertificateFingerprint(profile.id, certificate.sha256Fingerprint) }
+                if (updated != null) _profile.value = updated
+            } else {
+                _profile.value = profile.copy(certFingerprint = certificate.sha256Fingerprint)
+            }
+            return CertificateAnswer.Accept
+        }
+        if (answer is CertificateAnswer.Reject) return answer
+        return if (changed) {
+            CertificateAnswer.Reject(
+                VncErrorKind.CERTIFICATE_CHANGED,
+                changedCertificateMessage(oldFingerprint, certificate),
+            )
+        } else {
+            CertificateAnswer.Reject(VncErrorKind.CERTIFICATE_REJECTED, "The server certificate was not trusted.")
+        }
+    }
+
+    private fun changedCertificateMessage(oldFingerprint: String?, certificate: ServerCertificate): String {
+        return "The server certificate changed. The connection was blocked to protect against a man-in-the-middle attack. " +
+            "Known SHA-256 fingerprint: ${oldFingerprint ?: "unknown"}. " +
+            "Presented SHA-256 fingerprint: ${certificate.sha256Fingerprint}. " +
+            "Only trust the new certificate if you know the server was updated."
+    }
+
+    private fun askPrompt(prompt: SessionPrompt): Any? {
+        val broker = PromptBroker()
+        synchronized(promptLock) {
+            activePromptBroker?.cancel()
+            activePromptBroker = broker
+            _prompt.value = prompt
+        }
+        return try {
+            broker.request()
+        } finally {
+            synchronized(promptLock) {
+                if (activePromptBroker === broker) {
+                    activePromptBroker = null
+                    _prompt.value = null
+                }
+            }
+        }
+    }
+
+    private fun supplyPrompt(value: Any?) {
+        val broker = synchronized(promptLock) { activePromptBroker } ?: return
+        broker.supply(value)
+    }
+
+    private fun cancelAllBrokers() {
+        passwordBroker?.cancel()
+        synchronized(promptLock) {
+            activePromptBroker?.cancel()
+        }
+    }
+
     private fun handleEvent(session: VncSession, event: VncEvent) {
         if (session !== _activeSession.value) return
         when (event) {
             VncEvent.Connected -> Unit
+            is VncEvent.SecurityChanged -> {
+                _securityState.value = event.state
+                _ardSession.value = event.ard
+            }
+            is VncEvent.ServerCutText -> {
+                _clipboardEvents.tryEmit(event.text)
+            }
             is VncEvent.DesktopResized -> {
                 _invalidation.value = FrameInvalidation(
                     rect = Rect(0, 0, event.width, event.height),
@@ -149,7 +642,35 @@ class SessionViewModel(
             is VncEvent.FramebufferUpdated -> addInvalidation(event)
             is VncEvent.Error -> {
                 _connectionLost.value = true
-                machine.fail(event.message, event.kind)
+                var message = enrichError(event.kind, event.message, _profile.value)
+                var kind = event.kind
+                val currentProfile = _profile.value
+                if (kind == VncErrorKind.AUTH_FAILED && currentProfile?.vncPasswordRef != null) {
+                    val ref = currentProfile.vncPasswordRef
+                    val updated = currentProfile.copy(saveVncPassword = false, vncPasswordRef = null)
+                    _profile.value = updated
+                    cleanupScope.launch {
+                        try {
+                            if (ref != null) secrets?.remove(ref)
+                            repository.save(updated)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    message += "\n\nThe saved password was rejected and has been removed. Enter it again."
+                }
+                if (kind == VncErrorKind.AUTH_FAILED && currentProfile?.sshPasswordRef != null) {
+                    val ref = currentProfile.sshPasswordRef
+                    val updated = currentProfile.copy(sshSavePassword = false, sshPasswordRef = null)
+                    _profile.value = updated
+                    cleanupScope.launch {
+                        try {
+                            if (ref != null) secrets?.remove(ref)
+                            repository.save(updated)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+                machine.fail(message, kind)
                 releaseSession(session)
             }
             VncEvent.Disconnected -> {
@@ -162,22 +683,138 @@ class SessionViewModel(
         }
     }
 
-    /** Called by the connecting sheet when the user submits the password. */
-    fun submitPassword(password: String) {
-        passwordBroker?.supply(password.toCharArray())
+    private fun enrichError(kind: VncErrorKind, raw: String, profile: ConnectionProfile?): String {
+        val lower = raw.lowercase()
+        val policy = profile?.securityPolicy
+        val looksLikeSecurityNegotiation =
+            lower.contains("security types") ||
+                lower.contains("unknown authentication scheme") ||
+                lower.contains("unknown vencrypt") ||
+                lower.contains("server refused") ||
+                lower.contains("encryption is required")
+        val hint = when {
+            kind == VncErrorKind.ENCRYPTION_REQUIRED ->
+                "The server does not offer an encrypted security type. Set encryption to \"Prefer on\" or " +
+                    "\"Allow unencrypted\" in the profile. If this is RealVNC, set its encryption to \"Prefer on\" " +
+                    "and allow legacy VNC viewers."
+
+            looksLikeSecurityNegotiation && (lower.contains("tightvnc") || lower.contains(" 16") ||
+                lower.contains(", 16") || lower.contains(": 16")) ->
+                "The server appears to offer TightVNC's legacy security type 16, which LibVNCClient does not support. " +
+                    "Enable standard VNC password or None authentication on the server, or use an SSH tunnel."
+
+            looksLikeSecurityNegotiation && policy == SecurityPolicy.ENCRYPTED_ONLY ->
+                "The server rejected the offered encrypted security types. Set encryption to \"Prefer on\" and, on " +
+                    "RealVNC, enable legacy VNC viewers. For TightVNC or macOS Screen Sharing without encryption, " +
+                    "use an SSH tunnel."
+
+            looksLikeSecurityNegotiation ->
+                "If this is RealVNC, set its encryption to \"Prefer on\" and allow legacy VNC viewers; in Drishti VNC " +
+                    "set encryption to \"Prefer on\" or \"Allow unencrypted\". TightVNC and macOS Screen Sharing without " +
+                    "encryption should be reached through an SSH tunnel."
+
+            else -> null
+        }
+        return if (hint == null || raw.contains(hint)) raw else "$raw\n\n$hint"
     }
 
-    /** User closed the session screen: stop and forget the profile. */
-    fun disconnect() {
-        backgroundJob?.cancel()
-        backgroundJob = null
-        passwordBroker?.cancel()
-        val session = _activeSession.value
-        machine.disconnected()
-        releaseSession(session)
-        _connectionLost.value = false
-        _closedInBackground.value = false
-        _profile.value = null
+    private fun closeTunnelIfOwned(tunnel: SshTunnel?, force: Boolean) {
+        if (tunnel == null) return
+        val shouldClose = synchronized(tunnelLock) {
+            if (activeTunnel === tunnel) {
+                activeTunnel = null
+                true
+            } else {
+                force
+            }
+        }
+        if (shouldClose) {
+            try {
+                tunnel.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /** Called by the connecting sheet when the user substitutes the VNC password. */
+    fun submitPassword(password: String) = submitPassword(password, false)
+
+    fun submitPassword(password: String, save: Boolean) {
+        val profile = _profile.value
+        val broker = passwordBroker ?: return
+        val chars = password.toCharArray()
+        if (profile != null && profile.id != 0L && secrets != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    var updated = profile
+                    if (save) {
+                        val ref = SecretsRepository.vncPasswordKey(profile.id)
+                        if (secrets.put(ref, password)) {
+                            updated = profile.copy(saveVncPassword = true, vncPasswordRef = ref)
+                        } else {
+                            _secretNotice.value = "The password could not be saved in encrypted storage."
+                        }
+                    } else {
+                        val old = profile.vncPasswordRef
+                        if (old != null) secrets.remove(old)
+                        updated = profile.copy(saveVncPassword = false, vncPasswordRef = null)
+                    }
+                    if (updated != profile) {
+                        val persisted = persistProfile(updated)
+                        if (_profile.value?.id == persisted.id) _profile.value = persisted
+                    }
+                } catch (_: Throwable) {
+                }
+                broker.supply(chars)
+            }
+        } else {
+            broker.supply(chars)
+        }
+    }
+
+    // ---- Prompts -------------------------------------------------------------
+
+    fun trustCertificate() {
+        supplyPrompt(CertificateAnswer.Accept)
+    }
+
+    fun rejectCertificate() {
+        val prompt = _prompt.value as? SessionPrompt.Certificate
+        val answer = if (prompt?.changed == true) {
+            CertificateAnswer.Reject(
+                VncErrorKind.CERTIFICATE_CHANGED,
+                changedCertificateMessage(prompt.oldFingerprint, prompt.certificate),
+            )
+        } else {
+            CertificateAnswer.Reject(VncErrorKind.CERTIFICATE_REJECTED, "The server certificate was not trusted.")
+        }
+        supplyPrompt(answer)
+    }
+
+    fun submitSshPassword(password: String, save: Boolean) {
+        supplyPrompt(SshSecretInput(password, save))
+    }
+
+    fun submitSshPassphrase(passphrase: String, save: Boolean) {
+        supplyPrompt(SshSecretInput(passphrase, save))
+    }
+
+    fun approveSecretUnlock() {
+        supplyPrompt(true)
+    }
+
+    fun denySecretUnlock() {
+        supplyPrompt(false)
+    }
+
+    // ---- Clipboard -----------------------------------------------------------
+
+    /** Sends text to the server only when the session is running and the profile allows clipboard sharing. */
+    fun sendClipboard(text: String) {
+        val profile = _profile.value ?: return
+        if (!profile.clipboardEnabled) return
+        if (state.value !is SessionState.Running) return
+        _activeSession.value?.sendCutText(text)
     }
 
     /** Reports a problem found before any connection is attempted. */
@@ -215,10 +852,53 @@ class SessionViewModel(
         backgroundJob = null
     }
 
-    override fun onCleared() {
+    /** User closed the session screen: stop and forget the profile. */
+    fun disconnect() {
+        attempt.incrementAndGet()
+        connectJob?.cancel()
+        connectJob = null
         backgroundJob?.cancel()
-        passwordBroker?.cancel()
+        backgroundJob = null
+        cancelAllBrokers()
+        val session = _activeSession.value
+        machine.disconnected()
+        releaseSession(session)
+        if (session == null) {
+            val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
+            if (tunnel != null) {
+                cleanupScope.launch {
+                    try {
+                        tunnel.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
+        _connectionLost.value = false
+        _closedInBackground.value = false
+        _profile.value = null
+        _securityState.value = null
+        _ardSession.value = false
+        _status.value = null
+        _prompt.value = null
+        _secretNotice.value = null
+    }
+
+    override fun onCleared() {
+        attempt.incrementAndGet()
+        connectJob?.cancel()
+        backgroundJob?.cancel()
+        cancelAllBrokers()
         releaseSession(_activeSession.value)
+        val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
+        if (tunnel != null) {
+            cleanupScope.launch {
+                try {
+                    tunnel.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }
         super.onCleared()
     }
 
@@ -230,10 +910,14 @@ class SessionViewModel(
             _invalidation.value = null
             passwordBroker?.let { broker ->
                 passwordBroker = null
-                // The session's onCancel already cancels the broker on close;
-                // wake it now so the join in close() cannot block on a prompt.
                 broker.cancel()
             }
+            synchronized(promptLock) {
+                activePromptBroker?.cancel()
+                activePromptBroker = null
+                _prompt.value = null
+            }
+            val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
             val profile = _profile.value
             val hadFrame = sessionHadFrame
             val thumb = if (hadFrame) session.makeThumbnailPng() else null
@@ -245,6 +929,10 @@ class SessionViewModel(
                 } catch (_: Throwable) {
                 }
                 session.close()
+                try {
+                    tunnel?.close()
+                } catch (_: Throwable) {
+                }
             }
         }
     }
@@ -265,13 +953,16 @@ class SessionViewModel(
         }
     }
 
-    class Factory(private val repository: ProfileRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: ProfileRepository,
+        private val secrets: SecretsRepository? = null,
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(SessionViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return SessionViewModel(repository) as T
+            return SessionViewModel(repository, secrets = secrets) as T
         }
     }
 

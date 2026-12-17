@@ -1,15 +1,21 @@
 package com.vittix.drishtivnc.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -63,16 +70,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vittix.drishtivnc.core.KeySyms
 import com.vittix.drishtivnc.core.VncErrorKind
+import com.vittix.drishtivnc.core.VncSecurityState
 import com.vittix.drishtivnc.core.VncSession
 import com.vittix.drishtivnc.data.ConnectionProfile
+import com.vittix.drishtivnc.session.SessionPrompt
 import com.vittix.drishtivnc.session.SessionState
 import com.vittix.drishtivnc.session.SessionViewModel
+import java.text.DateFormat
+import java.util.Date
 
 private const val LOCAL_NETWORK_SDK = 37
 
@@ -93,12 +105,18 @@ fun SessionScreen(
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
     val connectionLost by viewModel.connectionLost.collectAsStateWithLifecycle()
     val closedInBackground by viewModel.closedInBackground.collectAsStateWithLifecycle()
+    val prompt by viewModel.prompt.collectAsStateWithLifecycle()
+    val secretNotice by viewModel.secretNotice.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val securityState by viewModel.securityState.collectAsStateWithLifecycle()
+    val ardSession by viewModel.ardSession.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var permissionGranted by remember { mutableStateOf(hasLocalNetworkPermission(context)) }
     var showRationale by rememberSaveable { mutableStateOf(false) }
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
+    var resumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -108,17 +126,30 @@ fun SessionScreen(
         if (granted) viewModel.connect(profile)
     }
 
-    DisposableEffect(lifecycleOwner) {
+    fun pushClipboardFromPhone() {
+        if (!profile.clipboardEnabled) return
+        if (viewModel.state.value !is SessionState.Running) return
+        val text = readPhoneClipboard(context) ?: return
+        viewModel.sendClipboard(text)
+    }
+
+    DisposableEffect(lifecycleOwner, profile.clipboardEnabled) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
-                Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.onAppBackgrounded()
+                    resumed = false
+                }
+                Lifecycle.Event.ON_PAUSE -> resumed = false
                 Lifecycle.Event.ON_RESUME -> {
+                    resumed = true
                     val nowGranted = hasLocalNetworkPermission(context)
                     if (nowGranted != permissionGranted) {
                         permissionGranted = nowGranted
                         if (nowGranted) permissionDenied = false
                     }
+                    pushClipboardFromPhone()
                 }
                 else -> Unit
             }
@@ -139,6 +170,24 @@ fun SessionScreen(
     LaunchedEffect(permissionGranted) {
         if (permissionGranted && viewModel.profile.value == null && viewModel.state.value is SessionState.Closed) {
             viewModel.connect(profile)
+        }
+    }
+
+    // Push the local clipboard once the first frame is up (and again if the
+    // profile's clipboard switch is turned on). Only foreground composition runs.
+    LaunchedEffect(profile.id, profile.clipboardEnabled, state is SessionState.Running) {
+        if (state is SessionState.Running && resumed) {
+            pushClipboardFromPhone()
+        }
+    }
+
+    // Server-to-phone cut text: put it on the Android clipboard. Reading the
+    // clipboard only happens in foreground event handlers below.
+    LaunchedEffect(profile.clipboardEnabled) {
+        viewModel.clipboardEvents.collect { text ->
+            if (profile.clipboardEnabled && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                setPhoneClipboard(context, text)
+            }
         }
     }
 
@@ -211,6 +260,18 @@ fun SessionScreen(
         s.sendKey(KeySyms.ALT_L, false)
         s.sendKey(KeySyms.CONTROL_L, false)
     }
+    fun sendToolbarClipboard() {
+        if (!profile.clipboardEnabled) {
+            Toast.makeText(context, "Clipboard sharing is off for this profile", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val text = readPhoneClipboard(context)
+        if (text == null) {
+            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        viewModel.sendClipboard(text)
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black).imePadding()) {
         AndroidView(
@@ -250,6 +311,7 @@ fun SessionScreen(
                     onScroll = { scrollVisible = !scrollVisible },
                     onZoom = { surfaceView?.toggleFit() },
                     onCtrlAltDel = { sendCtrlAltDel() },
+                    onSendClipboard = { sendToolbarClipboard() },
                     onDisconnect = { leave() },
                 )
                 if (scrollVisible) {
@@ -262,18 +324,54 @@ fun SessionScreen(
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xAA1E1E1E),
-                ) {
+                val negotiated = securityState
+                if (negotiated != null) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xAA1E1E1E),
+                        modifier = Modifier.testTag("securityBadge"),
+                    ) {
+                        Text(
+                            negotiated.label,
+                            color = when (negotiated) {
+                                VncSecurityState.NOT_ENCRYPTED -> Color(0xFFFFC107)
+                                VncSecurityState.ENCRYPTED_NOT_VERIFIED -> Color(0xFF80D8FF)
+                                VncSecurityState.ENCRYPTED_VERIFIED -> Color(0xFF69F0AE)
+                            },
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag(
+                                    if (negotiated == VncSecurityState.NOT_ENCRYPTED) "unencryptedNotice"
+                                    else "securityStateText",
+                                ),
+                        )
+                    }
+                }
+                if (profile.sshEnabled) {
                     Text(
-                        "Not encrypted",
-                        color = Color(0xFFFFC107),
+                        "SSH tunnel active",
+                        color = Color(0xFFB0BEC5),
                         fontSize = 10.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).testTag("unencryptedNotice"),
+                        modifier = Modifier.padding(top = 2.dp).testTag("sshTunnelNotice"),
                     )
+                }
+                if (ardSession) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xCC3E2723),
+                        modifier = Modifier.padding(top = 4.dp, start = 12.dp, end = 12.dp).testTag("ardNotice"),
+                    ) {
+                        Text(
+                            "macOS Screen Sharing (ARD) authentication is not encrypted for third-party VNC clients. " +
+                                "Use an SSH tunnel to protect the session.",
+                            color = Color(0xFFFFE0B2),
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        )
+                    }
                 }
             }
 
@@ -323,6 +421,9 @@ fun SessionScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 profile = profile,
                 state = state,
+                prompt = prompt,
+                secretNotice = secretNotice,
+                status = status,
                 permissionDenied = permissionDenied,
                 showRationale = showRationale && !permissionGranted,
                 connectionLost = connectionLost,
@@ -331,7 +432,19 @@ fun SessionScreen(
                     permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                 },
                 onOpenSettings = { openAppSettings(context) },
-                onSubmitPassword = { viewModel.submitPassword(it) },
+                onSubmitPassword = { password, save -> viewModel.submitPassword(password, save) },
+                onTrustCertificate = { viewModel.trustCertificate() },
+                onRejectCertificate = { viewModel.rejectCertificate() },
+                onSshPasswordSubmit = { password, save -> viewModel.submitSshPassword(password, save) },
+                onSshPassphraseSubmit = { passphrase, save -> viewModel.submitSshPassphrase(passphrase, save) },
+                onUnlockSecrets = {
+                    launchBiometricUnlock(
+                        context = context,
+                        onSuccess = { viewModel.approveSecretUnlock() },
+                        onFallback = { viewModel.denySecretUnlock() },
+                    )
+                },
+                onSkipUnlock = { viewModel.denySecretUnlock() },
                 onRetry = { retry() },
                 onBack = { leave() },
             )
@@ -350,6 +463,7 @@ private fun SessionToolbar(
     onScroll: () -> Unit,
     onZoom: () -> Unit,
     onCtrlAltDel: () -> Unit,
+    onSendClipboard: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
     Surface(
@@ -369,6 +483,7 @@ private fun SessionToolbar(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ToolbarButton("Ctrl+Alt+Del", "cadButton", onCtrlAltDel)
+                ToolbarButton("Send clipboard", "sendClipboardButton", onSendClipboard)
                 ToolbarButton("Disconnect", "disconnectButton", onDisconnect)
             }
         }
@@ -390,10 +505,10 @@ private fun ScrollStrip(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).testTag("scrollStrip"),
         ) {
-            ToolbarButton("◀", "scrollLeft", onLeft)
-            ToolbarButton("▲", "scrollUp", onUp)
-            ToolbarButton("▼", "scrollDown", onDown)
-            ToolbarButton("▶", "scrollRight", onRight)
+            ToolbarButton("←", "scrollLeft", onLeft)
+            ToolbarButton("↑", "scrollUp", onUp)
+            ToolbarButton("↓", "scrollDown", onDown)
+            ToolbarButton("→", "scrollRight", onRight)
         }
     }
 }
@@ -512,13 +627,22 @@ private fun ConnectingSheet(
     modifier: Modifier,
     profile: ConnectionProfile,
     state: SessionState,
+    prompt: SessionPrompt?,
+    secretNotice: String?,
+    status: String?,
     permissionDenied: Boolean,
     showRationale: Boolean,
     connectionLost: Boolean,
     closedInBackground: Boolean,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSubmitPassword: (String) -> Unit,
+    onSubmitPassword: (String, Boolean) -> Unit,
+    onTrustCertificate: () -> Unit,
+    onRejectCertificate: () -> Unit,
+    onSshPasswordSubmit: (String, Boolean) -> Unit,
+    onSshPassphraseSubmit: (String, Boolean) -> Unit,
+    onUnlockSecrets: () -> Unit,
+    onSkipUnlock: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -532,6 +656,59 @@ private fun ConnectingSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
+                prompt is SessionPrompt.Certificate -> {
+                    CertificatePrompt(
+                        prompt = prompt,
+                        onTrust = onTrustCertificate,
+                        onReject = onRejectCertificate,
+                    )
+                }
+                prompt is SessionPrompt.SshPassword -> {
+                    SecretPrompt(
+                        title = "SSH password required",
+                        notice = prompt.notice,
+                        saveLabel = "Save SSH password",
+                        defaultSave = prompt.defaultSave,
+                        fieldLabel = "SSH password",
+                        fieldTag = "sshPasswordField",
+                        saveTag = "sshPasswordSave",
+                        submitTag = "sshPasswordSubmit",
+                        cancelTag = "sshPasswordCancel",
+                        onSubmit = onSshPasswordSubmit,
+                        onBack = onBack,
+                    )
+                }
+                prompt is SessionPrompt.SshPassphrase -> {
+                    SecretPrompt(
+                        title = "SSH key passphrase",
+                        notice = prompt.notice,
+                        saveLabel = "Save key passphrase",
+                        defaultSave = prompt.defaultSave,
+                        fieldLabel = "Key passphrase",
+                        fieldTag = "sshPassphraseField",
+                        saveTag = "sshPassphraseSave",
+                        submitTag = "sshPassphraseSubmit",
+                        cancelTag = "sshPassphraseCancel",
+                        onSubmit = onSshPassphraseSubmit,
+                        onBack = onBack,
+                    )
+                }
+                prompt is SessionPrompt.UnlockSecrets -> {
+                    Text("Unlock saved secrets", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        secretNotice ?: "Authenticate to use the saved password, SSH password, key or passphrase for this profile.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row {
+                        Button(onClick = onUnlockSecrets, modifier = Modifier.testTag("unlockSecretsButton")) {
+                            Text("Unlock")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = onSkipUnlock, modifier = Modifier.testTag("unlockSecretsSkip")) {
+                            Text("Enter password manually")
+                        }
+                    }
+                }
                 permissionDenied -> {
                     Text("Local network permission denied", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -563,7 +740,7 @@ private fun ConnectingSheet(
                     }
                 }
                 state is SessionState.Connecting -> {
-                    Text("Connecting to ${profile.name}", style = MaterialTheme.typography.titleMedium)
+                    Text(status ?: "Connecting to ${profile.name}", style = MaterialTheme.typography.titleMedium)
                     Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                     TextButton(onClick = onBack, modifier = Modifier.testTag("cancelConnect")) { Text("Cancel") }
@@ -571,6 +748,7 @@ private fun ConnectingSheet(
                 state is SessionState.Authenticating -> {
                     PasswordPrompt(
                         profile = profile,
+                        secretNotice = secretNotice,
                         onSubmitPassword = onSubmitPassword,
                         onBack = onBack,
                     )
@@ -629,14 +807,134 @@ private fun ConnectingSheet(
 }
 
 @Composable
+private fun CertificatePrompt(
+    prompt: SessionPrompt.Certificate,
+    onTrust: () -> Unit,
+    onReject: () -> Unit,
+) {
+    val cert = prompt.certificate
+    val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    Text(
+        if (prompt.changed) "Certificate changed - connection blocked" else "Trust this server certificate?",
+        style = MaterialTheme.typography.titleMedium,
+        color = if (prompt.changed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.testTag("certificatePrompt"),
+    )
+    if (prompt.changed) {
+        Text(
+            "The certificate presented by this server does not match the fingerprint saved for this profile. " +
+                "This can indicate a man-in-the-middle attack.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        Text(
+            "Known SHA-256: ${prompt.oldFingerprint}",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("certificateOldFingerprint"),
+        )
+    } else {
+        Text(
+            "This is the first connection to this server. Check the certificate details before trusting it.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    Text("Subject: ${cert.subject}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("certificateSubject"))
+    Text("Issuer: ${cert.issuer}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("certificateIssuer"))
+    Text(
+        "Valid: ${dateFormat.format(Date(cert.notBefore))} to ${dateFormat.format(Date(cert.notAfter))}",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("certificateValidity"),
+    )
+    Text(
+        "SHA-256: ${cert.sha256Fingerprint}",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("certificateFingerprint"),
+    )
+    Row {
+        Button(
+            onClick = onTrust,
+            modifier = Modifier.testTag(if (prompt.changed) "trustNewCertificate" else "trustCertificate"),
+        ) {
+            Text(if (prompt.changed) "Trust new certificate" else "Trust and connect")
+        }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onReject, modifier = Modifier.testTag("rejectCertificate")) { Text("Cancel") }
+    }
+}
+
+@Composable
+private fun SecretPrompt(
+    title: String,
+    notice: String?,
+    saveLabel: String,
+    defaultSave: Boolean,
+    fieldLabel: String,
+    fieldTag: String,
+    saveTag: String,
+    submitTag: String,
+    cancelTag: String,
+    onSubmit: (String, Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    var value by rememberSaveable { mutableStateOf("") }
+    var save by rememberSaveable { mutableStateOf(defaultSave) }
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    notice?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("secretNotice"),
+        )
+    }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { value = it },
+        label = { Text(fieldLabel) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth().testTag(fieldTag),
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable { save = !save },
+    ) {
+        Checkbox(checked = save, onCheckedChange = { save = it }, modifier = Modifier.testTag(saveTag))
+        Text(saveLabel, style = MaterialTheme.typography.bodySmall)
+    }
+    Row {
+        Button(
+            onClick = {
+                onSubmit(value, save)
+                value = ""
+            },
+            modifier = Modifier.testTag(submitTag),
+        ) { Text("Connect") }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onBack, modifier = Modifier.testTag(cancelTag)) { Text("Cancel") }
+    }
+}
+
+@Composable
 private fun PasswordPrompt(
     profile: ConnectionProfile,
-    onSubmitPassword: (String) -> Unit,
+    secretNotice: String?,
+    onSubmitPassword: (String, Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var password by rememberSaveable { mutableStateOf("") }
+    var save by rememberSaveable { mutableStateOf(profile.saveVncPassword) }
     Text("Password required", style = MaterialTheme.typography.titleMedium)
     Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
+    secretNotice?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("secretNotice"),
+        )
+    }
     OutlinedTextField(
         value = password,
         onValueChange = { password = it },
@@ -646,10 +944,17 @@ private fun PasswordPrompt(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         modifier = Modifier.fillMaxWidth().testTag("passwordField"),
     )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable { save = !save },
+    ) {
+        Checkbox(checked = save, onCheckedChange = { save = it }, modifier = Modifier.testTag("savePasswordCheckbox"))
+        Text("Save password for this profile", style = MaterialTheme.typography.bodySmall)
+    }
     Row {
         Button(
             onClick = {
-                onSubmitPassword(password)
+                onSubmitPassword(password, save)
                 password = ""
             },
             modifier = Modifier.testTag("passwordSubmit"),
@@ -657,7 +962,10 @@ private fun PasswordPrompt(
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = onBack, modifier = Modifier.testTag("cancelPassword")) { Text("Cancel") }
     }
-    Text("The connection is not encrypted.", style = MaterialTheme.typography.bodySmall)
+    Text(
+        "Saved passwords are stored encrypted. Only send passwords to servers you trust.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 private fun errorTitle(kind: VncErrorKind?): String = when (kind) {
@@ -665,6 +973,15 @@ private fun errorTitle(kind: VncErrorKind?): String = when (kind) {
     VncErrorKind.CONNECTION_REFUSED -> "Connection refused"
     VncErrorKind.UNREACHABLE -> "Server not reachable"
     VncErrorKind.PROTOCOL -> "Not a compatible VNC server"
+    VncErrorKind.ENCRYPTION_REQUIRED -> "Encryption required"
+    VncErrorKind.TLS_FAILED -> "Secure connection failed"
+    VncErrorKind.CERTIFICATE_REJECTED -> "Certificate not trusted"
+    VncErrorKind.CERTIFICATE_CHANGED -> "Certificate changed"
+    VncErrorKind.SSH_AUTH_FAILED -> "SSH authentication failed"
+    VncErrorKind.SSH_HOST_KEY_CHANGED -> "SSH host key changed"
+    VncErrorKind.SSH_FORWARD_REFUSED -> "SSH port forwarding refused"
+    VncErrorKind.SSH_CONNECTION_FAILED -> "SSH connection failed"
+    VncErrorKind.SSH_KEY_FAILED -> "SSH key problem"
     else -> "Connection failed"
 }
 
@@ -678,3 +995,78 @@ private fun openAppSettings(context: Context) {
     } catch (_: Throwable) {
     }
 }
+
+private fun readPhoneClipboard(context: Context): String? {
+    return try {
+        val manager = context.getSystemService(ClipboardManager::class.java) ?: return null
+        val clip = manager.primaryClip ?: return null
+        if (clip.itemCount <= 0) return null
+        clip.getItemAt(0).coerceToText(context)?.toString()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+private fun setPhoneClipboard(context: Context, text: String) {
+    try {
+        val manager = context.getSystemService(ClipboardManager::class.java) ?: return
+        manager.setPrimaryClip(ClipData.newPlainText("Drishti VNC", text))
+    } catch (_: Throwable) {
+    }
+}
+
+private fun findFragmentActivity(context: Context): FragmentActivity? {
+    var current: Context? = context
+    while (current != null) {
+        if (current is FragmentActivity) return current
+        current = (current as? ContextWrapper)?.baseContext
+    }
+    return null
+}
+
+private fun launchBiometricUnlock(
+    context: Context,
+    onSuccess: () -> Unit,
+    onFallback: () -> Unit,
+) {
+    val activity = findFragmentActivity(context)
+    if (activity == null) {
+        onFallback()
+        return
+    }
+    val allowed = if (Build.VERSION.SDK_INT >= 30) {
+        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    } else {
+        BiometricManager.Authenticators.BIOMETRIC_WEAK
+    }
+    if (BiometricManager.from(context).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+        onFallback()
+        return
+    }
+    val prompt = BiometricPrompt(
+        activity,
+        ContextCompat.getMainExecutor(context),
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                onSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                onFallback()
+            }
+        },
+    )
+    try {
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Unlock saved secrets")
+                .setSubtitle("Confirm it is you before using the saved credentials")
+                .setAllowedAuthenticators(allowed)
+                .build(),
+        )
+    } catch (_: Throwable) {
+        onFallback()
+    }
+}
+

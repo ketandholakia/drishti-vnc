@@ -1,5 +1,6 @@
 package com.vittix.drishtivnc.data
 
+import com.vittix.drishtivnc.core.SecurityPolicy
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 class ProfileRepository(
     private val store: ProfileStore,
     private val thumbnails: ThumbnailStore,
+    private val secrets: SecretsRepository? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     fun observeAll(): Flow<List<ConnectionProfile>> = store.observeAll()
@@ -26,6 +28,14 @@ class ProfileRepository(
         if (host.any { it.isWhitespace() }) return "The host must not contain spaces"
         if (profile.port !in 1..65535) return "Enter a port between 1 and 65535"
         if (QualityPreset.entries.none { it.key == profile.quality }) return "Choose a quality preset"
+        if (SecurityPolicy.entries.none { it.key == profile.security }) return "Choose an encryption policy"
+        if (profile.sshEnabled) {
+            val sshHost = profile.sshHost.trim().ifEmpty { host }
+            if (sshHost.any { it.isWhitespace() }) return "The SSH host must not contain spaces"
+            if (profile.sshPort !in 1..65535) return "Enter an SSH port between 1 and 65535"
+            if (profile.sshUsername.trim().isEmpty()) return "Enter an SSH username"
+            if (SshAuthMode.entries.none { it.key == profile.sshAuth }) return "Choose an SSH authentication method"
+        }
         return null
     }
 
@@ -33,11 +43,22 @@ class ProfileRepository(
     suspend fun save(profile: ConnectionProfile): Long {
         val error = validate(profile)
         require(error == null) { error ?: "" }
+        val cleanHost = profile.host.trim()
+        val cleanSshHost = if (profile.sshEnabled) {
+            profile.sshHost.trim().ifEmpty { cleanHost }
+        } else {
+            profile.sshHost.trim()
+        }
         val clean = profile.copy(
             name = profile.name.trim(),
-            host = profile.host.trim(),
+            host = cleanHost,
             username = profile.username.trim(),
             quality = profile.qualityPreset.key,
+            security = profile.securityPolicy.key,
+            sshHost = cleanSshHost,
+            sshUsername = profile.sshUsername.trim(),
+            sshAuth = profile.sshAuthMode.key,
+            sshKeyName = profile.sshKeyName?.trim()?.takeIf { it.isNotEmpty() },
         )
         return if (clean.id == 0L) {
             store.insert(clean.copy(lastUsedAt = 0L, thumbnailPath = null))
@@ -47,10 +68,25 @@ class ProfileRepository(
         }
     }
 
+    suspend fun setCertificateFingerprint(id: Long, fingerprint: String?): ConnectionProfile? {
+        val existing = store.getById(id) ?: return null
+        store.setCertificateFingerprint(id, fingerprint)
+        return existing.copy(certFingerprint = fingerprint)
+    }
+
+    suspend fun setSshHostKeyFingerprint(id: Long, fingerprint: String?): ConnectionProfile? {
+        val existing = store.getById(id) ?: return null
+        store.setSshHostKeyFingerprint(id, fingerprint)
+        return existing.copy(sshHostKeyFingerprint = fingerprint)
+    }
+
     suspend fun delete(id: Long) {
         val existing = store.getById(id)
         store.deleteById(id)
         thumbnails.delete(existing?.thumbnailPath)
+        if (existing != null) {
+            existing.secretRefs().forEach { ref -> secrets?.remove(ref) }
+        }
     }
 
     /**
@@ -75,7 +111,8 @@ class ProfileRepository(
             return profiles.filter {
                 it.name.contains(q, ignoreCase = true) ||
                     it.host.contains(q, ignoreCase = true) ||
-                    it.username.contains(q, ignoreCase = true)
+                    it.username.contains(q, ignoreCase = true) ||
+                    it.sshUsername.contains(q, ignoreCase = true)
             }
         }
 

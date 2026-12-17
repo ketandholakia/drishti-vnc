@@ -31,9 +31,12 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":vnc-core"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.tink.android)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)

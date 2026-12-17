@@ -69,3 +69,26 @@ redistribute it freely, subject to the following restrictions:
   2. Altered source versions must be plainly marked as such, and must not be
      misrepresented as being the original software.
   3. This notice may not be removed or altered from any source distribution.
+
+Kotlin/Android libraries linked into the app
+--------------------------------------------
+The following libraries are distributed under the Apache License 2.0 (or the
+MIT licence for SLF4J) and are compatible with this app's GPLv3 licence:
+
+- sshj 0.50.0 (com.hierynomus:sshj) - Apache 2.0; SSH transport and port
+  forwarding. Project: https://github.com/hierynomus/sshj
+- asn-one 0.8.0 (com.hierynomus:asn-one) - Apache 2.0
+- SLF4J API 2.0.17 (org.slf4j:slf4j-api) - MIT licence.
+  Project: https://www.slf4j.org/
+- Bouncy Castle bcprov-jdk18on 1.87 - MIT-style Bouncy Castle licence.
+  Project: https://www.bouncycastle.org/
+- Tink Android 1.24.0 (com.google.crypto.tink:tink-android) - Apache 2.0.
+  Project: https://github.com/tink-crypto/tink-java
+- AndroidX DataStore Preferences 1.3.0 - Apache 2.0.
+  Project: https://developer.android.com/jetpack/androidx/releases/datastore
+- AndroidX Biometric 1.4.0 - Apache 2.0.
+  Project: https://developer.android.com/jetpack/androidx/releases/biometric
+
+AndroidX Room, Lifecycle, Activity, Fragment, Core and Compose libraries,
+and Kotlin/Coroutines, are also Apache 2.0 and are used by the app under their
+respective notices.

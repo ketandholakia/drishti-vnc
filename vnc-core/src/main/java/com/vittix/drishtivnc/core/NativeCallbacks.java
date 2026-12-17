@@ -27,4 +27,20 @@ public interface NativeCallbacks {
 
     /** Return the password for this connection attempt, or null to abort. */
     String onPasswordRequested();
+
+    /**
+     * Called during the TLS handshake for an X.509 server certificate.
+     * Returns true to accept the certificate and continue connecting.
+     * Blocks the native thread until the user/trust store decides.
+     */
+    boolean onCertificateRequested(byte[] leafDer, byte[][] chainDer);
+
+    /** state is a VncSecurityState ordinal; ard is true for Apple ARD security type 30. */
+    void onSecurityChanged(int state, boolean ard);
+
+    /** Server cursor shape as ARGB pixels (0x00000000 for transparent). */
+    void onCursorShape(int hotX, int hotY, int width, int height, int[] argb);
+
+    /** Server-to-client cut text (Latin-1 bytes). */
+    void onServerCutText(byte[] data);
 }

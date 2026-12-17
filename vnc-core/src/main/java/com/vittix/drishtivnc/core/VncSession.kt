@@ -25,6 +25,11 @@ data class VncConfig(
     val compressLevel: Int = 5,
     /** LibVNCClient appData.encodingsString; first supported encoding wins. */
     val encodings: String = DEFAULT_ENCODINGS,
+    val securityPolicy: SecurityPolicy = SecurityPolicy.PREFER_ENCRYPTED,
+    /** Username for ARD / VeNCrypt Plain credentials; VncAuth ignores it. */
+    val username: String = "",
+    /** Hostname used to validate the server certificate (the original VNC host, even through an SSH tunnel). */
+    val tlsHost: String = host,
 ) {
     companion object {
         const val DEFAULT_ENCODINGS = "tight zrle hextile copyrect raw"
@@ -37,7 +42,16 @@ enum class VncErrorKind {
     AUTH_FAILED,
     CONNECTION_REFUSED,
     UNREACHABLE,
-    PROTOCOL;
+    PROTOCOL,
+    ENCRYPTION_REQUIRED,
+    TLS_FAILED,
+    CERTIFICATE_REJECTED,
+    CERTIFICATE_CHANGED,
+    SSH_AUTH_FAILED,
+    SSH_HOST_KEY_CHANGED,
+    SSH_FORWARD_REFUSED,
+    SSH_CONNECTION_FAILED,
+    SSH_KEY_FAILED;
 
     companion object {
         fun fromOrdinal(ordinal: Int): VncErrorKind = entries.getOrElse(ordinal) { UNKNOWN }
@@ -57,8 +71,19 @@ sealed interface VncEvent {
 
     data class DesktopResized(val width: Int, val height: Int) : VncEvent
     data class Error(val kind: VncErrorKind, val message: String) : VncEvent
+    data class SecurityChanged(val state: VncSecurityState, val ard: Boolean) : VncEvent
+    data class ServerCutText(val text: String) : VncEvent
     data object Disconnected : VncEvent
 }
+
+/** A server-provided cursor shape, drawn locally at the touchpad pointer position. */
+data class RemoteCursor(
+    val hotX: Int,
+    val hotY: Int,
+    val width: Int,
+    val height: Int,
+    val bitmap: Bitmap,
+)
 
 /**
  * One RFB session. LibVNCClient runs on its own thread; this object turns its
@@ -74,6 +99,7 @@ class VncSession(
     private val passwordProvider: () -> CharArray?,
     private val onAuthenticationRequired: () -> Unit = {},
     private val onCancel: () -> Unit = {},
+    private val certificateVerifier: (ServerCertificate) -> CertificateAnswer = { CertificateAnswer.Accept },
 ) : NativeCallbacks {
 
     private val channel = Channel<VncEvent>(
@@ -112,13 +138,20 @@ class VncSession(
     /** True once the whole desktop area has actually been received. */
     val firstFrameReady: StateFlow<Boolean> = _firstFrameReady.asStateFlow()
 
+    private val _cursor = MutableStateFlow<RemoteCursor?>(null)
+
+    /** Latest server cursor shape, or null to use the local overlay fallback. */
+    val cursor: StateFlow<RemoteCursor?> = _cursor.asStateFlow()
+
+    private val certificateFailure = java.util.concurrent.atomic.AtomicReference<CertificateAnswer.Reject?>(null)
+
     fun start() {
         if (closed.get()) return
         val created = try {
             NativeVnc.create(
                 this, config.host, config.port,
                 config.jpegQuality.coerceIn(0, 9), config.compressLevel.coerceIn(0, 9),
-                config.encodings,
+                config.encodings, config.securityPolicy.nativeValue, config.username,
             )
         } catch (_: Throwable) {
             0L
@@ -176,6 +209,7 @@ class VncSession(
             } catch (_: Throwable) {
             }
         }
+        _cursor.value = null
         releaseFrameBuffer()
         channel.close()
     }
@@ -191,6 +225,15 @@ class VncSession(
         synchronized(nativeLock) {
             val h = handle.get()
             if (h != 0L) NativeVnc.sendKey(h, keysym, down)
+        }
+    }
+
+    /** Sends clipboard text to the server, replacing non-Latin-1 characters with '?'. */
+    fun sendCutText(text: String) {
+        val bytes = ClipboardText.toLatin1(text)
+        synchronized(nativeLock) {
+            val h = handle.get()
+            if (h != 0L) NativeVnc.sendCutText(h, bytes)
         }
     }
 
@@ -325,7 +368,49 @@ class VncSession(
     }
 
     override fun onError(kind: Int, message: String) {
-        reportError(VncErrorKind.fromOrdinal(kind), message)
+        val certReject = certificateFailure.getAndSet(null)
+        if (certReject != null) {
+            reportError(certReject.kind, certReject.message)
+        } else {
+            reportError(VncErrorKind.fromOrdinal(kind), message)
+        }
+    }
+
+    override fun onSecurityChanged(state: Int, ard: Boolean) {
+        channel.trySend(VncEvent.SecurityChanged(VncSecurityState.fromOrdinal(state), ard))
+    }
+
+    override fun onCursorShape(hotX: Int, hotY: Int, width: Int, height: Int, argb: IntArray) {
+        if (width <= 0 || height <= 0 || argb.size < width * height) return
+        try {
+            val bitmap = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888)
+            _cursor.value = RemoteCursor(hotX, hotY, width, height, bitmap)
+        } catch (_: Throwable) {
+        }
+    }
+
+    override fun onServerCutText(data: ByteArray) {
+        channel.trySend(VncEvent.ServerCutText(ClipboardText.fromLatin1(data)))
+    }
+
+    override fun onCertificateRequested(leafDer: ByteArray, chainDer: Array<ByteArray>): Boolean {
+        val cert = ServerCertificate.parse(leafDer, chainDer)
+        if (cert == null) {
+            certificateFailure.set(
+                CertificateAnswer.Reject(VncErrorKind.CERTIFICATE_REJECTED, "Could not parse the server certificate"),
+            )
+            return false
+        }
+        val answer = try {
+            certificateVerifier(cert)
+        } catch (_: Throwable) {
+            CertificateAnswer.Reject(VncErrorKind.CERTIFICATE_REJECTED, "Could not verify the server certificate")
+        }
+        if (answer is CertificateAnswer.Reject) {
+            certificateFailure.set(answer)
+            return false
+        }
+        return true
     }
 
     override fun onDisconnected() {

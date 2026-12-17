@@ -1,7 +1,6 @@
 package com.vittix.drishtivnc
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -11,9 +10,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vittix.drishtivnc.data.DrishtiDatabase
+import com.vittix.drishtivnc.data.SecretsRepository
 import com.vittix.drishtivnc.session.SessionViewModel
 import com.vittix.drishtivnc.ui.AboutScreen
 import com.vittix.drishtivnc.ui.ConnectionListScreen
@@ -22,16 +23,17 @@ import com.vittix.drishtivnc.ui.ProfileEditorScreen
 import com.vittix.drishtivnc.ui.SessionScreen
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             DrishtiTheme {
                 val appContext = applicationContext
-                val repository = remember { DrishtiDatabase.repository(appContext) }
+                val secrets = remember { SecretsRepository.create(appContext) }
+                val repository = remember { DrishtiDatabase.repository(appContext, secrets) }
                 val sessionViewModel: SessionViewModel = viewModel(
-                    factory = SessionViewModel.Factory(repository),
+                    factory = SessionViewModel.Factory(repository, secrets),
                 )
                 val profiles by repository.observeAll()
                     .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
                             initial = existing,
                             repository = repository,
                             onDone = { screen = "list" },
+                            secrets = secrets,
                         )
                     }
                     "session" -> {

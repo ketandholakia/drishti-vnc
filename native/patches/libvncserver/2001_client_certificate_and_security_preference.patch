@@ -1,0 +1,362 @@
+diff --git a/include/rfb/rfbclient.h b/include/rfb/rfbclient.h
+--- a/include/rfb/rfbclient.h	2026-12-17 06:49:33.206730967 +0000
++++ b/include/rfb/rfbclient.h	2026-12-17 07:09:08.423118262 +0000
+@@ -215,6 +215,15 @@
+ typedef void (*FinishedFrameBufferUpdateProc)(struct _rfbClient* client);
+ typedef char* (*GetPasswordProc)(struct _rfbClient* client);
+ typedef rfbCredential* (*GetCredentialProc)(struct _rfbClient* client, int credentialType);
++/**
++ * Called during the TLS handshake for X.509 certificate authentication.
++ * The peer certificate chain is supplied as DER buffers, leaf first
++ * (derCertificates[0] is the server leaf certificate).  Return TRUE to accept
++ * the certificate and continue the handshake, FALSE to reject it.
++ * Anonymous TLS (rfbTLS and VeNCrypt anonymous sub-types) never invokes this.
++ */
++typedef rfbBool (*VerifyServerCertificateProc)(struct _rfbClient* client,
++    const unsigned char *const *derCertificates, const int *derLengths, int count);
+ typedef rfbBool (*MallocFrameBufferProc)(struct _rfbClient* client);
+ typedef void (*GotXCutTextProc)(struct _rfbClient* client, const char *text, int textlen);
+ typedef void (*GotXCutTextUTF8Proc)(struct _rfbClient* client, const char* buffer, int buffer_len);
+@@ -389,6 +398,19 @@
+ 	 */
+ 	GetCredentialProc GetCredential;
+ 
++	/** Optional X.509 server certificate verification hook.  When set, it
++	 * replaces OpenSSL's built-in chain verification; the callback receives the
++	 * presented chain (DER, leaf first) and decides whether to accept it. */
++	VerifyServerCertificateProc VerifyServerCertificate;
++
++	/** When TRUE, prefer an encrypted security type (TLS/VeNCrypt) over an
++	 * unencrypted one regardless of the order in the server list. */
++	rfbBool preferEncryptedAuth;
++
++	/** When TRUE, only allow encrypted security types (including inside
++	 * VeNCrypt sub-authentication); reject unencrypted types. */
++	rfbBool requireEncryptedAuth;
++
+ 	/** The 0-terminated security types supported by the client.
+ 	 * Set by function SetClientAuthSchemes() */
+ 	uint32_t *clientAuthSchemes;
+diff --git a/src/libvncclient/rfbclient.c b/src/libvncclient/rfbclient.c
+--- a/src/libvncclient/rfbclient.c	2026-12-17 06:49:33.208816267 +0000
++++ b/src/libvncclient/rfbclient.c	2026-12-17 07:09:08.427103662 +0000
+@@ -461,15 +461,35 @@
+ 
+ 
+ static rfbBool
++security_type_allowed(rfbClient* client, uint8_t t, rfbBool subAuth)
++{
++    if (subAuth || !client->clientAuthSchemes)
++        return TRUE;
++    for (int i = 0; client->clientAuthSchemes[i]; i++)
++    {
++        if (client->clientAuthSchemes[i] == (uint32_t)t)
++            return TRUE;
++    }
++    return FALSE;
++}
++
++static rfbBool
++is_encrypted_security_type(uint8_t t)
++{
++    return t == rfbTLS || t == rfbVeNCrypt;
++}
++
++static rfbBool
+ ReadSupportedSecurityType(rfbClient* client, uint32_t *result, rfbBool subAuth)
+ {
+     uint8_t count=0;
+     uint8_t loop=0;
+-    uint8_t flag=0;
+     rfbBool extAuthHandler;
++    rfbBool supported;
+     uint8_t tAuth[256];
+     char buf1[500],buf2[10];
+     uint32_t authScheme;
++    int chosen = -1;
+     rfbClientProtocolExtension* e;
+ 
+     if (!ReadFromRFBServer(client, (char *)&count, 1)) return FALSE;
+@@ -482,7 +502,6 @@
+     }
+ 
+     rfbClientLog("We have %d security types to read\n", count);
+-    authScheme=0;
+     /* now, we have a list of available security types to read ( uint8_t[] ) */
+     for (loop=0;loop<count;loop++)
+     {
+@@ -500,7 +519,6 @@
+ 			break;
+ 		}
+ 
+-        if (flag) continue;
+         extAuthHandler=FALSE;
+         for (e = rfbClientExtensions; e; e = e->next) {
+             if (!e->handleAuthentication) continue;
+@@ -511,7 +529,7 @@
+                 }
+             }
+         }
+-        if (tAuth[loop]==rfbVncAuth || tAuth[loop]==rfbNoAuth ||
++        supported = (tAuth[loop]==rfbVncAuth || tAuth[loop]==rfbNoAuth ||
+ 			extAuthHandler ||
+ #if defined(LIBVNCSERVER_HAVE_GNUTLS) || defined(LIBVNCSERVER_HAVE_LIBSSL)
+ 	    (!subAuth && (tAuth[loop]==rfbTLS || tAuth[loop]==rfbVeNCrypt)) ||
+@@ -519,35 +537,26 @@
+ #ifdef LIBVNCSERVER_HAVE_SASL
+             tAuth[loop]==rfbSASL ||
+ #endif /* LIBVNCSERVER_HAVE_SASL */
+-            ((tAuth[loop]==rfbARD || tAuth[loop]==rfbUltraMSLogonII) && client->GetCredential))
++            ((tAuth[loop]==rfbARD || tAuth[loop]==rfbUltraMSLogonII) && client->GetCredential));
++        if (!supported)
++            continue;
++        if (!security_type_allowed(client, tAuth[loop], subAuth))
++            continue;
++
++        if (chosen < 0)
+         {
+-            if (!subAuth && client->clientAuthSchemes)
+-            {
+-                int i;
+-                for (i=0;client->clientAuthSchemes[i];i++)
+-                {
+-                    if (client->clientAuthSchemes[i]==(uint32_t)tAuth[loop])
+-                    {
+-                        flag++;
+-                        authScheme=tAuth[loop];
+-                        break;
+-                    }
+-                }
+-            }
+-            else
+-            {
+-                flag++;
+-                authScheme=tAuth[loop];
+-            }
+-            if (flag)
+-            {
+-                rfbClientLog("Selecting security type %d (%d/%d in the list)\n", authScheme, loop, count);
+-                /* send back a single byte indicating which security type to use */
+-                if (!WriteToRFBServer(client, (char *)&tAuth[loop], 1)) return FALSE;
+-            }
++            chosen = loop;
++        }
++        else if (!subAuth && client->preferEncryptedAuth)
++        {
++            /* Prefer encrypted types (TLS/VeNCrypt) when offered, while still
++             * falling back to the first acceptable unencrypted type. */
++            if (is_encrypted_security_type(tAuth[loop]) &&
++                !is_encrypted_security_type(tAuth[chosen]))
++                chosen = loop;
+         }
+     }
+-    if (authScheme==0)
++    if (chosen < 0)
+     {
+         memset(buf1, 0, sizeof(buf1));
+         for (loop=0;loop<count;loop++)
+@@ -556,10 +565,18 @@
+             snprintf(buf2, sizeof(buf2), (loop>0 ? ", %d" : "%d"), (int)tAuth[loop]);
+             strncat(buf1, buf2, sizeof(buf1)-strlen(buf1)-1);
+         }
+-        rfbClientLog("Unknown authentication scheme from VNC server: %s\n",
+-               buf1);
++        if (!subAuth && client->requireEncryptedAuth)
++            rfbClientLog("Encryption is required but the server offered no encrypted security type: %s\n",
++                   buf1);
++        else
++            rfbClientLog("Unknown authentication scheme from VNC server: %s\n",
++                   buf1);
+         return FALSE;
+     }
++    authScheme = tAuth[chosen];
++    rfbClientLog("Selecting security type %d (%d/%d in the list)\n", authScheme, chosen, count);
++    /* send back a single byte indicating which security type to use */
++    if (!WriteToRFBServer(client, (char *)&tAuth[chosen], 1)) return FALSE;
+     *result = authScheme;
+     return TRUE;
+ }
+diff --git a/src/libvncclient/tls_openssl.c b/src/libvncclient/tls_openssl.c
+--- a/src/libvncclient/tls_openssl.c	2026-12-17 06:49:33.208915267 +0000
++++ b/src/libvncclient/tls_openssl.c	2026-12-17 07:09:08.427622262 +0000
+@@ -247,6 +247,76 @@
+     return FALSE;
+ }
+ 
++static int
++verify_server_certificate_cb(X509_STORE_CTX *ctx, void *arg)
++{
++  rfbClient *client = (rfbClient *)arg;
++  SSL *ssl;
++  STACK_OF(X509) *chain = NULL;
++  X509 *leaf = NULL;
++  int leaf_owned = 0;
++  int count, i, ok = 0;
++  unsigned char **ders = NULL;
++  int *lens = NULL;
++
++  if (!client || !client->VerifyServerCertificate)
++    return X509_verify_cert(ctx);
++
++  ssl = (SSL *)X509_STORE_CTX_get_ex_data(ctx, SSL_get_ex_data_X509_STORE_CTX_idx());
++  if (ssl)
++    chain = SSL_get_peer_cert_chain(ssl);
++  count = chain ? sk_X509_num(chain) : 0;
++  if (count <= 0)
++  {
++    if (ssl)
++    {
++      leaf = SSL_get_peer_certificate(ssl);
++      leaf_owned = 1;
++    }
++    if (!leaf)
++      leaf = X509_STORE_CTX_get0_cert(ctx);
++    if (!leaf)
++      return 0;
++    count = 1;
++  }
++
++  ders = (unsigned char **)calloc((size_t)count, sizeof(*ders));
++  lens = (int *)calloc((size_t)count, sizeof(*lens));
++  if (!ders || !lens)
++    goto cleanup;
++
++  for (i = 0; i < count; i++)
++  {
++    X509 *cert = leaf ? leaf : sk_X509_value(chain, i);
++    int len = i2d_X509(cert, NULL);
++    unsigned char *p;
++    if (len <= 0)
++      goto cleanup;
++    ders[i] = (unsigned char *)malloc((size_t)len);
++    if (!ders[i])
++      goto cleanup;
++    p = ders[i];
++    if (i2d_X509(cert, &p) != len)
++      goto cleanup;
++    lens[i] = len;
++  }
++
++  ok = client->VerifyServerCertificate(client,
++      (const unsigned char *const *)ders, lens, count) ? 1 : 0;
++
++cleanup:
++  if (ders)
++  {
++    for (i = 0; i < count; i++)
++      free(ders[i]);
++    free(ders);
++  }
++  free(lens);
++  if (leaf_owned)
++    X509_free(leaf);
++  return ok;
++}
++
+ static SSL *
+ open_ssl_connection (rfbClient *client, int sockfd, rfbBool anonTLS, rfbCredential *cred)
+ {
+@@ -313,6 +383,8 @@
+     }
+ 
+     SSL_CTX_set_verify(ssl_ctx, SSL_VERIFY_PEER, NULL);
++    if (client->VerifyServerCertificate)
++      SSL_CTX_set_cert_verify_callback(ssl_ctx, verify_server_certificate_cb, client);
+ 
+     if (verify_crls == rfbX509CrlVerifyClient) 
+       X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_CRL_CHECK);
+@@ -440,6 +512,57 @@
+ 
+ /* VeNCrypt sub auth. 1 byte auth count, followed by count * 4 byte integers */
+ static rfbBool
++is_vencrypt_encrypted_type(uint32_t t)
++{
++    switch (t)
++    {
++    case rfbVeNCryptTLSNone:
++    case rfbVeNCryptTLSVNC:
++    case rfbVeNCryptTLSPlain:
++#ifdef LIBVNCSERVER_HAVE_SASL
++    case rfbVeNCryptTLSSASL:
++    case rfbVeNCryptX509SASL:
++#endif
++    case rfbVeNCryptX509None:
++    case rfbVeNCryptX509VNC:
++    case rfbVeNCryptX509Plain:
++        return TRUE;
++    default:
++        return FALSE;
++    }
++}
++
++static int
++vencrypt_security_rank(uint32_t t)
++{
++    switch (t)
++    {
++    case rfbVeNCryptX509None:
++    case rfbVeNCryptX509VNC:
++    case rfbVeNCryptX509Plain:
++#ifdef LIBVNCSERVER_HAVE_SASL
++    case rfbVeNCryptX509SASL:
++#endif
++        return 4;
++    case rfbVeNCryptTLSNone:
++    case rfbVeNCryptTLSVNC:
++    case rfbVeNCryptTLSPlain:
++#ifdef LIBVNCSERVER_HAVE_SASL
++    case rfbVeNCryptTLSSASL:
++#endif
++        return 3;
++    case rfbVeNCryptPlain:
++        return 2;
++    case rfbVncAuth:
++        return 1;
++    case rfbNoAuth:
++        return 0;
++    default:
++        return -1;
++    }
++}
++
++static rfbBool
+ ReadVeNCryptSecurityType(rfbClient* client, uint32_t *result)
+ {
+     uint8_t count=0;
+@@ -478,13 +601,15 @@
+             t==rfbVeNCryptX509VNC ||
+             t==rfbVeNCryptX509Plain)
+         {
+-            if (
+-                authScheme==0 ||
+-                authScheme==rfbNoAuth ||
+-                authScheme==rfbVncAuth ||
+-                authScheme==rfbVeNCryptPlain)
++            if (client->requireEncryptedAuth && !is_vencrypt_encrypted_type(t))
++            {
++                tAuth[loop]=t;
++                continue;
++            }
++            if (vencrypt_security_rank(t) > vencrypt_security_rank(authScheme))
+             {
+-                /* for security reasons, the encrypted type has a higher priority */
++                /* Prefer certificate-verified X509 types, then TLS, then
++                 * unencrypted anti-downgrade safety. */
+                 origAuthScheme=tAuth[loop];
+                 authScheme=t;
+             }
+@@ -500,8 +625,12 @@
+             snprintf(buf2, sizeof(buf2), (loop>0 ? ", %d" : "%d"), (int)tAuth[loop]);
+             strncat(buf1, buf2, sizeof(buf1)-strlen(buf1)-1);
+         }
+-        rfbClientLog("Unknown VeNCrypt authentication scheme from VNC server: %s\n",
+-               buf1);
++        if (client->requireEncryptedAuth)
++            rfbClientLog("Encryption is required but the server offered only unencrypted VeNCrypt authentication schemes: %s\n",
++                   buf1);
++        else
++            rfbClientLog("Unknown VeNCrypt authentication scheme from VNC server: %s\n",
++                   buf1);
+         return FALSE;
+     }
+     else

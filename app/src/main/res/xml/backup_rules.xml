@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="datastore/drishti_secrets.preferences_pb" />
+    <exclude domain="sharedpref" path="drishti_secrets_keys.xml" />
+    <exclude domain="sharedpref" path="drishti_secrets_keys" />
+</full-backup-content>

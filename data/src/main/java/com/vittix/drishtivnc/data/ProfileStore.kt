@@ -16,6 +16,8 @@ interface ProfileStore {
     suspend fun update(profile: ConnectionProfile)
     suspend fun deleteById(id: Long)
     suspend fun setLastUsed(id: Long, lastUsedAt: Long, thumbnailPath: String?)
+    suspend fun setCertificateFingerprint(id: Long, fingerprint: String?)
+    suspend fun setSshHostKeyFingerprint(id: Long, fingerprint: String?)
 }
 
 @Dao
@@ -40,4 +42,10 @@ interface ProfileDao : ProfileStore {
 
     @Query("UPDATE profiles SET lastUsedAt = :lastUsedAt, thumbnailPath = :thumbnailPath WHERE id = :id")
     override suspend fun setLastUsed(id: Long, lastUsedAt: Long, thumbnailPath: String?)
+
+    @Query("UPDATE profiles SET certFingerprint = :fingerprint WHERE id = :id")
+    override suspend fun setCertificateFingerprint(id: Long, fingerprint: String?)
+
+    @Query("UPDATE profiles SET sshHostKeyFingerprint = :fingerprint WHERE id = :id")
+    override suspend fun setSshHostKeyFingerprint(id: Long, fingerprint: String?)
 }
