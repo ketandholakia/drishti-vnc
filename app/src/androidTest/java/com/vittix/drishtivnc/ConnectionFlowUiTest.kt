@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -51,7 +52,7 @@ class ConnectionFlowUiTest {
         compose.onNodeWithTag("profileHost").performTextInput(host!!)
         compose.onNodeWithTag("profilePort").performTextClearance()
         compose.onNodeWithTag("profilePort").performTextInput(port.toString())
-        compose.onNodeWithTag("saveProfile").performClick()
+        compose.onNodeWithTag("saveProfile").performScrollTo().performClick()
 
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("connectionItem-$profileName").fetchSemanticsNodes().isNotEmpty()
