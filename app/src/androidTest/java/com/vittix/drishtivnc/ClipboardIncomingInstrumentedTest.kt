@@ -59,9 +59,11 @@ class ClipboardIncomingInstrumentedTest {
                 compose.mainClock.autoAdvance = true
             }
             compose.waitForIdle()
+            var lastSeen: String? = null
             var received: String? = null
             val got = waitUntil(25_000) {
                 val text = readClipboard(context)
+                lastSeen = text
                 if (text != null && text.startsWith(prefix)) {
                     received = text
                     true
@@ -69,7 +71,7 @@ class ClipboardIncomingInstrumentedTest {
                     false
                 }
             }
-            assertTrue("Android clipboard never received '$prefix...' (last=$received)", got)
+            assertTrue("Android clipboard never received '$prefix...' (lastSeen=$lastSeen)", got)
         } finally {
             try {
                 compose.mainClock.autoAdvance = false

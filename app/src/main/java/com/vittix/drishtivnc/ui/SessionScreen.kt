@@ -185,7 +185,7 @@ fun SessionScreen(
     // clipboard only happens in foreground event handlers below.
     LaunchedEffect(profile.clipboardEnabled) {
         viewModel.clipboardEvents.collect { text ->
-            if (profile.clipboardEnabled && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (profile.clipboardEnabled) {
                 setPhoneClipboard(context, text)
             }
         }

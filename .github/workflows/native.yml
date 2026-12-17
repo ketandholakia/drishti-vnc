@@ -246,6 +246,6 @@ jobs:
             artifacts/
             app/build/outputs/androidTest-results/
             app/build/reports/androidTests/
-            build/ssh-servers/
-            build/vnc-servers/
+            build/ssh-servers/*.log
+            build/vnc-servers/*.log
           if-no-files-found: ignore

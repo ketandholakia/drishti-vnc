@@ -197,8 +197,8 @@ timeout 30 adb logcat -c >/dev/null 2>&1 || true
   while true; do
     i=$((i + 1))
     printf '%s-%d' "$CLIP_PREFIX" "$i" \
-      | DISPLAY=:78 timeout 2 xclip -selection clipboard -loops 1 -silent >/dev/null 2>&1 || true
-    sleep 0.4
+      | DISPLAY=:78 timeout 5 xclip -selection clipboard -loops 1 -silent >/dev/null 2>&1 || true
+    sleep 0.2
   done
 ) &
 CLIP_FEED_PID=$!
