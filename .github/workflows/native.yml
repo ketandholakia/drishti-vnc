@@ -74,7 +74,7 @@ jobs:
 
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -160,7 +160,7 @@ jobs:
       - name: Build debug APK and instrumented-test APK
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Start TigerVNC and x11vnc on the runner host
+      - name: Start TigerVNC (VncAuth, None, perf) and x11vnc on the runner host
         run: scripts/start-vnc-servers.sh
 
       - name: AVD cache
@@ -191,8 +191,8 @@ jobs:
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
 
-      - name: Run VncSessionInstrumentedTest against TigerVNC and x11vnc
-        timeout-minutes: 25
+      - name: Run instrumented tests (UI, session, gestures, permission, perf)
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2.38.0
         env:
           EXPECT_PAGE_SIZE: ${{ matrix.expect-page-size }}

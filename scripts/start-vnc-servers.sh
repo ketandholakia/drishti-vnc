@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Starts the throwaway VNC servers used by the emulator job and leaves them
-# running for later steps.  TigerVNC listens on :71 / port 5971 and x11vnc on
-# :72 / port 5972, both on loopback only; the Android emulator reaches the
-# runner's loopback through 10.0.2.2.  Each X display shows a generated photo
-# so the framebuffer is never just black.
+# running for later steps.  All listen on loopback only; the Android emulator
+# reaches the runner's loopback through 10.0.2.2.  Each X display shows a
+# generated photo so the framebuffer is never just black.
+#
+#   :71 / 5971  TigerVNC, VncAuth, 1024x768 (UI + session tests, key log)
+#   :72 / 5972  x11vnc on Xvfb, VncAuth, 1024x768 (session tests)
+#   :73 / 5973  TigerVNC, None auth, 1024x768 (session test for None)
+#   :74 / 5974  TigerVNC, None auth, 1920x1080 showing a busy JPEG slideshow
+#               (Tight/ZRLE performance baseline)
 #
 # Needs: tigervnc-standalone-server tigervnc-tools x11vnc xvfb x11-utils
 # imagemagick feh
@@ -16,11 +21,24 @@ mkdir -p "$STATE"
 
 echo "$VNC_PASSWORD" | tigervncpasswd -f > "$STATE/passwd"
 convert -size 1024x768 plasma:fractal "$STATE/photo.png"   # photographic, so Tight picks JPEG
+# Busy full-screen frames for the perf slideshow: high-frequency plasma
+# fractal images change every 0.1 s so Tight/ZRLE have real 1920x1080 work.
+# The per-frame roll/modulate guarantees the six frames differ even if a
+# particular ImageMagick build ignores -seed for plasma.
+for i in 1 2 3 4 5 6; do
+  convert -seed "$i" -size 1920x1080 plasma:fractal \
+    -roll +$((i * 313 % 1920))+$((i * 211 % 1080)) \
+    -modulate $((100 + i * 6)),100,100 -quality 85 "$STATE/perf-$i.jpg"
+done
 
 # setsid and redirected stdio keep the servers alive after this step exits.
 setsid Xtigervnc :71 -geometry 1024x768 -depth 24 -rfbport 5971 -localhost \
   -SecurityTypes VncAuth -PasswordFile "$STATE/passwd" > "$STATE/tigervnc.log" 2>&1 < /dev/null &
 setsid Xvfb :72 -screen 0 1024x768x24 -nolisten tcp > "$STATE/xvfb.log" 2>&1 < /dev/null &
+setsid Xtigervnc :73 -geometry 1024x768 -depth 24 -rfbport 5973 -localhost \
+  -SecurityTypes None > "$STATE/tigervnc-none.log" 2>&1 < /dev/null &
+setsid Xtigervnc :74 -geometry 1920x1080 -depth 24 -rfbport 5974 -localhost \
+  -SecurityTypes None > "$STATE/tigervnc-perf.log" 2>&1 < /dev/null &
 sleep 2
 # Record keyboard events on the TigerVNC display so CI can verify that keys
 # typed by the Compose UI test reached the server.
@@ -30,7 +48,18 @@ setsid x11vnc -display :72 -rfbport 5972 -localhost -passwd "$VNC_PASSWORD" -for
 sleep 2
 DISPLAY=:71 setsid feh --no-fehbg --bg-tile "$STATE/photo.png"
 DISPLAY=:72 setsid feh --no-fehbg --bg-tile "$STATE/photo.png"
-sleep 1
+DISPLAY=:73 setsid feh --no-fehbg --bg-tile "$STATE/photo.png"
+DISPLAY=:74 setsid feh --no-fehbg --fullscreen --slideshow-delay 0.1 \
+  "$STATE/perf-1.jpg" "$STATE/perf-2.jpg" "$STATE/perf-3.jpg" \
+  "$STATE/perf-4.jpg" "$STATE/perf-5.jpg" "$STATE/perf-6.jpg" \
+  > "$STATE/perf-feh.log" 2>&1 < /dev/null &
+sleep 2
+DISPLAY=:74 xwininfo -root -tree > "$STATE/perf-window.txt" 2>&1 || true
+if ! pgrep -f "feh .*perf-1.jpg" >/dev/null 2>&1; then
+  echo "perf slideshow (feh on :74) did not stay running" >&2
+  cat "$STATE/perf-feh.log" >&2 || true
+  exit 1
+fi
 
 check() { # <name> <port>
   local banner=""
@@ -43,3 +72,5 @@ check() { # <name> <port>
 }
 check tigervnc 5971
 check x11vnc 5972
+check tigervnc-none 5973
+check tigervnc-perf 5974
