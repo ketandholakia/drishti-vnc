@@ -1,5 +1,7 @@
 package com.vittix.drishtivnc.core;
 
+import android.graphics.Bitmap;
+
 /**
  * Static JNI entry points.  This class is package-private on purpose: Kotlin
  * callers use {@link com.vittix.drishtivnc.core.VncSession}.
@@ -13,12 +15,16 @@ final class NativeVnc {
     private NativeVnc() {
     }
 
-    /** Returns 0 if the native session could not be allocated. */
-    static native long create(NativeCallbacks callbacks, String host, int port);
+    /**
+     * Returns 0 if the native session could not be allocated.
+     * jpegQuality and compressLevel are 0..9 (Tight/JPEG quality, zlib level).
+     */
+    static native long create(NativeCallbacks callbacks, String host, int port,
+                              int jpegQuality, int compressLevel);
 
     /**
      * Starts the session thread. Must be called after the handle has been
-     * stored, so callbacks can call copyRect. Returns false if the thread
+     * stored, so callbacks can call renderRect. Returns false if the thread
      * could not be created; the caller must still disconnect the handle.
      */
     static native boolean start(long handle);
@@ -31,11 +37,13 @@ final class NativeVnc {
     static native void disconnect(long handle);
 
     /**
-     * Copies a dirty rectangle out of the native framebuffer as opaque ARGB
-     * ints.  Must be called from the native callback thread.  Returns the
-     * number of pixels written, or 0 if there is no framebuffer.
+     * Copies one dirty rectangle from the native framebuffer straight into a
+     * mutable ARGB_8888 Bitmap (locked with AndroidBitmap_lockPixels) in C.
+     * No pixel data crosses JNI. Must be called from the native callback
+     * thread while the framebuffer is valid. Returns the pixel count copied,
+     * or 0 on failure.
      */
-    static native int copyRect(long handle, int x, int y, int w, int h, int[] out);
+    static native int renderRect(long handle, Bitmap bitmap, int x, int y, int w, int h);
 
     static native String buildInfo();
 }

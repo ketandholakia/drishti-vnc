@@ -20,7 +20,8 @@ public interface NativeCallbacks {
 
     void onDesktopResized(int width, int height);
 
-    void onError(String message);
+    /** kind is one of the VncErrorKind ordinals; message is the server/client text. */
+    void onError(int kind, String message);
 
     void onDisconnected();
 

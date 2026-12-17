@@ -22,8 +22,13 @@
  */
 #include <jni.h>
 
+#include <android/bitmap.h>
 #include <android/log.h>
+#include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -31,12 +36,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <rfb/rfbclient.h>
 
 #define LOG_TAG "DrishtiVnc"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+/* Must match com.vittix.drishtivnc.core.VncErrorKind. */
+#define DVNC_ERR_UNKNOWN 0
+#define DVNC_ERR_AUTH_FAILED 1
+#define DVNC_ERR_CONNECTION_REFUSED 2
+#define DVNC_ERR_UNREACHABLE 3
+#define DVNC_ERR_PROTOCOL 4
+
+/* Tight (JPEG) first, then ZRLE, Hextile, CopyRect and Raw.  LibVNCClient
+ * appends the DesktopSize (NewFBSize) pseudo-encoding and, because Tight is
+ * present, LastRect too. */
+#define DVNC_ENCODINGS "tight zrle hextile copyrect raw"
 
 #define KEY_QUEUE_CAP 128
 /* Button-state changes must survive until they are sent; motion coalesces. */
@@ -74,6 +93,8 @@ typedef struct dvnc_session {
 
     char *host;
     int port;
+    int jpeg_quality;
+    int compress_level;
 
     pthread_t thread;
     int thread_started;
@@ -96,29 +117,36 @@ typedef struct dvnc_session {
     int fb_height;
 
     char last_error[512];
+    char last_log[512];
 } dvnc_session;
 
 /* Set while LibVNCClient callbacks run on the session thread. */
 static __thread dvnc_session *tls_session;
 
+static void copy_sanitized(char *dst, size_t cap, const char *text) {
+    if (!dst || cap == 0 || !text) return;
+    size_t i = 0;
+    for (; text[i] && i + 1 < cap; i++) {
+        char c = text[i];
+        dst[i] = (c == '\n' || c == '\r') ? ' ' : c;
+    }
+    dst[i] = '\0';
+}
+
 static void remember_error(dvnc_session *s, const char *text) {
     if (!s || !text || !text[0]) return;
-    size_t i = 0;
-    for (; text[i] && i + 1 < sizeof(s->last_error); i++) {
-        char c = text[i];
-        s->last_error[i] = (c == '\n' || c == '\r') ? ' ' : c;
-    }
-    s->last_error[i] = '\0';
+    copy_sanitized(s->last_error, sizeof(s->last_error), text);
 }
 
 static void log_vprintf(int prio, const char *format, va_list ap) {
     va_list copy;
     va_copy(copy, ap);
     __android_log_vprint(prio, LOG_TAG, format, ap);
-    if (prio == ANDROID_LOG_ERROR) {
-        char buf[512];
-        vsnprintf(buf, sizeof(buf), format, copy);
-        remember_error(tls_session, buf);
+    char buf[512];
+    vsnprintf(buf, sizeof(buf), format, copy);
+    if (tls_session) {
+        copy_sanitized(tls_session->last_log, sizeof(tls_session->last_log), buf);
+        if (prio == ANDROID_LOG_ERROR) remember_error(tls_session, buf);
     }
     va_end(copy);
 }
@@ -162,19 +190,94 @@ static void call_void(dvnc_session *s, jmethodID method) {
     }
 }
 
-static void notify_error(dvnc_session *s, const char *message) {
+static void notify_error(dvnc_session *s, int kind, const char *message) {
     JNIEnv *env = NULL;
     if (!s) return;
     if ((*s->vm)->GetEnv(s->vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
     jstring text = (*env)->NewStringUTF(env, message && message[0] ? message : "VNC error");
     if (text) {
-        (*env)->CallVoidMethod(env, s->callbacks, s->on_error, text);
+        (*env)->CallVoidMethod(env, s->callbacks, s->on_error, (jint)kind, text);
         (*env)->DeleteLocalRef(env, text);
     }
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionDescribe(env);
         (*env)->ExceptionClear(env);
     }
+}
+
+/* Reads the error text LibVNCClient logged, and probes the host only when the
+ * message does not already say it was authentication.  The probe tells
+ * "connection refused" apart from "host/port unreachable". */
+static int classify_connect_failure(dvnc_session *s, char *message, size_t cap) {
+    char lower[1024];
+    size_t n = 0;
+    const char *parts[2] = { s->last_error, s->last_log };
+    lower[0] = '\0';
+    for (int k = 0; k < 2; k++) {
+        for (size_t i = 0; parts[k][i] && n + 1 < sizeof(lower); i++) {
+            lower[n++] = (char)tolower((unsigned char)parts[k][i]);
+        }
+        if (n + 1 < sizeof(lower)) lower[n++] = ' ';
+    }
+    lower[n] = '\0';
+
+    const char *text = s->last_error[0] ? s->last_error :
+                       s->last_log[0] ? s->last_log : "Could not connect";
+    copy_sanitized(message, cap, text);
+
+    if (strstr(lower, "auth") || strstr(lower, "password") ||
+        strstr(lower, "too many")) {
+        return DVNC_ERR_AUTH_FAILED;
+    }
+
+    struct addrinfo hints;
+    struct addrinfo *res = NULL;
+    char port_s[16];
+    snprintf(port_s, sizeof(port_s), "%d", s->port);
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    int result = DVNC_ERR_UNREACHABLE;
+    if (getaddrinfo(s->host, port_s, &hints, &res) != 0) {
+        return DVNC_ERR_UNREACHABLE;
+    }
+    for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+        int fd = socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
+        if (fd < 0) continue;
+        int flags = fcntl(fd, F_GETFL, 0);
+        fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+        int rc = connect(fd, ai->ai_addr, ai->ai_addrlen);
+        if (rc != 0 && errno == EINPROGRESS) {
+            struct pollfd pfd = { .fd = fd, .events = POLLOUT };
+            if (poll(&pfd, 1, 3000) > 0) {
+                int soerr = 0;
+                socklen_t len = sizeof(soerr);
+                if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &len) == 0 && soerr == 0) {
+                    rc = 0;
+                } else {
+                    errno = soerr;
+                    rc = -1;
+                }
+            } else {
+                errno = ETIMEDOUT;
+                rc = -1;
+            }
+        }
+        int err = (rc == 0) ? 0 : errno;
+        close(fd);
+        if (err == 0) {
+            /* Connected now, so the server answered TCP but the RFB handshake
+             * failed: authentication was rejected or the server is not VNC. */
+            result = DVNC_ERR_PROTOCOL;
+            break;
+        }
+        if (err == ECONNREFUSED) {
+            result = DVNC_ERR_CONNECTION_REFUSED;
+            break;
+        }
+    }
+    freeaddrinfo(res);
+    return result;
 }
 
 static void notify_connected(dvnc_session *s) { call_void(s, s->on_connected); }
@@ -379,7 +482,7 @@ static void *session_thread(void *arg) {
     client = rfbGetClient(8, 3, 4); /* 32 bpp, depth 24 */
     if (!client) {
         remember_error(s, "Could not allocate the RFB client");
-        notify_error(s, s->last_error);
+        notify_error(s, DVNC_ERR_UNKNOWN, s->last_error);
         goto done;
     }
     s->client = client;
@@ -393,15 +496,16 @@ static void *session_thread(void *arg) {
     client->connectTimeout = CONNECT_TIMEOUT_S;
     /* Bounds the join in disconnect() when a server stalls mid-message. */
     client->readTimeout = READ_TIMEOUT_S;
-    client->appData.encodingsString = "tight copyrect";
+    client->appData.encodingsString = DVNC_ENCODINGS;
     client->appData.enableJPEG = TRUE;
-    client->appData.qualityLevel = 5;
+    client->appData.qualityLevel = s->jpeg_quality;
+    client->appData.compressLevel = s->compress_level;
 
     free(client->serverHost);
     client->serverHost = strdup(s->host);
     if (!client->serverHost) {
         remember_error(s, "Could not copy the server host name");
-        notify_error(s, s->last_error);
+        notify_error(s, DVNC_ERR_UNKNOWN, s->last_error);
         rfbClientCleanup(client);
         client = NULL;
         s->client = NULL;
@@ -416,15 +520,22 @@ static void *session_thread(void *arg) {
         goto done;
     }
 
+    s->last_error[0] = '\0';
+    s->last_log[0] = '\0';
     if (!rfbInitClient(client, NULL, NULL)) {
         /* rfbInitClient() calls rfbClientCleanup() and frees the client. */
         client = NULL;
         s->client = NULL;
-        if (!s->last_error[0]) {
+        if (atomic_load(&s->stop)) goto done;
+        char message[512];
+        int kind = classify_connect_failure(s, message, sizeof(message));
+        if (strncmp(message, "Could not connect", 18) == 0) {
             snprintf(s->last_error, sizeof(s->last_error),
-                     "Could not connect to %s:%d", s->host, s->port);
+                     "Could not connect to %s:%d (%s)", s->host, s->port, message);
+        } else {
+            snprintf(s->last_error, sizeof(s->last_error), "%s: %s", s->host, message);
         }
-        notify_error(s, s->last_error);
+        notify_error(s, kind, message);
         goto done;
     }
     initialised = 1;
@@ -434,7 +545,7 @@ static void *session_thread(void *arg) {
         if (!pump_commands(s, client)) {
             if (!atomic_load(&s->stop)) {
                 remember_error(s, "The VNC connection was lost while sending an event");
-                notify_error(s, s->last_error);
+                notify_error(s, DVNC_ERR_UNKNOWN, s->last_error);
             }
             break;
         }
@@ -443,14 +554,14 @@ static void *session_thread(void *arg) {
         if (ready < 0) {
             if (!atomic_load(&s->stop)) {
                 remember_error(s, "The VNC connection failed");
-                notify_error(s, s->last_error);
+                notify_error(s, DVNC_ERR_UNKNOWN, s->last_error);
             }
             break;
         }
         if (ready > 0 && !HandleRFBServerMessage(client)) {
             if (!atomic_load(&s->stop)) {
                 remember_error(s, "The VNC server closed the connection");
-                notify_error(s, s->last_error);
+                notify_error(s, DVNC_ERR_UNKNOWN, s->last_error);
             }
             break;
         }
@@ -484,7 +595,7 @@ static int find_methods(JNIEnv *env, dvnc_session *s, jobject callbacks) {
     s->on_framebuffer = (*env)->GetMethodID(env, cls, "onFramebufferUpdated", "(IIII)V");
     s->on_frame_finished = (*env)->GetMethodID(env, cls, "onFrameFinished", "()V");
     s->on_resized = (*env)->GetMethodID(env, cls, "onDesktopResized", "(II)V");
-    s->on_error = (*env)->GetMethodID(env, cls, "onError", "(Ljava/lang/String;)V");
+    s->on_error = (*env)->GetMethodID(env, cls, "onError", "(ILjava/lang/String;)V");
     s->on_disconnected = (*env)->GetMethodID(env, cls, "onDisconnected", "()V");
     s->on_password = (*env)->GetMethodID(env, cls, "onPasswordRequested",
                                          "()Ljava/lang/String;");
@@ -501,9 +612,12 @@ static int find_methods(JNIEnv *env, dvnc_session *s, jobject callbacks) {
 JNIEXPORT jlong JNICALL
 Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
                                                  jobject callbacks,
-                                                 jstring host, jint port) {
+                                                 jstring host, jint port,
+                                                 jint jpeg_quality, jint compress_level) {
     (void)clazz;
     if (!callbacks || !host || port <= 0 || port > 65535) return 0;
+    if (jpeg_quality < 0 || jpeg_quality > 9) return 0;
+    if (compress_level < 0 || compress_level > 9) return 0;
 
     const char *host_chars = (*env)->GetStringUTFChars(env, host, NULL);
     if (!host_chars) return 0;
@@ -521,6 +635,8 @@ Java_com_vittix_drishtivnc_core_NativeVnc_create(JNIEnv *env, jclass clazz,
         return 0;
     }
     s->port = port;
+    s->jpeg_quality = jpeg_quality;
+    s->compress_level = compress_level;
     if ((*env)->GetJavaVM(env, &s->vm) != JNI_OK) {
         free(s->host);
         free(s);
@@ -609,35 +725,40 @@ Java_com_vittix_drishtivnc_core_NativeVnc_disconnect(JNIEnv *env, jclass clazz,
 }
 
 JNIEXPORT jint JNICALL
-Java_com_vittix_drishtivnc_core_NativeVnc_copyRect(JNIEnv *env, jclass clazz,
-                                                   jlong handle, jint x, jint y,
-                                                   jint w, jint h, jintArray out) {
+Java_com_vittix_drishtivnc_core_NativeVnc_renderRect(JNIEnv *env, jclass clazz,
+                                                     jlong handle, jobject bitmap,
+                                                     jint x, jint y, jint w, jint h) {
     (void)clazz;
     dvnc_session *s = (dvnc_session *)(intptr_t)handle;
-    if (!s || !s->framebuffer || !out || w <= 0 || h <= 0) return 0;
+    if (!s || !s->framebuffer || !bitmap || w <= 0 || h <= 0) return 0;
     if (x < 0 || y < 0 || x + w > s->fb_width || y + h > s->fb_height) return 0;
 
-    jsize length = (*env)->GetArrayLength(env, out);
-    if ((int64_t)w * (int64_t)h > (int64_t)length) return 0;
+    AndroidBitmapInfo info;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return 0;
+    if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return 0;
+    if (x + w > (jint)info.width || y + h > (jint)info.height) return 0;
 
-    jint *pixels = (*env)->GetPrimitiveArrayCritical(env, out, NULL);
-    if (!pixels) return 0;
-
-    const uint8_t *src = s->framebuffer + ((size_t)y * s->fb_width + x) * 4;
-    const size_t stride = (size_t)s->fb_width * 4;
-    jint *dst = pixels;
-    for (int row = 0; row < h; row++) {
-        for (int col = 0; col < w; col++) {
-            const uint8_t *p = src + (size_t)col * 4u;
-            /* R,G,B,X -> opaque ARGB; the X byte is padding from the server. */
-            dst[col] = (jint)(0xFF000000u | ((uint32_t)p[0] << 16) |
-                              ((uint32_t)p[1] << 8) | (uint32_t)p[2]);
-        }
-        src += stride;
-        dst += w;
+    void *pixels = NULL;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        return 0;
     }
-    (*env)->ReleasePrimitiveArrayCritical(env, out, pixels, 0);
-    return (jint)(w * h);
+    const uint8_t *src = s->framebuffer + ((size_t)y * s->fb_width + (size_t)x) * 4u;
+    const size_t src_stride = (size_t)s->fb_width * 4u;
+    uint8_t *dst = (uint8_t *)pixels + (size_t)y * info.stride + (size_t)x * 4u;
+    const size_t dst_stride = (size_t)info.stride;
+    for (int row = 0; row < h; row++) {
+        const uint8_t *p = src;
+        uint32_t *d = (uint32_t *)dst;
+        for (int col = 0; col < w; col++, p += 4) {
+            /* Server bytes R,G,B,X -> ARGB_8888 memory order R,G,B,A. */
+            d[col] = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                     ((uint32_t)p[2] << 16) | 0xFF000000u;
+        }
+        src += src_stride;
+        dst += dst_stride;
+    }
+    AndroidBitmap_unlockPixels(env, bitmap);
+    return (jint)((int64_t)w * (int64_t)h);
 }
 
 JNIEXPORT jstring JNICALL

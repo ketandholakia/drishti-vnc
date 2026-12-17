@@ -2,6 +2,8 @@ package com.vittix.drishtivnc.core
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import kotlinx.coroutines.channels.BufferOverflow
@@ -11,10 +13,30 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
-data class VncConfig(val host: String, val port: Int)
+/** Connection settings; quality numbers are 0..9 for LibVNCClient's Tight JPEG quality and zlib level. */
+data class VncConfig(
+    val host: String,
+    val port: Int,
+    val jpegQuality: Int = 6,
+    val compressLevel: Int = 5,
+)
+
+/** Must stay in sync with the DVNC_ERR_* constants in native/src/vnc_jni.c. */
+enum class VncErrorKind {
+    UNKNOWN,
+    AUTH_FAILED,
+    CONNECTION_REFUSED,
+    UNREACHABLE,
+    PROTOCOL;
+
+    companion object {
+        fun fromOrdinal(ordinal: Int): VncErrorKind = entries.getOrElse(ordinal) { UNKNOWN }
+    }
+}
 
 sealed interface VncEvent {
     data object Connected : VncEvent
@@ -22,31 +44,30 @@ sealed interface VncEvent {
     /**
      * The bounding box of the rectangles decoded in one server update. Pixel
      * data has already been copied into the Bitmap when this arrives.
+     * [receivedNanos] is a System.nanoTime() stamp taken when the update was
+     * fully decoded, for update-to-screen latency measurements.
      */
-    data class FramebufferUpdated(val rect: Rect) : VncEvent
+    data class FramebufferUpdated(val rect: Rect, val receivedNanos: Long) : VncEvent
 
     data class DesktopResized(val width: Int, val height: Int) : VncEvent
-    data class Error(val message: String) : VncEvent
+    data class Error(val kind: VncErrorKind, val message: String) : VncEvent
     data object Disconnected : VncEvent
 }
 
 /**
  * One RFB session. LibVNCClient runs on its own thread; this object turns its
- * callbacks into a [Flow] of [VncEvent]s and owns the ARGB Bitmap that the UI
- * draws from.
+ * callbacks into a [Flow] of [VncEvent]s and owns the ARGB Bitmap that the
+ * renderer draws from (in C, straight into the locked Bitmap pixels).
  *
- * Call [start] once, collect [events] from one collector, and call [close]
- * after [VncEvent.Disconnected] (or to force a disconnect). Native callbacks
- * are coalesced to at most one [VncEvent.FramebufferUpdated] per server update,
- * so a fast server cannot flood the collector.
- *
- * The native framebuffer is freed inside the native thread on every exit path;
- * the Bitmap is recycled here after the native thread has been joined.
+ * [passwordProvider] is called on the native thread when the server asks for a
+ * password. It may block until the UI supplies one (see PasswordBroker); [onCancel]
+ * is invoked from [close] so a blocked provider can be released before joining.
  */
 class VncSession(
     private val config: VncConfig,
     private val passwordProvider: () -> CharArray?,
     private val onAuthenticationRequired: () -> Unit = {},
+    private val onCancel: () -> Unit = {},
 ) : NativeCallbacks {
 
     private val channel = Channel<VncEvent>(
@@ -69,7 +90,6 @@ class VncSession(
 
     private val frameLock = Any()
     private var bitmap: Bitmap? = null
-    private var rectPixels = IntArray(0)
     private var pendingDirty: Rect? = null
     private val progress = FrameProgress()
 
@@ -89,12 +109,15 @@ class VncSession(
     fun start() {
         if (closed.get()) return
         val created = try {
-            NativeVnc.create(this, config.host, config.port)
+            NativeVnc.create(
+                this, config.host, config.port,
+                config.jpegQuality.coerceIn(0, 9), config.compressLevel.coerceIn(0, 9),
+            )
         } catch (_: Throwable) {
             0L
         }
         if (created == 0L) {
-            reportError("Could not allocate the native VNC session")
+            reportError(VncErrorKind.UNKNOWN, "Could not allocate the native VNC session")
             return
         }
 
@@ -117,7 +140,7 @@ class VncSession(
                 NativeVnc.disconnect(created)
             } catch (_: Throwable) {
             }
-            if (!closed.get()) reportError("Could not start the native VNC thread")
+            if (!closed.get()) reportError(VncErrorKind.UNKNOWN, "Could not start the native VNC thread")
             return
         }
 
@@ -135,6 +158,10 @@ class VncSession(
     /** Signals the native thread, waits for it to exit, then frees the Bitmap. */
     fun close() {
         if (!closed.compareAndSet(false, true)) return
+        try {
+            onCancel()
+        } catch (_: Throwable) {
+        }
         val h = synchronized(nativeLock) { handle.getAndSet(0L) }
         if (h != 0L) {
             try {
@@ -160,7 +187,22 @@ class VncSession(
         }
     }
 
-    /** Draws a source rectangle of the remote desktop into the given canvas. */
+    /**
+     * Draws the whole remote framebuffer into [canvas] using [matrix] (scale
+     * and pan) so the GPU does the scaling. Returns false when there is no
+     * frame yet.
+     */
+    fun drawFrame(canvas: Canvas, matrix: Matrix, paint: Paint): Boolean = synchronized(frameLock) {
+        val bmp = bitmap
+        if (bmp == null) {
+            false
+        } else {
+            canvas.drawBitmap(bmp, matrix, paint)
+            true
+        }
+    }
+
+    /** Legacy software-canvas draw, kept for the old test screen until it is replaced. */
     fun draw(canvas: Canvas, src: Rect, dst: RectF): Boolean = synchronized(frameLock) {
         val bmp = bitmap
         if (bmp == null) {
@@ -168,6 +210,29 @@ class VncSession(
         } else {
             canvas.drawBitmap(bmp, src, dst, null)
             true
+        }
+    }
+
+    /** Encodes a small PNG of the current frame for the connection list thumbnail, or null. */
+    fun makeThumbnailPng(maxWidth: Int = 160, maxHeight: Int = 100, quality: Int = 70): ByteArray? {
+        val preview: Bitmap = synchronized(frameLock) {
+            val bmp = bitmap ?: return null
+            val scale = minOf(maxWidth.toFloat() / bmp.width, maxHeight.toFloat() / bmp.height, 1f)
+            val w = (bmp.width * scale).toInt().coerceAtLeast(1)
+            val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+            try {
+                Bitmap.createScaledBitmap(bmp, w, h, true)
+            } catch (_: Throwable) {
+                return null
+            }
+        }
+        return try {
+            val out = ByteArrayOutputStream()
+            if (preview.compress(Bitmap.CompressFormat.PNG, quality, out)) out.toByteArray() else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            preview.recycle()
         }
     }
 
@@ -199,7 +264,7 @@ class VncSession(
                 _firstFrameReady.value = false
             }
         } catch (t: Throwable) {
-            reportError("Could not allocate a ${width}x$height framebuffer: ${t.message}")
+            reportError(VncErrorKind.UNKNOWN, "Could not allocate a ${width}x$height framebuffer: ${t.message}")
             return
         }
         channel.trySend(VncEvent.DesktopResized(width, height))
@@ -223,11 +288,10 @@ class VncSession(
         try {
             synchronized(frameLock) {
                 val bmp = bitmap ?: return
-                if (rectPixels.size < rw * rh) rectPixels = IntArray(rw * rh)
-                // The native framebuffer is only valid during this callback.
-                val copied = NativeVnc.copyRect(handle.get(), left, top, rw, rh, rectPixels)
+                // C copies just this dirty rectangle into the locked Bitmap.
+                val copied = NativeVnc.renderRect(handle.get(), bmp, left, top, rw, rh)
                 if (copied <= 0) return
-                bmp.setPixels(rectPixels, 0, rw, left, top, rw, rh)
+                bmp.prepareToDraw()
                 completed = progress.onRect(left, top, rw, rh)
 
                 val rect = Rect(left, top, right, bottom)
@@ -235,25 +299,26 @@ class VncSession(
                 pendingDirty = if (current == null) rect else Rect(current).apply { union(rect) }
             }
         } catch (t: Throwable) {
-            reportError("Framebuffer copy failed: ${t.message}")
+            reportError(VncErrorKind.UNKNOWN, "Framebuffer copy failed: ${t.message}")
             return
         }
         if (completed) _firstFrameReady.value = true
     }
 
     override fun onFrameFinished() {
+        val now = System.nanoTime()
         val dirty = synchronized(frameLock) {
             val current = pendingDirty
             pendingDirty = null
             current
         }
         if (dirty != null) {
-            channel.trySend(VncEvent.FramebufferUpdated(dirty))
+            channel.trySend(VncEvent.FramebufferUpdated(dirty, now))
         }
     }
 
-    override fun onError(message: String) {
-        reportError(message)
+    override fun onError(kind: Int, message: String) {
+        reportError(VncErrorKind.fromOrdinal(kind), message)
     }
 
     override fun onDisconnected() {
@@ -274,9 +339,9 @@ class VncSession(
         }
     }
 
-    private fun reportError(message: String) {
+    private fun reportError(kind: VncErrorKind, message: String) {
         _firstFrameReady.value = false
-        channel.trySend(VncEvent.Error(message))
+        channel.trySend(VncEvent.Error(kind, message))
     }
 
     private fun releaseFrameBuffer() {
@@ -284,7 +349,6 @@ class VncSession(
             val old = bitmap
             bitmap = null
             old?.recycle()
-            rectPixels = IntArray(0)
             pendingDirty = null
             width = 0
             height = 0

@@ -112,7 +112,8 @@ target_link_libraries(vncclient PRIVATE
 if(ANDROID)
   # libm and libatomic are not implicit for NDK shared libraries; libjpeg-turbo
   # and OpenSSL pull a few math and 64-bit-atomic symbols in on 32-bit ABIs.
-  target_link_libraries(vncclient PRIVATE log atomic m)
+  # jnigraphics provides AndroidBitmap_lockPixels for the C framebuffer copy.
+  target_link_libraries(vncclient PRIVATE log atomic m jnigraphics)
 else()
   find_package(Threads REQUIRED)
   target_link_libraries(vncclient PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
