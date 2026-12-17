@@ -2,38 +2,96 @@
 
 A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3.
 
-**Status:** phase 2. The Gradle project, JNI wrapper, session ViewModel, test
-screen, About screen and tests are written. The `native` workflow runs on every
-push and pull request and is green on GitHub Actions (run 49853273166, commit
-`e40ee8d`):
+**Status:** phase 2 (MVP, unencrypted plain VNC with None and VNC password
+authentication). The `native` workflow runs on every push and pull request and
+is green on GitHub Actions (run 49957047381, commit `d0eed3d`; all four jobs,
+including both emulator matrix entries with the Compose UI test and the
+TigerVNC key check):
 
 - `android`: installs NDK 29.0.14206865, CMake 3.22.1,
-  `platforms;android-37.1` and build-tools 36.0.0, runs the JVM unit tests,
-  builds the debug APK and the instrumented-test APK for all three ABIs,
-  passes `scripts/check-16kb.sh` on every `.so` in the APK, and checks that
-  `lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so` are all packaged.
-  The same build was also reproduced locally in WSL2.
+  `platforms;android-37.1` and build-tools 36.0.0, runs the JVM unit tests for
+  all modules, builds the debug APK and the instrumented-test APK for all three
+  ABIs, passes `scripts/check-16kb.sh` on every `.so` in the APK, and checks
+  that `lib/{arm64-v8a,armeabi-v7a,x86_64}/libvncclient.so` are all packaged.
 - `host-smoke`: builds the Linux host binary against OpenSSL 3.5.5 and
   libjpeg-turbo 3.1.3 and passes the 20-cycle connect/click/disconnect test
   against TigerVNC and x11vnc.
-- `emulator` (matrix): runs `VncSessionInstrumentedTest` on a KVM-accelerated
-  x86_64 emulator against TigerVNC and x11vnc started on the runner host, for
-  API 26 (minSdk, 4 KB pages) and API 37.0 on a 16 KB page-size system image
-  (the test step asserts the guest reports a 16384-byte page size, and the run
-  logs show `emulator page size: 16384`). Both entries run both tests against
-  both servers: `connectReceivesFirstFrameClicksAndDisconnects` and
-  `twentyReconnectsDoNotLeakThreadsOrNativeMemory`, 2 tests / 0 failures per
-  server.
+- `emulator` (matrix): KVM x86_64 emulators for API 26 (minSdk, 4 KB pages,
+  cold boot) and API 37.0 on a 16 KB page-size system image (snapshot boot; the
+  test step asserts `getconf PAGESIZE` is 16384). On both, `run-emulator-tests.sh`
+  runs `VncSessionInstrumentedTest` (connect/first frame/click/disconnect and
+  20 reconnects without leftover `dvnc-rfb` threads or native-heap growth)
+  against TigerVNC and x11vnc, plus `ConnectionFlowUiTest` (Compose UI: add a
+  profile, connect to TigerVNC, wait for the first frame, type "abc1" through
+  the IME field, open the extra-keys row, disconnect) on the TigerVNC pass; a
+  follow-up step checks the TigerVNC `xev` log on the runner for keysyms a, b,
+  c and 1. Failure diagnostics (logcat, crash log, tombstones, per-server test
+  reports) are uploaded as artifacts.
+
+## Phase 2 features
+
+- **Encodings:** `tight zrle hextile copyrect raw` in that order (Tight with
+  JPEG). LibVNCClient appends the DesktopSize (`NewFBSize`) pseudo-encoding and
+  LastRect. DesktopSize reallocates the native framebuffer and the ARGB Bitmap
+  and tells the renderer to reset its geometry.
+- **Renderer:** each dirty rectangle is copied in C straight into a mutable
+  ARGB_8888 Bitmap with `AndroidBitmap_lockPixels` (no pixel array crosses
+  JNI), then drawn on a `SurfaceView` with a hardware canvas and a `Matrix`;
+  the GPU scales and pans (no CPU rescaling). Redraws happen only on a server
+  update or when the view moves. Fit-to-screen by default, pinch zoom,
+  two-finger pan, double-tap toggles fit and 100%. Frames per second and
+  update-to-screen latency are logged under the `DrishtiPerf` tag.
+- **Input (touchpad mode):** one-finger drag moves the remote pointer relative
+  to its current position; tap = left click; two-finger tap = right click;
+  two-finger drag = scroll wheel; long press then drag = left button held; the
+  remote pointer is drawn on top. Pointer motion coalesces, button changes are
+  never dropped. Soft keyboard through a Compose text field; extra-keys row
+  (Esc, Tab, sticky Ctrl/Alt/Super, arrows, Home, End, PgUp, PgDn, Del, F1-F12)
+  and a Ctrl+Alt+Del button. Characters map to X11 keysyms (Latin-1 code
+  points; `0x01000000 | codePoint` for other Unicode).
+- **Screens:** connection list (Recent + Saved, search, add/edit/delete),
+  profile editor (name, host, port 5900 default, optional username, quality
+  preset), connecting sheet (progress, password prompt, clear error text for
+  wrong password / connection refused / server not reachable / local network
+  permission denied with an Open settings button), session screen with a
+  floating toolbar (keys, extra keys, fit/100%, Ctrl+Alt+Del, disconnect) and
+  a "Not encrypted" notice. The session screen stays on the old
+  `ACCESS_LOCAL_NETWORK` flow on API 37+: rationale first, request, and a
+  graceful denied state.
+- **Quality presets:** Fast = Tight JPEG quality 3 / zlib level 1, Balanced =
+  6 / 5, Best = 9 / 9 (LibVNCClient's 0-9 scales).
+- **Storage:** Room database (`profiles`) with name, host, port, username,
+  quality, `lastUsedAt` and a small PNG thumbnail of the last frame under
+  `filesDir/thumbnails`. Passwords are never stored; the UI asks on each
+  connect.
+- **Lifecycle:** the session lives in `SessionViewModel` and survives rotation.
+  Going to the background disconnects cleanly after a 30 s grace period and
+  offers Reconnect on return; an unexpected error or connection loss also
+  offers Retry/Reconnect (no automatic reconnect yet).
+
+Known limits / choices: two-finger drag both pans the local view and sends
+scroll-wheel notches (literal reading of the two requirements); a double tap
+toggles fit/100% and suppresses the second tap's click (the first click is
+still sent); `username` is stored but unused for None/VncAuth (reserved for
+phase 3); no TLS/VeNCrypt encryption yet; native read timeout is 30 s because
+LibVNCClient counts EAGAIN retries rather than wall time. Performance measured
+on the local API 36 x86_64 emulator against a throwaway Raw RFB server (not
+Tight/ZRLE, not a physical phone): a 1920x1080 update took 4.49 ms on average
+(1.47-5.88 ms over 14 steady frames, first frame 120 ms including initial
+texture upload) from `onFrameFinished` to after `unlockCanvasAndPost`; frame
+rate was limited by the Python Raw server (~0.5-2 fps). A 320x240 update took
+0.6-2.7 ms at ~15 fps. No real arm64 phone, Windows or macOS VNC server has
+been exercised yet.
 
 ## Modules
 
 | Module | Contents |
 |---|---|
-| `vnc-core` | Java JNI declarations, Kotlin `VncSession`/`VncEvent`, dirty-rect tracking |
-| `native` | CMake superbuild (OpenSSL, libjpeg-turbo, LibVNCClient) and `vnc_jni.c` |
-| `session` | Pure `SessionStateMachine` and the Android `SessionViewModel` |
-| `data` | `SettingsStore` (host/port) |
-| `app` | Compose test screen, `SurfaceView` renderer, About screen |
+| `vnc-core` | Java JNI declarations, `VncSession`/`VncEvent`/`VncErrorKind`, keysym mapping, dirty-rect accounting |
+| `native` | CMake superbuild (OpenSSL, libjpeg-turbo, LibVNCClient), `vnc_jni.c` (C framebuffer copy, error classification) |
+| `session` | Pure `SessionStateMachine`, `PasswordBroker`, Android `SessionViewModel` |
+| `data` | Room `DrishtiDatabase`, `ConnectionProfile`, `ProfileRepository`, `FileThumbnailStore` |
+| `app` | Compose connection list, profile editor, session screen, hardware-canvas `RemoteSurfaceView`, touchpad/keyboard input, About screen |
 
 ## Build
 
@@ -59,9 +117,11 @@ GitHub Actions workflow instead.
 
 ## Tests
 
-JVM unit tests (state machine and first-frame area accounting):
+JVM unit tests (state machine, password broker, keysym mapping,
+gesture-to-pointer logic, profile repository and first-frame area accounting):
 
-    ./gradlew :vnc-core:testDebugUnitTest :session:testDebugUnitTest
+    ./gradlew :vnc-core:testDebugUnitTest :session:testDebugUnitTest \
+      :data:testDebugUnitTest :app:testDebugUnitTest
 
 Linux host test, 20 connect/click/disconnect cycles against TigerVNC and
 x11vnc (needs the packages listed in the workflow):
@@ -91,8 +151,8 @@ enabled through the usual udev rule for `/dev/kvm`.
 
 | Matrix entry | API level | System image | Emulator channel | AVD settings |
 |---|---|---|---|---|
-| `api26` | 26 (minSdk) | `system-images;android-26;google_apis;x86_64` | stable | default profile, 2 cores |
-| `api37-16k` | `37.0` | `system-images;android-37.0;google_apis_ps16k;x86_64` | canary | `pixel_7_pro`, 4 GB RAM, 8 GB data partition, `-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator` |
+| `api26` | 26 (minSdk) | `system-images;android-26;google_apis;x86_64` | stable | default profile, 2 cores, cold boot (`-no-snapshot`) |
+| `api37-16k` | `37.0` | `system-images;android-37.0;google_apis_ps16k;x86_64` | canary | `pixel_7_pro`, 4 GB RAM, 8 GB data partition, `-feature GLDirectMem,HasSharedSlotsHostMemoryAllocator`, snapshot boot |
 
 - Why these images: API 26 is `minSdk` and its `google_apis` x86_64 image is
   the smallest 64-bit image at that level. API 37.0 matches the `targetSdk`
@@ -102,6 +162,12 @@ enabled through the usual udev rule for `/dev/kvm`.
 - The 16 KB AVD would not finish booting with the default (profile-less,
   ~1.5 GB) hardware; it boots with the settings above. The test step runs
   `adb shell getconf PAGESIZE` first and fails unless the guest reports 16384.
+  The API 26 entry cold-boots because its quickboot snapshot once reported
+  `boot_completed` before system services were ready, making the emulator
+  action's first `input keyevent` exit 137 and leaving its Node process stuck
+  on the emulator's open stdio. Both `android-emulator-runner` steps also have
+  step timeouts, and each Gradle pass in `run-emulator-tests.sh` is bounded to
+  420 s.
 - Servers: `scripts/start-vnc-servers.sh` starts TigerVNC (`:71`, port 5971,
   VncAuth) and `x11vnc` on Xvfb (`:72`, port 5972), both on `127.0.0.1`, with
   a 1024x768 generated photo set as the root background. The emulator reaches
@@ -110,9 +176,14 @@ enabled through the usual udev rule for `/dev/kvm`.
 - `scripts/run-emulator-tests.sh` runs `:app:connectedDebugAndroidTest` once
   per server, passing `vncHost=10.0.2.2`, `vncPort` and `vncPassword` as
   `android.testInstrumentationRunnerArguments.*` Gradle properties (AGP passes
-  them to the runner as `-e`). It stops the emulator itself at the end because
-  the emulator's `crashpad_handler` can otherwise outlive the emulator and
-  keep `android-emulator-runner` from finishing after the tests passed.
+  them to the runner as `-e`). The TigerVNC pass runs both
+  `ConnectionFlowUiTest` and `VncSessionInstrumentedTest`; the x11vnc pass
+  filters to `VncSessionInstrumentedTest`. It stops the emulator itself at the
+  end because the emulator's `crashpad_handler` can otherwise outlive the
+  emulator and keep `android-emulator-runner` from finishing after the tests
+  passed. `scripts/start-vnc-servers.sh` also runs `xev -root -event keyboard`
+  on `:71` so the workflow can check that the Compose UI test's typed keys
+  (`a`, `b`, `c`, `1`) reached TigerVNC.
 - Caching: `actions/cache@v6.1.0` keeps `~/.gradle/caches` and
   `~/.gradle/wrapper` keyed on the Gradle files, and the AVD
   (`~/.android/avd/*`, `~/.android/adb*`) keyed on AVD name, API level and
@@ -145,6 +216,8 @@ enabled through the usual udev rule for `/dev/kvm`.
 | kotlinx-coroutines | 1.11.0 |
 | JUnit | 4.13.2 |
 | androidx.test ext-junit / runner / rules / espresso | 1.3.0 / 1.7.0 / 1.7.0 / 3.7.0 |
+| Room / KSP | 2.8.5 / 2.3.16 |
+| Compose UI test (ui-test-junit4 / ui-test-manifest) | from Compose BOM 2026.12.00 (Compose 1.13.1) |
 | GitHub Actions: checkout / setup-java / upload-artifact / cache | v7.0.1 / v6.3.0 / v7.0.2 / v6.1.0 |
 | reactivecircus/android-emulator-runner | v2.38.0 |
 | Emulator package | latest on `stable` (37.3.10.0 for API 26) or `canary` (37.4.4 for API 37), not version-pinned |
