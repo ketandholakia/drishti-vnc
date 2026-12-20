@@ -22,6 +22,21 @@ class PromptBrokerTest {
     }
 
     @Test
+    fun timeoutClearsPendingStateAndRejectsLateSupply() {
+        val broker = PromptBroker(0)
+        assertNull(broker.request())
+        org.junit.Assert.assertFalse(broker.supply("late"))
+        assertNull(broker.request())
+    }
+
+    @Test
+    fun supplyBeforeArmIsRejected() {
+        val broker = PromptBroker(0)
+        org.junit.Assert.assertFalse(broker.supply("early"))
+        assertNull(broker.request())
+    }
+
+    @Test
     fun cancelWakesRequestWithNull() {
         val broker = PromptBroker(5)
         val done = CountDownLatch(1)

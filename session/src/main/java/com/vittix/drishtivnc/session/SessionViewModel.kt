@@ -74,6 +74,15 @@ class SessionViewModel(
     private val _prompt = MutableStateFlow<SessionPrompt?>(null)
     val prompt: StateFlow<SessionPrompt?> = _prompt.asStateFlow()
 
+    private val promptCoordinator = PromptCoordinator { pending -> _prompt.value = pending?.prompt }
+
+    /** Active prompt together with the immutable identity UI answers must carry. */
+    val pendingPrompt: StateFlow<PendingPrompt?> = promptCoordinator.pending
+
+    /** Identity of the VNC password request for the current connection attempt. */
+    private val _passwordPromptId = MutableStateFlow<PromptId?>(null)
+    val passwordPromptId: StateFlow<PromptId?> = _passwordPromptId.asStateFlow()
+
     /** Plain explanation when a saved secret could not be used. */
     private val _secretNotice = MutableStateFlow<String?>(null)
     val secretNotice: StateFlow<String?> = _secretNotice.asStateFlow()
@@ -101,8 +110,6 @@ class SessionViewModel(
     private var sessionHadFrame = false
 
     private val attempt = AtomicLong(0)
-    private val promptLock = Any()
-    private var activePromptBroker: PromptBroker? = null
     private val tunnelLock = Any()
     private var activeTunnel: SshTunnel? = null
 
@@ -192,7 +199,9 @@ class SessionViewModel(
         _connectionLost.value = false
         _closedInBackground.value = false
         _invalidation.value = null
+        promptCoordinator.cancelActive()
         _prompt.value = null
+        _passwordPromptId.value = null
         _secretNotice.value = null
         _status.value = null
         _securityState.value = null
@@ -238,11 +247,9 @@ class SessionViewModel(
         if (state.value is SessionState.Closed) return
         _connectionLost.value = true
         _status.value = null
-        synchronized(promptLock) {
-            activePromptBroker?.cancel()
-            activePromptBroker = null
-            _prompt.value = null
-        }
+        promptCoordinator.cancelActive()
+        _prompt.value = null
+        _passwordPromptId.value = null
         machine.fail(message, kind)
     }
 
@@ -346,41 +353,64 @@ class SessionViewModel(
                 }
             }
         }
-        while (true) {
-            ensureAttempt(id)
-            try {
-                _secretNotice.value = passNotice
-                val sshHost = profile.sshHost.ifBlank { profile.host }
-                val tunnel = SshTunnelManager.open(
-                    SshTunnelRequest(
-                        sshHost = sshHost,
-                        sshPort = profile.sshPort,
-                        sshUsername = profile.sshUsername,
-                        password = null,
-                        keyText = keyText,
-                        passphrase = passphrase,
-                        vncHost = profile.host,
-                        vncPort = profile.port,
-                        storedHostKeyFingerprint = profile.sshHostKeyFingerprint,
-                    ),
-                )
-                _secretNotice.value = null
-                profile = persistHostKey(profile, tunnel.hostKeyFingerprint)
-                _profile.value = profile
-                return TunnelOutcome(profile, tunnel)
-            } catch (e: SshKeyLockedException) {
+        val sshHost = profile.sshHost.ifBlank { profile.host }
+        val flow = SshKeyAuthFlow<SshTunnel>(
+            maxPassphraseAttempts = MAX_SSH_PASSPHRASE_ATTEMPTS,
+            open = { candidate ->
                 ensureAttempt(id)
-                val answer = askPrompt(SessionPrompt.SshPassphrase(passNotice ?: e.message, profile.sshSavePassphrase))
+                try {
+                    val tunnel = SshTunnelManager.open(
+                        SshTunnelRequest(
+                            sshHost = sshHost,
+                            sshPort = profile.sshPort,
+                            sshUsername = profile.sshUsername,
+                            password = null,
+                            keyText = keyText,
+                            passphrase = candidate,
+                            vncHost = profile.host,
+                            vncPort = profile.port,
+                            storedHostKeyFingerprint = profile.sshHostKeyFingerprint,
+                        ),
+                    )
+                    SshKeyAuthResult.Connected(tunnel)
+                } catch (e: SshKeyLockedException) {
+                    SshKeyAuthResult.Locked(e.message)
+                } catch (e: SshTunnelException) {
+                    SshKeyAuthResult.Failed(e.kind, e.message ?: "SSH tunnel failed")
+                }
+            },
+            prompt = { promptNotice ->
+                ensureAttempt(id)
+                val shown = promptNotice ?: passNotice
+                _secretNotice.value = shown
+                val answer = askPrompt(SessionPrompt.SshPassphrase(shown, profile.sshSavePassphrase))
                 ensureAttempt(id)
                 val input = answer as? SshSecretInput
-                    ?: throw ConnectFailure(VncErrorKind.SSH_KEY_FAILED, "SSH key passphrase entry was cancelled")
-                passphrase = input.value
-                profile = applySshPassphraseSave(profile, input)
+                if (input == null) {
+                    SshPassphraseAnswer.Cancelled
+                } else {
+                    profile = runBlocking { applySshPassphraseSave(profile, input) }
+                    _profile.value = profile
+                    passNotice = null
+                    SshPassphraseAnswer.Submitted(input.value, input.save)
+                }
+            },
+        )
+        return when (val outcome = flow.run(passphrase)) {
+            is SshKeyAuthOutcome.Connected -> {
+                _secretNotice.value = null
+                profile = persistHostKey(profile, outcome.value.hostKeyFingerprint)
                 _profile.value = profile
-                passNotice = null
-            } catch (e: SshTunnelException) {
-                throw ConnectFailure(e.kind, e.message ?: "SSH tunnel failed")
+                TunnelOutcome(profile, outcome.value)
             }
+            SshKeyAuthOutcome.Cancelled ->
+                throw ConnectFailure(VncErrorKind.SSH_KEY_FAILED, SshKeyAuthMessages.CANCELLED)
+            is SshKeyAuthOutcome.Exhausted -> {
+                _secretNotice.value = null
+                throw ConnectFailure(VncErrorKind.SSH_KEY_FAILED, SshKeyAuthMessages.exhausted(outcome.attempts))
+            }
+            is SshKeyAuthOutcome.Failed ->
+                throw ConnectFailure(outcome.kind, outcome.message)
         }
     }
 
@@ -501,7 +531,10 @@ class SessionViewModel(
     ) {
         val preset = profile.qualityPreset
         val broker = if (providerOverride == null) PasswordBroker() else null
-        if (broker != null) passwordBroker = broker
+        if (broker != null) {
+            passwordBroker = broker
+            _passwordPromptId.value = broker.id
+        }
         val provider = providerOverride ?: createPasswordProvider(profile, broker!!)
         val onCancel: () -> Unit = cancelOverride ?: {
             if (broker != null) broker.cancel()
@@ -593,35 +626,13 @@ class SessionViewModel(
             "Only trust the new certificate if you know the server was updated."
     }
 
-    private fun askPrompt(prompt: SessionPrompt): Any? {
-        val broker = PromptBroker()
-        synchronized(promptLock) {
-            activePromptBroker?.cancel()
-            activePromptBroker = broker
-            _prompt.value = prompt
-        }
-        return try {
-            broker.request()
-        } finally {
-            synchronized(promptLock) {
-                if (activePromptBroker === broker) {
-                    activePromptBroker = null
-                    _prompt.value = null
-                }
-            }
-        }
-    }
-
-    private fun supplyPrompt(value: Any?) {
-        val broker = synchronized(promptLock) { activePromptBroker } ?: return
-        broker.supply(value)
-    }
+    private fun askPrompt(prompt: SessionPrompt): Any? = promptCoordinator.ask(prompt)
 
     private fun cancelAllBrokers() {
         passwordBroker?.cancel()
-        synchronized(promptLock) {
-            activePromptBroker?.cancel()
-        }
+        _passwordPromptId.value = null
+        promptCoordinator.cancelActive()
+        _prompt.value = null
     }
 
     private fun handleEvent(session: VncSession, event: VncEvent) {
@@ -743,9 +754,16 @@ class SessionViewModel(
     fun submitPassword(password: String) = submitPassword(password, false)
 
     fun submitPassword(password: String, save: Boolean) {
+        val id = _passwordPromptId.value ?: return
+        submitPassword(id, password, save)
+    }
+
+    fun submitPassword(promptId: PromptId, password: String, save: Boolean) {
         val profile = _profile.value
         val broker = passwordBroker ?: return
+        if (broker.id != promptId || !broker.acceptsAnswer()) return
         val chars = password.toCharArray()
+        _passwordPromptId.value = null
         if (profile != null && profile.id != 0L && secrets != null) {
             viewModelScope.launch(Dispatchers.IO) {
                 try {
@@ -767,23 +785,39 @@ class SessionViewModel(
                         if (_profile.value?.id == persisted.id) _profile.value = persisted
                     }
                 } catch (_: Throwable) {
+                } finally {
+                    broker.supply(chars)
                 }
-                broker.supply(chars)
             }
         } else {
             broker.supply(chars)
         }
     }
 
-    // ---- Prompts -------------------------------------------------------------
-
-    fun trustCertificate() {
-        supplyPrompt(CertificateAnswer.Accept)
+    fun cancelPasswordPrompt(promptId: PromptId) {
+        val broker = passwordBroker ?: return
+        if (broker.id != promptId) return
+        broker.cancel()
+        _passwordPromptId.value = null
     }
 
-    fun rejectCertificate() {
-        val prompt = _prompt.value as? SessionPrompt.Certificate
-        val answer = if (prompt?.changed == true) {
+    // ---- Prompts -------------------------------------------------------------
+
+    fun trustCertificate(promptId: PromptId) {
+        promptCoordinator.supply(promptId, PromptKind.CERTIFICATE, CertificateAnswer.Accept)
+    }
+
+    fun trustCertificate() {
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.CERTIFICATE }
+            ?.let { trustCertificate(it.id) }
+    }
+
+    fun rejectCertificate(promptId: PromptId) {
+        val pending = promptCoordinator.pending.value ?: return
+        if (pending.id != promptId) return
+        val prompt = pending.prompt as? SessionPrompt.Certificate ?: return
+        val answer = if (prompt.changed) {
             CertificateAnswer.Reject(
                 VncErrorKind.CERTIFICATE_CHANGED,
                 changedCertificateMessage(prompt.oldFingerprint, prompt.certificate),
@@ -791,24 +825,57 @@ class SessionViewModel(
         } else {
             CertificateAnswer.Reject(VncErrorKind.CERTIFICATE_REJECTED, "The server certificate was not trusted.")
         }
-        supplyPrompt(answer)
+        promptCoordinator.supply(promptId, PromptKind.CERTIFICATE, answer)
+    }
+
+    fun rejectCertificate() {
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.CERTIFICATE }
+            ?.let { rejectCertificate(it.id) }
+    }
+
+    fun submitSshPassword(promptId: PromptId, password: String, save: Boolean) {
+        promptCoordinator.supply(promptId, PromptKind.SSH_PASSWORD, SshSecretInput(password, save))
     }
 
     fun submitSshPassword(password: String, save: Boolean) {
-        supplyPrompt(SshSecretInput(password, save))
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.SSH_PASSWORD }
+            ?.let { submitSshPassword(it.id, password, save) }
+    }
+
+    fun submitSshPassphrase(promptId: PromptId, passphrase: String, save: Boolean) {
+        promptCoordinator.supply(promptId, PromptKind.SSH_PASSPHRASE, SshSecretInput(passphrase, save))
     }
 
     fun submitSshPassphrase(passphrase: String, save: Boolean) {
-        supplyPrompt(SshSecretInput(passphrase, save))
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.SSH_PASSPHRASE }
+            ?.let { submitSshPassphrase(it.id, passphrase, save) }
+    }
+
+    fun approveSecretUnlock(promptId: PromptId) {
+        promptCoordinator.supply(promptId, PromptKind.UNLOCK_SECRETS, true)
     }
 
     fun approveSecretUnlock() {
-        supplyPrompt(true)
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.UNLOCK_SECRETS }
+            ?.let { approveSecretUnlock(it.id) }
+    }
+
+    fun denySecretUnlock(promptId: PromptId) {
+        promptCoordinator.supply(promptId, PromptKind.UNLOCK_SECRETS, false)
     }
 
     fun denySecretUnlock() {
-        supplyPrompt(false)
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.UNLOCK_SECRETS }
+            ?.let { denySecretUnlock(it.id) }
     }
+
+    /** Cancels only the matching active prompt; a stale id has no effect. */
+    fun cancelPrompt(promptId: PromptId): Boolean = promptCoordinator.cancel(promptId)
 
     // ---- Clipboard -----------------------------------------------------------
 
@@ -885,6 +952,7 @@ class SessionViewModel(
         _ardSession.value = false
         _status.value = null
         _prompt.value = null
+        _passwordPromptId.value = null
         _secretNotice.value = null
     }
 
@@ -892,7 +960,10 @@ class SessionViewModel(
         attempt.incrementAndGet()
         connectJob?.cancel()
         backgroundJob?.cancel()
-        cancelAllBrokers()
+        passwordBroker?.close()
+        passwordBroker = null
+        promptCoordinator.close()
+        _passwordPromptId.value = null
         releaseSession(_activeSession.value)
         val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
         if (tunnel != null) {
@@ -916,11 +987,9 @@ class SessionViewModel(
                 passwordBroker = null
                 broker.cancel()
             }
-            synchronized(promptLock) {
-                activePromptBroker?.cancel()
-                activePromptBroker = null
-                _prompt.value = null
-            }
+            _passwordPromptId.value = null
+            promptCoordinator.cancelActive()
+            _prompt.value = null
             val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
             val profile = _profile.value
             val hadFrame = sessionHadFrame

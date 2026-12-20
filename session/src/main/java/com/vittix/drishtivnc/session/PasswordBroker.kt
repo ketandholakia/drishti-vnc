@@ -1,50 +1,90 @@
 package com.vittix.drishtivnc.session
 
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Connects the native thread blocked in VncSession's password provider with
- * the password the user types in the connecting sheet. The password is only
- * held until the provider consumes it; nothing is written to disk.
+ * One-shot VNC password latch for a single connection attempt.
+ *
+ * One password is accepted per broker. A duplicate answer, an answer after cancellation,
+ * or an answer after the request timed out is discarded and its characters are cleared.
+ * An earlier answer is kept only for the first request that consumes this broker.
  */
-class PasswordBroker(private val timeoutSeconds: Long = 120L) {
-    private val pending = AtomicReference<CountDownLatch?>(null)
-    private val password = AtomicReference<CharArray?>(null)
+class PasswordBroker(
+    private val timeoutSeconds: Long = PromptBroker.DEFAULT_TIMEOUT_SECONDS,
+    val id: PromptId = PromptId.next(),
+) {
+    private val lock = Object()
+    private var waiting = false
+    private var answered = false
+    private var cancelled = false
+    private var closed = false
+    private var consumed = false
+    private var password: CharArray? = null
 
-    /** Called on the native thread; blocks until [supply] or [cancel]. */
-    fun request(): CharArray? {
-        val latch = CountDownLatch(1)
-        pending.set(latch)
-        val early = password.getAndSet(null)
-        if (early != null) {
-            pending.compareAndSet(latch, null)
-            return early
+    fun acceptsAnswer(): Boolean = synchronized(lock) {
+        !answered && !cancelled && !closed && !consumed
+    }
+
+    fun supply(chars: CharArray): Boolean = synchronized(lock) {
+        if (answered || cancelled || closed || consumed) {
+            chars.fill('\u0000')
+            return false
         }
-        return try {
-            if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
-                null
-            } else {
-                password.getAndSet(null)
+        password = chars
+        answered = true
+        lock.notifyAll()
+        true
+    }
+
+    fun request(): CharArray? = synchronized(lock) {
+        if (cancelled || closed || consumed || waiting) return null
+        if (answered) {
+            val result = password
+            password = null
+            answered = false
+            consumed = true
+            closed = true
+            return result
+        }
+        waiting = true
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+        try {
+            while (!answered && !cancelled && !closed) {
+                val remaining = deadline - System.nanoTime()
+                if (remaining <= 0L) break
+                lock.wait(remaining / 1_000_000L, (remaining % 1_000_000L).toInt())
             }
+            if (answered && !cancelled && !closed) password else null
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             null
         } finally {
-            pending.compareAndSet(latch, null)
+            password = null
+            answered = false
+            waiting = false
+            closed = true
         }
     }
 
-    fun supply(chars: CharArray) {
-        val old = password.getAndSet(chars)
-        old?.fill('\u0000')
-        pending.get()?.countDown()
+    fun cancel() {
+        synchronized(lock) {
+            if (closed || cancelled) return
+            password?.fill('\u0000')
+            password = null
+            answered = false
+            cancelled = true
+            lock.notifyAll()
+        }
     }
 
-    /** Wakes a blocked request with null so the session can abort. */
-    fun cancel() {
-        password.getAndSet(null)?.fill('\u0000')
-        pending.get()?.countDown()
+    fun close() {
+        synchronized(lock) {
+            password?.fill('\u0000')
+            password = null
+            answered = false
+            cancelled = true
+            closed = true
+            lock.notifyAll()
+        }
     }
 }

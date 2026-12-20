@@ -3,7 +3,6 @@ package com.vittix.drishtivnc.session
 import com.vittix.drishtivnc.core.VncErrorKind
 import kotlinx.coroutines.CancellationException
 import net.schmizz.sshj.SSHClient
-import com.hierynomus.sshj.common.KeyDecryptionFailedException
 import net.schmizz.sshj.common.SSHException
 import net.schmizz.sshj.common.SecurityUtils
 import net.schmizz.sshj.connection.ConnectionException
@@ -279,37 +278,12 @@ object SshTunnelManager {
         return provider
     }
 
-    private fun classifyKeyFailure(e: Throwable, hadPassphrase: Boolean): Throwable {
-        if (isKeyDecryptionFailure(e)) {
-            return SshKeyLockedException()
+    private fun classifyKeyFailure(e: Throwable, hadPassphrase: Boolean): Throwable =
+        when (val result = SshKeyClassifier.classify(e, hadPassphrase)) {
+            is SshKeyLoadResult.Locked -> SshKeyLockedException(result.message ?: "Enter the passphrase for the SSH private key.")
+            is SshKeyLoadResult.Unsupported -> SshTunnelException(VncErrorKind.SSH_KEY_FAILED, result.message, e)
+            is SshKeyLoadResult.Invalid -> SshTunnelException(VncErrorKind.SSH_KEY_FAILED, result.message, e)
         }
-        if (hadPassphrase) {
-            // Some key providers report a wrong passphrase as a generic
-            // IOException/AEADBadTagException.
-            return SshKeyLockedException("The SSH private key could not be unlocked. Check the passphrase.")
-        }
-        return SshTunnelException(
-            VncErrorKind.SSH_KEY_FAILED,
-            "Could not read the SSH private key (only OpenSSH, PKCS#8 and PuTTY formats are supported): ${safeMessage(e)}",
-            e,
-        )
-    }
-
-    private fun isKeyDecryptionFailure(e: Throwable): Boolean {
-        var current: Throwable? = e
-        var depth = 0
-        while (current != null && depth++ < 10) {
-            if (current is KeyDecryptionFailedException) return true
-            val message = current.message?.lowercase().orEmpty()
-            if (message.contains("decryption") || message.contains("passphrase") ||
-                message.contains("decrypt") || message.contains("bad tag") ||
-                message.contains("mac check") || message.contains("encrypted") ||
-                message.contains("invalid cipher") || message.contains("cipher"))
-                return true
-            current = current.cause
-        }
-        return false
-    }
 
     fun hostKeyFingerprint(key: PublicKey): String {
         val encoded = try {

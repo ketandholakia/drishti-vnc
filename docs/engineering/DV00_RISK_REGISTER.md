@@ -222,7 +222,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Endless prompt loop on some key failures; each wait blocks a thread up to 120 s.
 - **Remediation:** Cap attempts (e.g., 3) and fail with clear message.
 - **Required tests:** JVM test: SSH passphrase prompt stops after the attempt cap (3) with a clear error.
-- **Target:** DV-02 (CP-2) · **Status:** Open
+- **Target:** DV-02 (CP-2) · **Status:** Closed (DV-02 CP-2, 2026-12-20)
+- **CP-2 evidence:** `SshKeyAuthFlow.kt` enforces `MAX_SSH_PASSPHRASE_ATTEMPTS = 3` with a clear exhaustion message and cancellation handling; `SshPassphrasePolicyTest` (16 cases) and `PromptIdentityTest` (16 cases) pass on host (144/144 total JVM tests); see `DV02_IMPLEMENTATION_REPORT.md` and `evidence/DV02-test-results.md`.
 
 ### DV-RISK-023 — Room schema export disabled; migration not covered by schema tests
 - **Category:** Data · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -250,4 +251,5 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Wrong credential sent on a later attempt; a stale "accept" could trust a certificate the user did not review for that prompt.
 - **Remediation:** Clear the pending value on timeout, ignore supply with no live waiter, or tag answers with a request id.
 - **Required tests:** JVM tests for `PasswordBroker` and `PromptBroker`: request → timeout → late supply → the next request never receives the stale answer.
-- **Target:** DV-02 (CP-2) · **Status:** Open
+- **Target:** DV-02 (CP-2) · **Status:** Closed (DV-02 CP-2, 2026-12-20)
+- **CP-2 evidence:** Brokers clear pending state on timeout and ignore late supply; `PromptCoordinator` tags every prompt with a unique `PromptId` and `PromptKind` and only accepts a matching answer. `PasswordBrokerTest` (7 cases), `PromptBrokerTest` (4 cases) and `PromptIdentityTest` (16 cases) pass on host; see `DV02_IMPLEMENTATION_REPORT.md` and `evidence/DV02-test-results.md`.

@@ -10,8 +10,8 @@ Dependency-aware roadmap from the DV-00 baseline. Phases use the brief's prelimi
 |---|---|---|---|---|---|
 | DV-00 | Engineering baseline and audit | — | — | — | Complete (static) |
 | DV-01 | Event delivery and JNI contract hardening | CP-0, CP-1 | DV-RISK-001, DV-RISK-008, DV-RISK-010, DV-RISK-011, DV-RISK-012, DV-RISK-014, DV-RISK-024 | DV-00 | Conditionally accepted — host qualified by DV-01-R3 (2026-12-20): 107/107 JVM tests freshly rerun, native 3-ABI build, lint 0 errors, debug APK verified (unchanged SHA-256), instrumentation APK compiled; on-device/instrumented tests BLOCKED (no device); DV-RISK-010/011/014 remain partially mitigated |
-| DV-02 | Session lifecycle and resource management | CP-2 | DV-RISK-022, DV-RISK-025 | DV-01 | Next |
-| DV-03 | Defensive security and credential management | CP-3, CP-4 | DV-RISK-002, DV-RISK-003, DV-RISK-004, DV-RISK-016, DV-RISK-019, DV-RISK-020, DV-RISK-021 | DV-02 | Planned |
+| DV-02 | Session lifecycle and resource management | CP-2 | DV-RISK-022, DV-RISK-025 | DV-01 | CP-2 host qualified (2026-12-20): 144/144 JVM tests, 10/10 repeated focused runs, lint 0 errors, debug and instrumentation APKs verified; DV-RISK-022/025 closed; on-device checks BLOCKED (no device); local checkpoint committed after final host verification (see DV02_FINAL_VERIFICATION.md) |
+| DV-03 | Defensive security and credential management | CP-3, CP-4 | DV-RISK-002, DV-RISK-003, DV-RISK-004, DV-RISK-016, DV-RISK-019, DV-RISK-020, DV-RISK-021 | DV-02 | Next |
 | DV-04 | Architecture and maintainability refactoring | CP-5, CP-6 | DV-RISK-007, DV-RISK-011, DV-RISK-023 | DV-01, DV-02, DV-03 | Planned |
 | DV-05 | Rendering and memory optimization | CP-7 | DV-RISK-005, DV-RISK-006, DV-RISK-017 | DV-01, DV-04 | Planned |
 | DV-06 | Touch, mouse and keyboard improvements | CP-8 | DV-RISK-018 | DV-05 | Planned |

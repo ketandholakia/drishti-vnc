@@ -52,4 +52,34 @@ class PasswordBrokerTest {
         val broker = PasswordBroker(0)
         assertNull(broker.request())
     }
+
+    @Test
+    fun duplicateSupplyKeepsFirstAnswerAndClearsSecond() {
+        val broker = PasswordBroker()
+        val second = "second".toCharArray()
+        assertTrue(broker.supply("first".toCharArray()))
+        org.junit.Assert.assertFalse(broker.supply(second))
+        assertArrayEquals(charArrayOf('\u0000', '\u0000', '\u0000', '\u0000', '\u0000', '\u0000'), second)
+        assertArrayEquals("first".toCharArray(), broker.request())
+    }
+
+    @Test
+    fun supplyAfterCancelIsIgnored() {
+        val broker = PasswordBroker()
+        broker.cancel()
+        val late = "late".toCharArray()
+        org.junit.Assert.assertFalse(broker.supply(late))
+        assertArrayEquals(charArrayOf('\u0000', '\u0000', '\u0000', '\u0000'), late)
+        assertNull(broker.request())
+    }
+
+    @Test
+    fun supplyAfterTimeoutIsIgnored() {
+        val broker = PasswordBroker(0)
+        assertNull(broker.request())
+        val late = "late".toCharArray()
+        org.junit.Assert.assertFalse(broker.supply(late))
+        assertArrayEquals(charArrayOf('\u0000', '\u0000', '\u0000', '\u0000'), late)
+        assertNull(broker.request())
+    }
 }

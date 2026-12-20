@@ -48,6 +48,10 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV01_R2_EXIT_REVIEW.md](DV01_R2_EXIT_REVIEW.md) | DV-01-R2 checkpoint decision and manual smoke checklist |
 | [DV01_R3_FINAL_VERIFICATION.md](DV01_R3_FINAL_VERIFICATION.md) | DV-01-R3 final evidence verification, APK/device results and local checkpoint commit |
 | [prompts/DV02_IMPLEMENTATION_PROMPT.md](prompts/DV02_IMPLEMENTATION_PROMPT.md) | Self-contained prompt for the next checkpoint (DV-02 / CP-2) |
+| [DV02_IMPLEMENTATION_REPORT.md](DV02_IMPLEMENTATION_REPORT.md) | DV-02 CP-2 prompt identity and SSH passphrase policy implementation |
+| [DV02_EXIT_REVIEW.md](DV02_EXIT_REVIEW.md) | DV-02 CP-2 checkpoint decision and manual on-device checklist |
+| [DV02_FINAL_VERIFICATION.md](DV02_FINAL_VERIFICATION.md) | DV-02 final host verification via `scripts/verify-host.sh` and local checkpoint commit |
+| [prompts/DV03_IMPLEMENTATION_PROMPT.md](prompts/DV03_IMPLEMENTATION_PROMPT.md) | Self-contained prompt for the next checkpoint (DV-03 / CP-3, CP-4) |
 
 ## Supporting data
 
@@ -86,6 +90,14 @@ bash scripts/run-gradle.sh --no-daemon :app:assembleDebug
 bash scripts/check-16kb.sh app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Reusable host verification (preflight, four JVM test suites, lint, debug and instrumentation APKs, JUnit totals, APK checksums):
+
+```bash
+bash scripts/verify-host.sh --fresh
+```
+
 ## Next step
 
-[prompts/DV02_IMPLEMENTATION_PROMPT.md](prompts/DV02_IMPLEMENTATION_PROMPT.md) scopes DV-02 / CP-2 (prompt answer identity and bounded SSH passphrase retries) and references the risks it closes.
+DV-02 / CP-2 is complete on host and committed locally (see `DV02_IMPLEMENTATION_REPORT.md`, `DV02_EXIT_REVIEW.md`, `DV02_FINAL_VERIFICATION.md`, `evidence/DV02-*.md`); on-device checks are pending a device.
+
+[prompts/DV03_IMPLEMENTATION_PROMPT.md](prompts/DV03_IMPLEMENTATION_PROMPT.md) scopes DV-03 / CP-3 and CP-4 (prompt secret handling and screen privacy; downgrade policy, trust vectors, clipboard consent, advisories) and references the risks it closes.

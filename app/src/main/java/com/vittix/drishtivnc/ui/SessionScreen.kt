@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -80,6 +81,8 @@ import com.vittix.drishtivnc.core.VncErrorKind
 import com.vittix.drishtivnc.core.VncSecurityState
 import com.vittix.drishtivnc.core.VncSession
 import com.vittix.drishtivnc.data.ConnectionProfile
+import com.vittix.drishtivnc.session.PendingPrompt
+import com.vittix.drishtivnc.session.PromptId
 import com.vittix.drishtivnc.session.SessionPrompt
 import com.vittix.drishtivnc.session.SessionState
 import com.vittix.drishtivnc.session.SessionViewModel
@@ -105,7 +108,8 @@ fun SessionScreen(
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
     val connectionLost by viewModel.connectionLost.collectAsStateWithLifecycle()
     val closedInBackground by viewModel.closedInBackground.collectAsStateWithLifecycle()
-    val prompt by viewModel.prompt.collectAsStateWithLifecycle()
+    val pendingPrompt by viewModel.pendingPrompt.collectAsStateWithLifecycle()
+    val passwordPromptId by viewModel.passwordPromptId.collectAsStateWithLifecycle()
     val secretNotice by viewModel.secretNotice.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val securityState by viewModel.securityState.collectAsStateWithLifecycle()
@@ -421,7 +425,8 @@ fun SessionScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 profile = profile,
                 state = state,
-                prompt = prompt,
+                pendingPrompt = pendingPrompt,
+                passwordPromptId = passwordPromptId,
                 secretNotice = secretNotice,
                 status = status,
                 permissionDenied = permissionDenied,
@@ -432,19 +437,21 @@ fun SessionScreen(
                     permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                 },
                 onOpenSettings = { openAppSettings(context) },
-                onSubmitPassword = { password, save -> viewModel.submitPassword(password, save) },
-                onTrustCertificate = { viewModel.trustCertificate() },
-                onRejectCertificate = { viewModel.rejectCertificate() },
-                onSshPasswordSubmit = { password, save -> viewModel.submitSshPassword(password, save) },
-                onSshPassphraseSubmit = { passphrase, save -> viewModel.submitSshPassphrase(passphrase, save) },
-                onUnlockSecrets = {
+                onSubmitPassword = { id, password, save -> viewModel.submitPassword(id, password, save) },
+                onCancelPassword = { id -> viewModel.cancelPasswordPrompt(id) },
+                onTrustCertificate = { id -> viewModel.trustCertificate(id) },
+                onRejectCertificate = { id -> viewModel.rejectCertificate(id) },
+                onSshPasswordSubmit = { id, password, save -> viewModel.submitSshPassword(id, password, save) },
+                onSshPassphraseSubmit = { id, passphrase, save -> viewModel.submitSshPassphrase(id, passphrase, save) },
+                onUnlockSecrets = { id ->
                     launchBiometricUnlock(
                         context = context,
-                        onSuccess = { viewModel.approveSecretUnlock() },
-                        onFallback = { viewModel.denySecretUnlock() },
+                        onSuccess = { viewModel.approveSecretUnlock(id) },
+                        onFallback = { viewModel.denySecretUnlock(id) },
                     )
                 },
-                onSkipUnlock = { viewModel.denySecretUnlock() },
+                onSkipUnlock = { id -> viewModel.denySecretUnlock(id) },
+                onCancelPrompt = { id -> viewModel.cancelPrompt(id) },
                 onRetry = { retry() },
                 onBack = { leave() },
             )
@@ -627,7 +634,8 @@ private fun ConnectingSheet(
     modifier: Modifier,
     profile: ConnectionProfile,
     state: SessionState,
-    prompt: SessionPrompt?,
+    pendingPrompt: PendingPrompt?,
+    passwordPromptId: PromptId?,
     secretNotice: String?,
     status: String?,
     permissionDenied: Boolean,
@@ -636,16 +644,20 @@ private fun ConnectingSheet(
     closedInBackground: Boolean,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSubmitPassword: (String, Boolean) -> Unit,
-    onTrustCertificate: () -> Unit,
-    onRejectCertificate: () -> Unit,
-    onSshPasswordSubmit: (String, Boolean) -> Unit,
-    onSshPassphraseSubmit: (String, Boolean) -> Unit,
-    onUnlockSecrets: () -> Unit,
-    onSkipUnlock: () -> Unit,
+    onSubmitPassword: (PromptId, String, Boolean) -> Unit,
+    onCancelPassword: (PromptId) -> Unit,
+    onTrustCertificate: (PromptId) -> Unit,
+    onRejectCertificate: (PromptId) -> Unit,
+    onSshPasswordSubmit: (PromptId, String, Boolean) -> Unit,
+    onSshPassphraseSubmit: (PromptId, String, Boolean) -> Unit,
+    onUnlockSecrets: (PromptId) -> Unit,
+    onSkipUnlock: (PromptId) -> Unit,
+    onCancelPrompt: (PromptId) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val pending = pendingPrompt
+    val prompt = pending?.prompt
     Surface(
         modifier = modifier.fillMaxWidth().padding(12.dp),
         shape = RoundedCornerShape(14.dp),
@@ -656,56 +668,81 @@ private fun ConnectingSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
-                prompt is SessionPrompt.Certificate -> {
-                    CertificatePrompt(
-                        prompt = prompt,
-                        onTrust = onTrustCertificate,
-                        onReject = onRejectCertificate,
-                    )
+                pending != null && prompt is SessionPrompt.Certificate -> {
+                    key(pending.id) {
+                        CertificatePrompt(
+                            prompt = prompt,
+                            onTrust = { onTrustCertificate(pending.id) },
+                            onReject = { onRejectCertificate(pending.id) },
+                        )
+                    }
                 }
-                prompt is SessionPrompt.SshPassword -> {
-                    SecretPrompt(
-                        title = "SSH password required",
-                        notice = prompt.notice,
-                        saveLabel = "Save SSH password",
-                        defaultSave = prompt.defaultSave,
-                        fieldLabel = "SSH password",
-                        fieldTag = "sshPasswordField",
-                        saveTag = "sshPasswordSave",
-                        submitTag = "sshPasswordSubmit",
-                        cancelTag = "sshPasswordCancel",
-                        onSubmit = onSshPasswordSubmit,
-                        onBack = onBack,
-                    )
+                pending != null && prompt is SessionPrompt.SshPassword -> {
+                    key(pending.id) {
+                        SecretPrompt(
+                            promptId = pending.id,
+                            title = "SSH password required",
+                            notice = prompt.notice,
+                            saveLabel = "Save SSH password",
+                            defaultSave = prompt.defaultSave,
+                            fieldLabel = "SSH password",
+                            fieldTag = "sshPasswordField",
+                            saveTag = "sshPasswordSave",
+                            submitTag = "sshPasswordSubmit",
+                            cancelTag = "sshPasswordCancel",
+                            onSubmit = onSshPasswordSubmit,
+                            onCancel = onCancelPrompt,
+                        )
+                    }
                 }
-                prompt is SessionPrompt.SshPassphrase -> {
-                    SecretPrompt(
-                        title = "SSH key passphrase",
-                        notice = prompt.notice,
-                        saveLabel = "Save key passphrase",
-                        defaultSave = prompt.defaultSave,
-                        fieldLabel = "Key passphrase",
-                        fieldTag = "sshPassphraseField",
-                        saveTag = "sshPassphraseSave",
-                        submitTag = "sshPassphraseSubmit",
-                        cancelTag = "sshPassphraseCancel",
-                        onSubmit = onSshPassphraseSubmit,
-                        onBack = onBack,
-                    )
+                pending != null && prompt is SessionPrompt.SshPassphrase -> {
+                    key(pending.id) {
+                        SecretPrompt(
+                            promptId = pending.id,
+                            title = "SSH key passphrase",
+                            notice = prompt.notice,
+                            saveLabel = "Save key passphrase",
+                            defaultSave = prompt.defaultSave,
+                            fieldLabel = "Key passphrase",
+                            fieldTag = "sshPassphraseField",
+                            saveTag = "sshPassphraseSave",
+                            submitTag = "sshPassphraseSubmit",
+                            cancelTag = "sshPassphraseCancel",
+                            onSubmit = onSshPassphraseSubmit,
+                            onCancel = onCancelPrompt,
+                        )
+                    }
                 }
-                prompt is SessionPrompt.UnlockSecrets -> {
-                    Text("Unlock saved secrets", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        secretNotice ?: "Authenticate to use the saved password, SSH password, key or passphrase for this profile.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Row {
-                        Button(onClick = onUnlockSecrets, modifier = Modifier.testTag("unlockSecretsButton")) {
-                            Text("Unlock")
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onSkipUnlock, modifier = Modifier.testTag("unlockSecretsSkip")) {
-                            Text("Enter password manually")
+                pending != null && prompt is SessionPrompt.UnlockSecrets -> {
+                    key(pending.id) {
+                        var answered by remember { mutableStateOf(false) }
+                        Text("Unlock saved secrets", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            secretNotice ?: "Authenticate to use the saved password, SSH password, key or passphrase for this profile.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Row {
+                            Button(
+                                enabled = !answered,
+                                onClick = {
+                                    answered = true
+                                    onUnlockSecrets(pending.id)
+                                },
+                                modifier = Modifier.testTag("unlockSecretsButton"),
+                            ) {
+                                Text("Unlock")
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(
+                                enabled = !answered,
+                                onClick = {
+                                    answered = true
+                                    onSkipUnlock(pending.id)
+                                },
+                                modifier = Modifier.testTag("unlockSecretsSkip"),
+                            ) {
+                                Text("Enter password manually")
+                            }
                         }
                     }
                 }
@@ -748,8 +785,10 @@ private fun ConnectingSheet(
                 state is SessionState.Authenticating -> {
                     PasswordPrompt(
                         profile = profile,
+                        promptId = passwordPromptId,
                         secretNotice = secretNotice,
                         onSubmitPassword = onSubmitPassword,
+                        onCancel = onCancelPassword,
                         onBack = onBack,
                     )
                 }
@@ -814,6 +853,7 @@ private fun CertificatePrompt(
 ) {
     val cert = prompt.certificate
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    var answered by remember { mutableStateOf(false) }
     Text(
         if (prompt.changed) "Certificate changed - connection blocked" else "Trust this server certificate?",
         style = MaterialTheme.typography.titleMedium,
@@ -852,18 +892,30 @@ private fun CertificatePrompt(
     )
     Row {
         Button(
-            onClick = onTrust,
+            enabled = !answered,
+            onClick = {
+                answered = true
+                onTrust()
+            },
             modifier = Modifier.testTag(if (prompt.changed) "trustNewCertificate" else "trustCertificate"),
         ) {
             Text(if (prompt.changed) "Trust new certificate" else "Trust and connect")
         }
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onReject, modifier = Modifier.testTag("rejectCertificate")) { Text("Cancel") }
+        TextButton(
+            enabled = !answered,
+            onClick = {
+                answered = true
+                onReject()
+            },
+            modifier = Modifier.testTag("rejectCertificate"),
+        ) { Text("Cancel") }
     }
 }
 
 @Composable
 private fun SecretPrompt(
+    promptId: PromptId,
     title: String,
     notice: String?,
     saveLabel: String,
@@ -873,11 +925,12 @@ private fun SecretPrompt(
     saveTag: String,
     submitTag: String,
     cancelTag: String,
-    onSubmit: (String, Boolean) -> Unit,
-    onBack: () -> Unit,
+    onSubmit: (PromptId, String, Boolean) -> Unit,
+    onCancel: (PromptId) -> Unit,
 ) {
-    var value by rememberSaveable { mutableStateOf("") }
-    var save by rememberSaveable { mutableStateOf(defaultSave) }
+    var value by rememberSaveable(promptId) { mutableStateOf("") }
+    var save by rememberSaveable(promptId) { mutableStateOf(defaultSave) }
+    var submitted by rememberSaveable(promptId) { mutableStateOf(false) }
     Text(title, style = MaterialTheme.typography.titleMedium)
     notice?.let {
         Text(
@@ -905,26 +958,37 @@ private fun SecretPrompt(
     }
     Row {
         Button(
+            enabled = !submitted,
             onClick = {
-                onSubmit(value, save)
-                value = ""
+                if (!submitted) {
+                    submitted = true
+                    onSubmit(promptId, value, save)
+                    value = ""
+                }
             },
             modifier = Modifier.testTag(submitTag),
         ) { Text("Connect") }
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onBack, modifier = Modifier.testTag(cancelTag)) { Text("Cancel") }
+        TextButton(
+            enabled = !submitted,
+            onClick = { onCancel(promptId) },
+            modifier = Modifier.testTag(cancelTag),
+        ) { Text("Cancel") }
     }
 }
 
 @Composable
 private fun PasswordPrompt(
     profile: ConnectionProfile,
+    promptId: PromptId?,
     secretNotice: String?,
-    onSubmitPassword: (String, Boolean) -> Unit,
+    onSubmitPassword: (PromptId, String, Boolean) -> Unit,
+    onCancel: (PromptId) -> Unit,
     onBack: () -> Unit,
 ) {
-    var password by rememberSaveable { mutableStateOf("") }
-    var save by rememberSaveable { mutableStateOf(profile.saveVncPassword) }
+    var password by rememberSaveable(promptId) { mutableStateOf("") }
+    var save by rememberSaveable(promptId) { mutableStateOf(profile.saveVncPassword) }
+    var submitted by rememberSaveable(promptId) { mutableStateOf(false) }
     Text("Password required", style = MaterialTheme.typography.titleMedium)
     Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
     secretNotice?.let {
@@ -953,14 +1017,25 @@ private fun PasswordPrompt(
     }
     Row {
         Button(
+            enabled = promptId != null && !submitted,
             onClick = {
-                onSubmitPassword(password, save)
-                password = ""
+                val id = promptId
+                if (id != null && !submitted) {
+                    submitted = true
+                    onSubmitPassword(id, password, save)
+                    password = ""
+                }
             },
             modifier = Modifier.testTag("passwordSubmit"),
         ) { Text("Connect") }
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onBack, modifier = Modifier.testTag("cancelPassword")) { Text("Cancel") }
+        TextButton(
+            onClick = {
+                val id = promptId
+                if (id != null) onCancel(id) else onBack()
+            },
+            modifier = Modifier.testTag("cancelPassword"),
+        ) { Text("Cancel") }
     }
     Text(
         "Saved passwords are stored encrypted. Only send passwords to servers you trust.",
