@@ -1,0 +1,10 @@
+server,version_tested,security_types,encodings,status,evidence,notes
+TigerVNC,README/CI fixture (version not pinned in repo),None; VncAuth; VeNCrypt X509None/X509Vnc,Tight / ZRLE / Raw (LibVNCClient),PARTIAL,Static code + CI workflow references; not executed in DV-00,"README documents TigerVNC fixtures for smoke/emulator tests; runtime not re-run in this audit"
+x11vnc,README/CI fixture (version not pinned),None; VncAuth,Raw / CopyRect / Tight,EXPECTED,Static code + CI workflow references; not executed in DV-00,"Used for clipboard and smoke fixtures"
+RealVNC Server,not tested,likely None/VncAuth/VeNCrypt,LibVNCClient set,UNKNOWN,,No project evidence
+TightVNC,not tested,None/VncAuth; TightVNC security type 16 unsupported,Tight / ZRLE,UNKNOWN,DV00_SERVER_COMPATIBILITY.md,README states TightVNC security type 16 is unsupported
+UltraVNC,not tested,MS Logon II unsupported,Ultra/Raw/ZRLE,UNKNOWN,,No project evidence
+LibVNCServer-based (QEMU etc.),not tested,None/VncAuth,LibVNCClient set,UNKNOWN,,No project evidence
+macOS Screen Sharing / Apple Remote Desktop,not tested,ARD security type 30 + username credential (onSecurityChanged ard flag),LibVNCClient set,UNKNOWN,Static code supports ARD flag; no test evidence in repo or DV-00,"An ARD badge exists in SessionScreen (ardSession); never verified against macOS"
+noVNC / WebSocket-only endpoints,not applicable,VNC is raw TCP,not applicable,UNSUPPORTED,DV00_SERVER_COMPATIBILITY.md,"Client dials raw TCP only (vnc_jni.c connect); WebSocket proxy required on user side"
+SSH jump to VNC (tunnel),README fixtures,Passthrough to VNC server,Passthrough,EXPECTED,Static code; instrumented tests not run in DV-00,"sshj 0.50.0 password/key auth; host-key TOFU pinning"

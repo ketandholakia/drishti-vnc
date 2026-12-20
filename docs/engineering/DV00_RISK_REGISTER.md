@@ -1,0 +1,246 @@
+# DV-00 Risk Register (Task O)
+
+Central register for Drishti VNC at HEAD `3b35f952`. Machine-readable copy: `inventory/risks.csv`. Phase and checkpoint targets follow `DV00_DEVELOPMENT_ROADMAP.md` (phases DV-00 … DV-11, checkpoints CP-0 … CP-16).
+
+**Severity:** P0 release blocker · P1 high priority · P2 medium · P3 low · P4 enhancement.
+**Evidence classification:** CONFIRMED · OBSERVED · INFERRED · REQUIRES RUNTIME VERIFICATION · BLOCKED · PARTIALLY VERIFIED.
+**Confidence in the finding:** High (static evidence at the cited lines, no plausible alternative) · Medium (static gap confirmed; exploitability or runtime impact depends on execution) · Low (hypothesis only).
+
+## Summary
+
+| Severity | Count | IDs |
+|---|---:|---|
+| P0 | 0 | — |
+| P1 | 4 | DV-RISK-001, DV-RISK-002, DV-RISK-009, DV-RISK-024 |
+| P2 | 14 | DV-RISK-003, 004, 005, 006, 007, 008, 010, 011, 012, 013, 014, 015, 020, 025 |
+| P3 | 7 | DV-RISK-016, 017, 018, 019, 021, 022, 023 |
+| **Total** | **25** | — |
+
+No P0 defect was confirmed. Release readiness is nevertheless **not established** because runtime verification was blocked (DV-RISK-024) and no release pipeline exists (DV-RISK-013).
+
+## Register
+
+### DV-RISK-001 — Terminal session events share a DROP_OLDEST channel with framebuffer updates
+- **Category:** Session Reliability · **Severity:** P1 · **Likelihood:** Low · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `vnc-core/.../VncSession.kt:105-108`
+- **Description:** `Channel<VncEvent>(capacity = 64, onBufferOverflow = DROP_OLDEST)` carries `FramebufferUpdated` together with `Error`, `Disconnected`, `SecurityChanged` and clipboard events.
+- **Impact:** A burst of >64 frame events before the collector drains can evict a terminal event; UI can stay in Connecting/Running without error.
+- **Remediation:** Separate non-dropping terminal path from frame notifications; add a unit test with >64 frame events + one Error.
+- **Required tests:** Unit test in `vnc-core`: emit >64 `FramebufferUpdated` events followed by `Error` and `Disconnected`; the collector must always receive the terminal events.
+- **Target:** DV-01 (CP-1) · **Status:** Open
+
+### DV-RISK-002 — Secrets typed in prompt dialogs are persisted in saved instance state
+- **Category:** Security · **Severity:** P1 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `app/.../ui/SessionScreen.kt:879,926` (`PasswordPrompt`, `SecretPrompt`)
+- **Description:** Password/passphrase inputs are held in `rememberSaveable`, so they survive rotation and are written into saved instance state.
+- **Impact:** Secrets linger in process memory/system saved state and reappear after recreation.
+- **Remediation:** Use `remember`; clear state on dismiss; zero `CharArray` on submit; never place secrets in saveable state.
+- **Required tests:** Compose/unit test: secret input is absent from saveable state after recreation and cleared on dismiss; `CharArray` zeroed after `broker.supply`.
+- **Target:** DV-03 (CP-3) · **Status:** Open
+
+### DV-RISK-003 — Clipboard auto-push sends phone clipboard to server on session start and every resume
+- **Category:** Privacy/Security · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `app/.../ui/SessionScreen.kt:129-180` (`pushClipboardFromPhone`), `SessionViewModel`
+- **Description:** When clipboard sync is enabled, the phone clipboard is pushed on first Running frame and `ON_RESUME` without a per-transfer confirmation.
+- **Impact:** OTPs, passwords or personal text copied on the phone can leak to the remote host.
+- **Remediation:** Make phone→server sync explicit (user action per transfer or per session), exclude sensitive clip types, show what was sent.
+- **Required tests:** Instrumented test: enabling clipboard sync does not upload the phone clipboard until the user confirms a transfer.
+- **Target:** DV-03 (CP-4) · **Status:** Open
+
+### DV-RISK-004 — No FLAG_SECURE; remote screen and secrets visible in recents and screenshots
+- **Category:** Security · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `app/.../MainActivity.kt`, `SessionScreen`
+- **Description:** No `WindowManager.LayoutParams.FLAG_SECURE`; Android task snapshot captures the session UI; screenshots/screen recording allowed.
+- **Impact:** Remote desktop contents (and any open prompt) visible in task switcher and screen capture.
+- **Remediation:** Set `FLAG_SECURE` on the activity window (optionally only while a session is active).
+- **Required tests:** Instrumented/window test: `FLAG_SECURE` is set while a session is active; manual recents check on a device confirms the snapshot is blank.
+- **Target:** DV-03 (CP-3) · **Status:** Open
+
+### DV-RISK-005 — Server-advertised framebuffer size is unbounded
+- **Category:** Robustness/Performance · **Severity:** P2 · **Likelihood:** Low · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `vnc-core/.../VncSession.kt` resize handler; `native/src/vnc_jni.c` framebuffer allocation
+- **Description:** Desktop dimensions come from the server; no upper bound before native `w*h*4` malloc and `Bitmap.createBitmap`. Bitmap allocation failure is reported as an error but does not close the native session.
+- **Impact:** Memory exhaustion/OOM on hostile or misconfigured servers; possible stuck half-state.
+- **Remediation:** Cap dimensions/total bytes; fail closed and close the session on allocation failure; test with large resize.
+- **Required tests:** Unit test: resize beyond the configured dimension/byte cap is rejected and closes the session; `Bitmap` allocation failure closes the native session.
+- **Target:** DV-05 (CP-7) · **Status:** Open
+
+### DV-RISK-006 — Main-thread event handling and PNG thumbnail generation during release
+- **Category:** Performance · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `session/.../SessionViewModel.kt:645` (`handleEvent`), `909-942` (`releaseSession`)
+- **Description:** Session events/invalidation union run on Main; `makeThumbnailPng()` runs synchronously on the caller thread (usually Main) and `session.close()` is deferred behind a Room write/thumbnail save.
+- **Impact:** Jank/ANR risk on close, delayed socket teardown, main-thread latency under heavy updates.
+- **Remediation:** Move thumbnail/recordUsage to `Dispatchers.IO` after closing the native session; keep event handling light or on Default dispatcher.
+- **Required tests:** Dispatcher test asserting `close()` precedes thumbnail/persist and that both run off Main.
+- **Target:** DV-05 (CP-7) · **Status:** Open
+
+### DV-RISK-007 — SessionViewModel is a 976-line god class
+- **Category:** Maintainability · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `session/.../SessionViewModel.kt`
+- **Description:** Connect flow, SSH, cert prompts, password broker, clipboard, lifecycle and thumbnails in one class; hard to test/reason about.
+- **Impact:** Regression risk; slows all future session work.
+- **Remediation:** Staged extraction per `DV00_REFACTORING_PLAN.md` (R2/R3).
+- **Required tests:** JVM tests for each extracted collaborator; existing 75 JVM tests stay green.
+- **Target:** DV-04 (CP-5, CP-6) · **Status:** Open
+
+### DV-RISK-008 — Error-kind ordinal duplicated between Kotlin and C
+- **Category:** Maintainability · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `vnc-core/.../VncSession.kt:39-59`; `native/src/vnc_jni.c:48-55`
+- **Description:** `DVNC_ERR_*` defines and `VncErrorKind` rely on matching ordinals by comment only.
+- **Impact:** Misclassified errors after any one-sided edit.
+- **Remediation:** Single source of truth or a test asserting each numeric value.
+- **Required tests:** JVM contract test asserting every `VncErrorKind` ordinal equals its `DVNC_ERR_*` value parsed from `native/src/vnc_jni.c`.
+- **Target:** DV-01 (CP-1) · **Status:** Open
+
+### DV-RISK-009 — Accessibility: small targets, 11 sp labels, no roles, hardcoded strings
+- **Category:** Accessibility · **Severity:** P1 · **Likelihood:** High · **Confidence:** High (static); runtime conformance unverified · **Evidence:** CONFIRMED (code) / runtime unverified
+- **Affected component:** `app/.../ui/SessionScreen.kt:516-560, 866-930`
+- **Description:** Toolbar/extra keys are `clickable` `Text` with 6–8 dp padding, 11 sp, no `Role.Button`/`contentDescription`; 67 hard-coded `Text("…")` strings; no live-region error announcements.
+- **Impact:** Hard to tap and poor TalkBack/localisation experience; likely fails accessibility conformance.
+- **Remediation:** 48 dp minimum interactive components with role/description; move strings to `strings.xml`; TalkBack + contrast checks.
+- **Required tests:** Compose semantics test: session controls expose `Role.Button`, `contentDescription` and ≥48 dp touch target; literal strings replaced by string resources; TalkBack and 200% font manual check.
+- **Target:** DV-07 (CP-9, CP-10) · **Status:** Open
+
+### DV-RISK-010 — No lint or static analysis in CI; actions pinned to tags; no dependency verification
+- **Category:** Build/CI · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `.github/workflows/native.yml`, `gradle/`
+- **Description:** No `lintDebug`/detekt/ktlint; GitHub actions pinned by tag (`actions/checkout@v7.0.1`, etc.); no `verification-metadata.xml`.
+- **Impact:** Regressions/security supply-chain drift go unnoticed.
+- **Remediation:** Add lint job, pin actions by commit SHA, enable Gradle dependency verification.
+- **Required tests:** CI lint job fails on a synthetic lint violation; workflow check that every action is pinned to a commit SHA; dependency verification enabled.
+- **Target:** DV-01 (CP-0) · **Status:** Open
+
+### DV-RISK-011 — No JVM unit tests for session orchestration; test execution blocked on this host
+- **Category:** Testing · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** Medium · **Evidence:** PARTIALLY VERIFIED
+- **Affected component:** `session/.../SessionViewModel.kt`, `session/src/test`, `vnc-core/src/test`
+- **Description:** 75 JVM unit tests exist but none target `SessionViewModel`/`VncSession`; Gradle execution blocked here.
+- **Impact:** Orchestration/lifecycle regressions not caught fast.
+- **Remediation:** Add JVM/Robolectric tests for orchestration; run suite on provisioned host/CI.
+- **Required tests:** First provisioned run of the 75 JVM tests recorded; new JVM/Robolectric tests for session orchestration added in DV-04.
+- **Target:** DV-01 (CP-0, run) / DV-04 (tests) · **Status:** Open
+
+### DV-RISK-012 — README status and feature description are stale
+- **Category:** Documentation · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `README.md:5-7`
+- **Description:** "Status: phase 2 (MVP, unencrypted plain VNC…)" contradicts implemented TLS/TOFU, SSH, encrypted secrets, biometric gate.
+- **Impact:** Misleads users/contributors and security reviewers.
+- **Remediation:** Update status/feature/limitation sections to match the code.
+- **Required tests:** Documentation review: README status, features and limitations match `DV00_FEATURE_MATRIX.md`.
+- **Target:** DV-01 (CP-0) · **Status:** Open
+
+### DV-RISK-013 — No release/signing workflow, CHANGELOG or versioning policy
+- **Category:** Release · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `app/build.gradle.kts:23-30`, `.github/workflows/`
+- **Description:** Release build unminified with no signing config; no release workflow, tags or CHANGELOG.
+- **Impact:** Cannot produce a trustworthy release artefact or trace changes.
+- **Remediation:** Add release workflow with signing secrets, AAB/APK artefacts, CHANGELOG and version bump policy.
+- **Required tests:** Release workflow dry-run produces a signed artefact; `apksigner verify` passes; CHANGELOG updated per tag.
+- **Target:** DV-11 (CP-15, CP-16) · **Status:** Open
+
+### DV-RISK-014 — Undocumented/unenforced build prerequisites
+- **Category:** Build · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `native/build.gradle.kts:9,23-27`, `native/CMakeLists.txt:13`
+- **Description:** Requires platform `android-37.1`, NDK `29.0.14206865`, CMake `3.22.1`, Linux/WSL2 host; not checked by Gradle nor documented in a bootstrap script.
+- **Impact:** Blocked builds for new contributors/hosts (as observed here).
+- **Remediation:** Gradle preflight check with actionable messages + bootstrap script.
+- **Required tests:** Gradle preflight test: a host missing the SDK platform, NDK or CMake fails with an actionable message naming the missing package.
+- **Target:** DV-01 (CP-0) · **Status:** Open
+
+### DV-RISK-015 — No automatic reconnect or connection history; 30 s background grace terminates session
+- **Category:** UX/Reliability · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `SessionViewModel.kt` (`GRACE_PERIOD_MS` ≈ 30 s), `ConnectionListScreen`
+- **Description:** Backgrounding >30 s force-disconnects; no reconnect button/auto-retry; no history list.
+- **Impact:** Losing sessions on calls/app switches; manual re-entry friction.
+- **Remediation:** Bounded auto-reconnect with backoff, manual retry, optional history.
+- **Required tests:** Unit tests for backoff policy and history storage; instrumented reconnect test after a network drop.
+- **Target:** DV-09 (CP-12) · **Status:** Open
+
+### DV-RISK-016 — Secret hygiene: CharArray not zeroed and Strings retained
+- **Category:** Memory Hygiene · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `SessionViewModel.kt` (`submitPassword`), `ProfileEditorScreen.kt` (SSH key text)
+- **Description:** `CharArray` not cleared after `broker.supply`; SSH key plaintext String in Compose state; Kotlin Strings immutable.
+- **Impact:** Reduced secret lifetime in memory.
+- **Remediation:** Zero chars after use; clear state on dismiss/save; document String limitation.
+- **Required tests:** Unit test: `CharArray` is zeroed after `broker.supply`; profile editor clears SSH key text state on dismiss/save.
+- **Target:** DV-03 (CP-3) · **Status:** Open
+
+### DV-RISK-017 — frameLock held during native pixel copy; thumbnail created before socket close
+- **Category:** Performance · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `VncSession.kt:342-360`, `SessionViewModel.kt:927-935`
+- **Description:** UI `drawFrame` waits on `frameLock` while C copies the rect; close ordering keeps native thread/socket alive until persistence.
+- **Impact:** Frame drops/jank on large dirty rects; slower teardown.
+- **Remediation:** Reduce lock scope or double-buffer; close first, persist off main thread.
+- **Required tests:** Instrumented/perf test: large dirty-rect copy does not block `drawFrame` beyond the frame budget; archiver test proves socket close precedes persistence.
+- **Target:** DV-05 (CP-7) · **Status:** Open
+
+### DV-RISK-018 — Input gaps: no hardware keyboard, mouse wheel/hover, middle click or immersive fullscreen
+- **Category:** Feature/UX · **Severity:** P3 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `RemoteSurfaceView.kt`, `SessionScreen.kt`
+- **Description:** No `onGenericMotionEvent`/`onKeyDown`; no middle button; no `WindowInsetsController` immersive mode.
+- **Impact:** Limited usability with external peripherals and on small screens.
+- **Remediation:** Add hover/wheel/button support, hardware key forwarding, immersive toggle.
+- **Required tests:** Instrumented input tests: hardware key forwarding, wheel scroll, hover, right/middle click and immersive toggle.
+- **Target:** DV-06 (CP-8) · **Status:** Open
+
+### DV-RISK-019 — Native third-party dependencies need CVE tracking
+- **Category:** Dependencies · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** Medium · **Evidence:** CONFIRMED
+- **Affected component:** `native/versions.cmake`, `native/patches/libvncserver/series`
+- **Description:** OpenSSL 3.5.5, libjpeg-turbo 3.1.3, libvncserver 0.9.15 pinned with SHA-256 + 6 patches; no advisory/update process.
+- **Impact:** Future unpatched CVEs.
+- **Remediation:** Scheduled CVE check, documented patch provenance, easy bump procedure.
+- **Required tests:** Dated advisory-review record at the agreed cadence and a provenance list for every pinned native version and patch.
+- **Target:** DV-03 (CP-4) · **Status:** Open
+
+### DV-RISK-020 — Default PREFER_ENCRYPTED can silently fall back to unencrypted VNC
+- **Category:** Security · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `vnc-core/.../Security.kt:10-25`, `data/.../ConnectionProfile.kt:53`
+- **Description:** New profiles default to Prefer encrypted; a server without TLS yields a plain connection with only a badge.
+- **Impact:** Users may believe traffic is encrypted/downgraded without noticing.
+- **Remediation:** One-time confirmation on plain fallback, or default ENCRYPTED_ONLY for new profiles.
+- **Required tests:** Unit test: `PREFER_ENCRYPTED` fallback to plain requires confirmation, or new profiles default to `ENCRYPTED_ONLY`; instrumented downgrade flow.
+- **Target:** DV-03 (CP-4) · **Status:** Open
+
+### DV-RISK-021 — Custom hostname matcher/trust edge cases lack targeted tests
+- **Category:** Security/Testing · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED (gap)
+- **Affected component:** `vnc-core/.../Security.kt:125-215`, `SecurityTest.kt` (5 cases)
+- **Description:** No test vectors for IDN, IPv6, partial wildcards, expired chains, multi-SAN mismatches.
+- **Impact:** Trust-decision regressions undetected.
+- **Remediation:** Add RFC 6125 test-vector table and chain/expiry cases.
+- **Required tests:** JVM RFC 6125 vector table: IDN, IPv4/IPv6 SAN, partial wildcard, expired chain, multi-SAN mismatch.
+- **Target:** DV-03 (CP-4) · **Status:** Open
+
+### DV-RISK-022 — SSH key passphrase prompt loop has no attempt cap
+- **Category:** Reliability · **Severity:** P3 · **Likelihood:** Low · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `SessionViewModel.kt:270-290`
+- **Description:** `while (true)` on `SshKeyLockedException` re-prompts indefinitely.
+- **Impact:** Endless prompt loop on some key failures; each wait blocks a thread up to 120 s.
+- **Remediation:** Cap attempts (e.g., 3) and fail with clear message.
+- **Required tests:** JVM test: SSH passphrase prompt stops after the attempt cap (3) with a clear error.
+- **Target:** DV-02 (CP-2) · **Status:** Open
+
+### DV-RISK-023 — Room schema export disabled; migration not covered by schema tests
+- **Category:** Data · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `data/.../DrishtiDatabase.kt` (`exportSchema = false`, `MIGRATION_1_2`)
+- **Description:** No generated schema; hand-written SQL migration unverified by test.
+- **Impact:** Data loss/upgrade failures on future schema changes.
+- **Remediation:** Enable export and add `MigrationTestHelper` test.
+- **Required tests:** Room `MigrationTestHelper` test for `MIGRATION_1_2`; exported schema JSON committed under `data/schemas`.
+- **Target:** DV-04 (CP-6) · **Status:** Open
+
+### DV-RISK-024 — Baseline build/test/lint execution BLOCKED on this host
+- **Category:** Verification · **Severity:** P1 · **Likelihood:** High · **Confidence:** High · **Evidence:** BLOCKED
+- **Affected component:** build environment
+- **Description:** Missing `platforms;android-37.1`, NDK `29.0.14206865`, CMake `3.22.1`, WSL2, reachable `dl.google.com`; no emulator. No build/test/lint ran in DV-00.
+- **Impact:** Baseline is static-only; CI green status is unverified.
+- **Remediation:** Run the recorded command set on a provisioned Linux/WSL2 host or GitHub Actions; attach results.
+- **Required tests:** Provisioned run of the recorded verification command set with results attached under `docs/engineering/evidence/`.
+- **Target:** DV-01 (CP-0) · **Status:** Open
+
+### DV-RISK-025 — Late prompt answer after timeout can be consumed by the next request
+- **Category:** Session Reliability · **Severity:** P2 · **Likelihood:** Low · **Confidence:** High · **Evidence:** CONFIRMED
+- **Affected component:** `PasswordBroker.kt:17-43`, `PromptBroker.kt:15-36`
+- **Description:** `supply()` stores the answer even when the waiter has already timed out; the next `request()` returns it immediately (stale password or certificate trust decision).
+- **Impact:** Wrong credential sent on a later attempt; a stale "accept" could trust a certificate the user did not review for that prompt.
+- **Remediation:** Clear the pending value on timeout, ignore supply with no live waiter, or tag answers with a request id.
+- **Required tests:** JVM tests for `PasswordBroker` and `PromptBroker`: request → timeout → late supply → the next request never receives the stale answer.
+- **Target:** DV-02 (CP-2) · **Status:** Open
