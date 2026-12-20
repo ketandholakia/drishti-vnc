@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.flow
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -102,13 +102,10 @@ class VncSession(
     private val certificateVerifier: (ServerCertificate) -> CertificateAnswer = { CertificateAnswer.Accept },
 ) : NativeCallbacks {
 
-    private val channel = Channel<VncEvent>(
-        capacity = 64,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
+    private val channel = SessionEvents()
 
     /** Single-consumer event stream; the native thread only ever offers events. */
-    val events: Flow<VncEvent> = channel.receiveAsFlow()
+    val events: Flow<VncEvent> = channel.events
 
     /**
      * Guards the JNI handle. Disconnect is only called after the handle has
@@ -295,7 +292,7 @@ class VncSession(
     // ---- NativeCallbacks: always on the LibVNCClient thread -----------------
 
     override fun onConnected() {
-        channel.trySend(VncEvent.Connected)
+        channel.offer(VncEvent.Connected)
     }
 
     override fun onDesktopResized(width: Int, height: Int) {
@@ -317,7 +314,7 @@ class VncSession(
             reportError(VncErrorKind.UNKNOWN, "Could not allocate a ${width}x$height framebuffer: ${t.message}")
             return
         }
-        channel.trySend(VncEvent.DesktopResized(width, height))
+        channel.offer(VncEvent.DesktopResized(width, height))
     }
 
     override fun onFramebufferUpdated(x: Int, y: Int, w: Int, h: Int) {
@@ -363,7 +360,7 @@ class VncSession(
             current
         }
         if (dirty != null) {
-            channel.trySend(VncEvent.FramebufferUpdated(dirty, now))
+            channel.offer(VncEvent.FramebufferUpdated(dirty, now))
         }
     }
 
@@ -377,7 +374,7 @@ class VncSession(
     }
 
     override fun onSecurityChanged(state: Int, ard: Boolean) {
-        channel.trySend(VncEvent.SecurityChanged(VncSecurityState.fromOrdinal(state), ard))
+        channel.offer(VncEvent.SecurityChanged(VncSecurityState.fromOrdinal(state), ard))
     }
 
     override fun onCursorShape(hotX: Int, hotY: Int, width: Int, height: Int, argb: IntArray) {
@@ -390,7 +387,7 @@ class VncSession(
     }
 
     override fun onServerCutText(data: ByteArray) {
-        channel.trySend(VncEvent.ServerCutText(ClipboardText.fromLatin1(data)))
+        channel.offer(VncEvent.ServerCutText(ClipboardText.fromLatin1(data)))
     }
 
     override fun onCertificateRequested(leafDer: ByteArray, chainDer: Array<ByteArray>): Boolean {
@@ -418,7 +415,7 @@ class VncSession(
         // snapshotted for the connection thumbnail.
         _firstFrameReady.value = false
         if (disconnectedSent.compareAndSet(false, true)) {
-            channel.trySend(VncEvent.Disconnected)
+            channel.offer(VncEvent.Disconnected)
         }
     }
 
@@ -434,7 +431,7 @@ class VncSession(
 
     private fun reportError(kind: VncErrorKind, message: String) {
         _firstFrameReady.value = false
-        channel.trySend(VncEvent.Error(kind, message))
+        channel.offer(VncEvent.Error(kind, message))
     }
 
     private fun releaseFrameBuffer() {
@@ -446,5 +443,140 @@ class VncSession(
             width = 0
             height = 0
         }
+    }
+}
+
+/**
+ * Non-blocking event mailbox for native callbacks (which cannot suspend).
+ *
+ * All queue state and wakeup signaling happen under [lock], so:
+ * - Lifecycle/terminal events ([VncEvent.Connected], [VncEvent.SecurityChanged],
+ *   [VncEvent.Error], [VncEvent.Disconnected]) are never evicted by frame bursts.
+ * - Replaceable events are coalesced so memory stays bounded even if the collector stalls:
+ *   - [VncEvent.FramebufferUpdated]: at most 1 pending per resize epoch (max 2 in queue).
+ *   - [VncEvent.DesktopResized]: at most 1 pending (latest wins; replacing a pending
+ *     resize also drops obsolete queued resize/frame entries).
+ *   - [VncEvent.ServerCutText]: at most 1 pending (latest wins; avoids unbounded 1 MiB strings).
+ *   - [VncEvent.SecurityChanged]: at most 1 pending (latest wins).
+ *   - [VncEvent.Connected]: at most 1 pending.
+ *   - [VncEvent.Disconnected]: at most 1 pending (never dropped while open).
+ *   - [VncEvent.Error]: first [MAX_QUEUED_ERRORS] retained so the root-cause error reaches
+ *     [SessionStateMachine.fail]; excess errors are dropped once saturated.
+ * - [framePending] is updated atomically with queue insertion/removal, so closed/failed
+ *   offers or collector cancellation cannot leave it stuck.
+ */
+internal class SessionEvents {
+    private val lock = Any()
+    private val queue = ArrayDeque<VncEvent>()
+    private val wake = Channel<Unit>(capacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    private var closed = false
+    private var framePending = false
+    private var connectedQueued = false
+    private var disconnectedQueued = false
+    private var securityQueued = false
+    private var clipboardQueued = false
+    private var resizeQueued = false
+    private var queuedErrorCount = 0
+
+    val events: Flow<VncEvent> = flow {
+        while (true) {
+            val next = poll()
+            if (next != null) {
+                emit(next)
+                continue
+            }
+            if (isClosed()) break
+            val signal = wake.receiveCatching()
+            if (signal.isClosed && isEmpty()) break
+        }
+    }
+
+    /** Enqueues [event] without blocking. Returns true if the event was added to the queue. */
+    fun offer(event: VncEvent): Boolean {
+        synchronized(lock) {
+            if (closed) return false
+            when (event) {
+                is VncEvent.FramebufferUpdated -> {
+                    // The bitmap already contains subsequent updates when the renderer redraws.
+                    if (framePending) return false
+                    framePending = true
+                    queue.addLast(event)
+                }
+                is VncEvent.DesktopResized -> {
+                    if (resizeQueued) {
+                        queue.removeAll { it is VncEvent.DesktopResized || it is VncEvent.FramebufferUpdated }
+                    }
+                    resizeQueued = true
+                    framePending = false
+                    queue.addLast(event)
+                }
+                is VncEvent.ServerCutText -> {
+                    if (clipboardQueued) queue.removeAll { it is VncEvent.ServerCutText }
+                    clipboardQueued = true
+                    queue.addLast(event)
+                }
+                is VncEvent.SecurityChanged -> {
+                    if (securityQueued) queue.removeAll { it is VncEvent.SecurityChanged }
+                    securityQueued = true
+                    queue.addLast(event)
+                }
+                VncEvent.Connected -> {
+                    if (connectedQueued) return false
+                    connectedQueued = true
+                    queue.addLast(event)
+                }
+                VncEvent.Disconnected -> {
+                    if (disconnectedQueued) return false
+                    disconnectedQueued = true
+                    queue.addLast(event)
+                }
+                is VncEvent.Error -> {
+                    if (queuedErrorCount >= MAX_QUEUED_ERRORS) return false
+                    queuedErrorCount++
+                    queue.addLast(event)
+                }
+            }
+            wake.trySend(Unit)
+            return true
+        }
+    }
+
+    fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            wake.close()
+        }
+    }
+
+    internal fun pendingCount(): Int = synchronized(lock) { queue.size }
+
+    internal fun isFramePending(): Boolean = synchronized(lock) { framePending }
+
+    private fun poll(): VncEvent? = synchronized(lock) {
+        val next = queue.removeFirstOrNull() ?: return null
+        when (next) {
+            is VncEvent.FramebufferUpdated -> {
+                if (queue.none { it is VncEvent.FramebufferUpdated }) {
+                    framePending = false
+                }
+            }
+            is VncEvent.DesktopResized -> resizeQueued = false
+            is VncEvent.ServerCutText -> clipboardQueued = false
+            is VncEvent.SecurityChanged -> securityQueued = false
+            VncEvent.Connected -> connectedQueued = false
+            VncEvent.Disconnected -> disconnectedQueued = false
+            is VncEvent.Error -> queuedErrorCount = (queuedErrorCount - 1).coerceAtLeast(0)
+        }
+        next
+    }
+
+    private fun isClosed(): Boolean = synchronized(lock) { closed }
+
+    private fun isEmpty(): Boolean = synchronized(lock) { queue.isEmpty() }
+
+    companion object {
+        const val MAX_QUEUED_ERRORS = 16
     }
 }

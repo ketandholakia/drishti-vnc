@@ -2,12 +2,15 @@
 
 A VNC client for Android (Kotlin, Jetpack Compose, LibVNCClient). Licence: GPLv3.
 
-**Status:** phase 2 (MVP, unencrypted plain VNC with None and VNC password
-authentication). The `native` workflow runs on every push and pull request and
-is green on GitHub Actions (run 49978047287, commit `4cd2bf2`; all four jobs,
-including both emulator matrix entries with the Compose UI test, session
-tests, gesture test, permission-denial test, Tight/ZRLE performance baseline
-and the TigerVNC key check):
+**Status:** Development build. Supports plain VNC, VeNCrypt/TLS with
+certificate trust on first use (TOFU), and SSH tunnels. Saved credentials
+use Tink and Android Keystore with optional biometric access control.
+Prefer encrypted can fall back to plain VNC. Anonymous TLS does not verify
+server identity. Reconnect is manual and hardware qualification is pending.
+
+Before running Gradle on Linux or WSL2 with JDK 17, set `ANDROID_HOME` and
+run `bash scripts/android-preflight.sh` for missing SDK packages.
+The native workflow includes a dedicated `:app:lintDebug` job and these checks:
 
 - `android`: installs NDK 29.0.14206865, CMake 3.22.1,
   `platforms;android-37.1` and build-tools 36.0.0, runs the JVM unit tests for
@@ -33,7 +36,7 @@ and the TigerVNC key check):
   diagnostics (logcat, crash log, tombstones, per-pass test reports, perf
   logcat) are uploaded as artifacts.
 
-## Phase 2 features
+## Core features
 
 - **Encodings:** `tight zrle hextile copyrect raw` in that order (Tight with
   JPEG). LibVNCClient appends the DesktopSize (`NewFBSize`) pseudo-encoding and
@@ -68,7 +71,7 @@ and the TigerVNC key check):
   server not reachable / local network permission denied with an Open settings
   button), session screen with a two-row floating toolbar (Keys, Extra,
   Scroll, Zoom and Ctrl+Alt+Del, Disconnect), a collapsible scroll strip and a
-  "Not encrypted" notice. The session screen stays on the old
+  connection security indicator. The session screen stays on the old
   `ACCESS_LOCAL_NETWORK` flow on API 37+: rationale first, system request, and
   a graceful denied state. No test-only flags exist in production code; the
   connecting progress indicator is a real `LinearProgressIndicator` and tests
@@ -83,14 +86,13 @@ and the TigerVNC key check):
   6 / 5, Best = 9 / 9 (LibVNCClient's 0-9 scales).
 - **Storage:** Room database (`profiles`) with name, host, port, username,
   quality, `lastUsedAt` and a small PNG thumbnail of the last frame under
-  `filesDir/thumbnails`. Passwords are never stored; the UI asks on each
-  connect.
+  `filesDir/thumbnails`. Profiles reference optionally saved encrypted credentials.
 - **Lifecycle:** the session lives in `SessionViewModel` and survives rotation.
   Going to the background disconnects cleanly after a 30 s grace period and
   offers Reconnect on return; an unexpected error or connection loss also
   offers Retry/Reconnect (no automatic reconnect yet).
 
-## Phase 3 features
+## Security and connectivity
 
 - **Encryption (TLS/VeNCrypt)** via LibVNCClient 0.9.15/OpenSSL 3.5.5.
   Each profile chooses `Encrypted only`, `Prefer encrypted` (default) or
@@ -402,8 +404,9 @@ enabled through the usual udev rule for `/dev/kvm`.
   `android-emulator-runner` from finishing after the tests passed. The
   emulator job timeout is 150 minutes and the test step timeout is 60 minutes;
   each pass is bounded to 420 s.
-- Caching: `actions/cache@v6.1.0` keeps `~/.gradle/caches` and
-  `~/.gradle/wrapper` keyed on the Gradle files in the `android` job and in the
+- Caching: `actions/cache` (pinned to the full commit SHA of `v6.1.0` in
+  `.github/workflows/native.yml`) keeps `~/.gradle/caches` and
+  `~/.gradle/wrapper` keyed on the Gradle files in the `lint`, `android` and
   `emulator` jobs, and the AVD (`~/.android/avd/*`, `~/.android/adb*`) keyed on
   AVD name, API level and target. On a cache miss a first
   `android-emulator-runner` step boots the AVD once so its quickboot snapshot
@@ -442,8 +445,8 @@ enabled through the usual udev rule for `/dev/kvm`.
 | androidx.test.uiautomator | 2.4.1 |
 | Room / KSP | 2.8.5 / 2.3.16 |
 | Compose UI test (ui-test-junit4 / ui-test-manifest) | from Compose BOM 2026.12.00 (Compose 1.13.1) |
-| GitHub Actions: checkout / setup-java / upload-artifact / cache | v7.0.1 / v6.3.0 / v7.0.2 / v6.1.0 |
-| reactivecircus/android-emulator-runner | v2.38.0 |
+| GitHub Actions: checkout / setup-java / upload-artifact / cache | SHA-pinned: v7.0.1 / v6.3.0 / v7.0.2 / v6.1.0 |
+| reactivecircus/android-emulator-runner | SHA-pinned: v2.38.0 |
 | Emulator package | latest on `stable` (37.3.10.0 for API 26) or `canary` (37.4.4 for API 37), not version-pinned |
 | CI system images | `android-26;google_apis;x86_64`, `android-37.0;google_apis_ps16k;x86_64` |
 
@@ -500,9 +503,10 @@ official 3.1.3 release tarball digest.
   perf server's slideshow is host-side X11; whether the server actually picks
   JPEG for a frame depends on LibVNCClient/TigerVNC heuristics. No real arm64
   phone and no Windows/macOS VNC server have been exercised.
-- The existing `android` and `host-smoke` jobs are unchanged apart from the
-  action version bumps (checkout v7.0.1, setup-java v6.3.0, upload-artifact
-  v7.0.2).
+- The workflow adds a dedicated `lint` job (`:app:lintDebug`), runs
+  `scripts/android-preflight.sh` before Android Gradle jobs, and pins all
+  GitHub Actions to full commit SHAs (workflow execution for these edits is
+  not yet verified on GitHub Actions).
 
 ## Native design
 
