@@ -28,6 +28,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,8 @@ fun ProfileEditorScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    // Credential and private-key entry must never appear in screenshots or recents.
+    SecureScreen()
     val isNew = initial == null || initial.id == 0L
     val key = initial?.id ?: 0L
 
@@ -84,6 +87,14 @@ fun ProfileEditorScreen(
     var keyRemoved by rememberSaveable(key) { mutableStateOf(false) }
     var pendingKeyText by remember(key) { mutableStateOf<String?>(null) }
     var pendingKeyName by remember(key) { mutableStateOf<String?>(null) }
+    // Private-key text lives only for this editing session: dropped on dispose so a
+    // rotation or back navigation does not keep the plaintext reachable.
+    DisposableEffect(key) {
+        onDispose {
+            pendingKeyText = null
+            pendingKeyName = null
+        }
+    }
     var error by rememberSaveable(key) { mutableStateOf<String?>(null) }
 
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -421,6 +432,8 @@ fun ProfileEditorScreen(
                     if (problem != null) {
                         error = problem
                     } else {
+                        val importedKey = pendingKeyText
+                        val importedKeyName = pendingKeyName
                         scope.launch(Dispatchers.IO) {
                             try {
                                 var profile = ConnectionProfile(
@@ -445,7 +458,7 @@ fun ProfileEditorScreen(
                                     sshAuth = sshAuthKey,
                                     sshSavePassword = sshSavePassword,
                                     sshPasswordRef = initial?.sshPasswordRef,
-                                    sshKeyRef = if (pendingKeyText != null) existingKeyRef else keyRef,
+                                    sshKeyRef = if (importedKey != null) existingKeyRef else keyRef,
                                     sshKeyName = keyName,
                                     sshSavePassphrase = sshSavePassphrase,
                                     sshKeyPassphraseRef = initial?.sshKeyPassphraseRef,
@@ -453,9 +466,9 @@ fun ProfileEditorScreen(
                                 )
                                 val id = repository.save(profile)
                                 profile = profile.copy(id = id)
-                                if (pendingKeyText != null) {
+                                if (importedKey != null) {
                                     val ref = SecretsRepository.sshKeyKey(id)
-                                    if (secrets == null || !secrets.put(ref, pendingKeyText!!)) {
+                                    if (secrets == null || !secrets.put(ref, importedKey)) {
                                         withContext(Dispatchers.Main) {
                                             error = "Could not store the SSH key in encrypted storage (device keystore unavailable)."
                                         }
@@ -463,7 +476,7 @@ fun ProfileEditorScreen(
                                     }
                                     profile = profile.copy(
                                         sshKeyRef = ref,
-                                        sshKeyName = pendingKeyName,
+                                        sshKeyName = importedKeyName,
                                         sshKeyPassphraseRef = null,
                                         sshSavePassphrase = false,
                                     )
@@ -489,12 +502,17 @@ fun ProfileEditorScreen(
                                     repository.save(profile)
                                 }
                                 val oldPassphraseRef = initial?.sshKeyPassphraseRef
-                                if (!sshSavePassphrase && pendingKeyText == null && oldPassphraseRef != null && !keyRemoved) {
+                                if (!sshSavePassphrase && importedKey == null && oldPassphraseRef != null && !keyRemoved) {
                                     secrets?.remove(oldPassphraseRef)
                                     profile = profile.copy(sshKeyPassphraseRef = null)
                                     repository.save(profile)
                                 }
-                                withContext(Dispatchers.Main) { onDone() }
+                                withContext(Dispatchers.Main) {
+                                    // Drop the imported key text once it is in encrypted storage.
+                                    pendingKeyText = null
+                                    pendingKeyName = null
+                                    onDone()
+                                }
                             } catch (t: Throwable) {
                                 withContext(Dispatchers.Main) {
                                     error = t.message ?: "Could not save the profile"

@@ -74,6 +74,16 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | `evidence/DV01-R2-test-results.md` | DV-01-R2 per-module test totals and 20× focused repeat |
 | `evidence/DV01-R2-lint-results.md` | DV-01-R2 lint totals, findings, failure-propagation check, CI consistency |
 | `evidence/DV01-R2-apk-verification.md` | DV-01-R2 debug APK metadata, libs, alignment, signature, SHA-256 |
+| `DV03_CP3_IMPLEMENTATION_REPORT.md` | DV-03 CP-3 implementation summary and file inventory |
+| `DV03_CP3_SECRET_LIFETIME.md` | DV-03 CP-3 secret buffer ownership and cleanup model |
+| `DV03_CP3_SCREEN_PRIVACY_POLICY.md` | DV-03 CP-3 FLAG_SECURE policy and ownership registry |
+| `DV03_CP3_TEST_MATRIX.md` | DV-03 CP-3 new JVM/instrumentation test matrix |
+| `DV03_CP3_DEVICE_ACCEPTANCE.md` | DV-03 CP-3 on-device checklist (pending) |
+| `DV03_CP3_EXIT_REVIEW.md` | DV-03 CP-3 exit decision and evidence |
+| `evidence/DV03-build-results.md` | DV-03 CP-3 build verification |
+| `evidence/DV03-test-results.md` | DV-03 CP-3 test totals and repeats |
+| `evidence/DV03-lint-results.md` | DV-03 CP-3 lint totals |
+| `evidence/DV03-apk-verification.md` | DV-03 CP-3 APK checksums, signatures, alignment |
 
 ## How to reproduce the verification (Linux/WSL2)
 
@@ -98,6 +108,6 @@ bash scripts/verify-host.sh --fresh
 
 ## Next step
 
-DV-02 / CP-2 is complete on host and committed locally (see `DV02_IMPLEMENTATION_REPORT.md`, `DV02_EXIT_REVIEW.md`, `DV02_FINAL_VERIFICATION.md`, `evidence/DV02-*.md`); on-device checks are pending a device.
+DV-03 / CP-3 is host qualified (see `DV03_CP3_IMPLEMENTATION_REPORT.md`, `DV03_CP3_EXIT_REVIEW.md`, `DV03_CP3_SECRET_LIFETIME.md`, `DV03_CP3_SCREEN_PRIVACY_POLICY.md`, `DV03_CP3_TEST_MATRIX.md`, `DV03_CP3_DEVICE_ACCEPTANCE.md`, `evidence/DV03-*.md`); on-device checks are pending a device. CP-4 has not started.
 
 [prompts/DV03_IMPLEMENTATION_PROMPT.md](prompts/DV03_IMPLEMENTATION_PROMPT.md) scopes DV-03 / CP-3 and CP-4 (prompt secret handling and screen privacy; downgrade policy, trust vectors, clipboard consent, advisories) and references the risks it closes.

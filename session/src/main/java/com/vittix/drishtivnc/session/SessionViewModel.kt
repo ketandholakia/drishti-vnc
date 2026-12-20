@@ -35,6 +35,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * Copies a caller-owned password buffer and zeroes the source before returning, so the
+ * UI may clear its scratch array immediately while the private copy keeps the secret.
+ */
+internal fun takePasswordBuffer(chars: CharArray): CharArray {
+    val owned = chars.copyOf()
+    chars.fill('\u0000')
+    return owned
+}
+
 /** One redraw request for the renderer; [receivedNanos] stamps the server update. */
 data class FrameInvalidation(
     val rect: Rect,
@@ -290,9 +300,13 @@ class SessionViewModel(
                 ensureAttempt(id)
                 val input = answer as? SshSecretInput
                     ?: throw ConnectFailure(VncErrorKind.SSH_AUTH_FAILED, "SSH password entry was cancelled")
-                password = input.value
-                profile = applySshPasswordSave(profile, input)
-                _profile.value = profile
+                try {
+                    password = input.value
+                    profile = applySshPasswordSave(profile, input)
+                    _profile.value = profile
+                } finally {
+                    input.clear()
+                }
             }
             _secretNotice.value = null
             val sshHost = profile.sshHost.ifBlank { profile.host }
@@ -389,10 +403,14 @@ class SessionViewModel(
                 if (input == null) {
                     SshPassphraseAnswer.Cancelled
                 } else {
-                    profile = runBlocking { applySshPassphraseSave(profile, input) }
-                    _profile.value = profile
-                    passNotice = null
-                    SshPassphraseAnswer.Submitted(input.value, input.save)
+                    try {
+                        profile = runBlocking { applySshPassphraseSave(profile, input) }
+                        _profile.value = profile
+                        passNotice = null
+                        SshPassphraseAnswer.Submitted(input.value, input.save)
+                    } finally {
+                        input.clear()
+                    }
                 }
             },
         )
@@ -755,14 +773,24 @@ class SessionViewModel(
 
     fun submitPassword(password: String, save: Boolean) {
         val id = _passwordPromptId.value ?: return
-        submitPassword(id, password, save)
+        val chars = password.toCharArray()
+        if (!submitPassword(id, chars, save)) chars.fill('\u0000')
     }
 
-    fun submitPassword(promptId: PromptId, password: String, save: Boolean) {
+    /**
+     * Submits [chars] for the active password prompt. Copies the buffer before
+     * returning and always zeroes the caller's array, so the UI may clear its scratch
+     * buffer immediately. On acceptance the private copy is handed to the
+     * [PasswordBroker] (its waiter then owns it); rejected copies are zeroed.
+     */
+    fun submitPassword(promptId: PromptId, chars: CharArray, save: Boolean): Boolean {
         val profile = _profile.value
-        val broker = passwordBroker ?: return
-        if (broker.id != promptId || !broker.acceptsAnswer()) return
-        val chars = password.toCharArray()
+        val broker = passwordBroker
+        if (broker == null || broker.id != promptId || !broker.acceptsAnswer()) {
+            chars.fill('\u0000')
+            return false
+        }
+        val owned = takePasswordBuffer(chars)
         _passwordPromptId.value = null
         if (profile != null && profile.id != 0L && secrets != null) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -770,7 +798,7 @@ class SessionViewModel(
                     var updated = profile
                     if (save) {
                         val ref = SecretsRepository.vncPasswordKey(profile.id)
-                        if (secrets.put(ref, password)) {
+                        if (secrets.put(ref, String(owned))) {
                             updated = profile.copy(saveVncPassword = true, vncPasswordRef = ref)
                         } else {
                             _secretNotice.value = "The password could not be saved in encrypted storage."
@@ -786,12 +814,14 @@ class SessionViewModel(
                     }
                 } catch (_: Throwable) {
                 } finally {
-                    broker.supply(chars)
+                    // Ownership transfers to the broker; it zeroes rejected buffers.
+                    broker.supply(owned)
                 }
             }
         } else {
-            broker.supply(chars)
+            broker.supply(owned)
         }
+        return true
     }
 
     fun cancelPasswordPrompt(promptId: PromptId) {
@@ -838,6 +868,11 @@ class SessionViewModel(
         promptCoordinator.supply(promptId, PromptKind.SSH_PASSWORD, SshSecretInput(password, save))
     }
 
+    /** Takes ownership of [password]; the coordinator zeroes it when rejected or stale. */
+    fun submitSshPassword(promptId: PromptId, password: CharArray, save: Boolean) {
+        promptCoordinator.supply(promptId, PromptKind.SSH_PASSWORD, SshSecretInput(password, save))
+    }
+
     fun submitSshPassword(password: String, save: Boolean) {
         promptCoordinator.pending.value
             ?.takeIf { it.kind == PromptKind.SSH_PASSWORD }
@@ -845,6 +880,11 @@ class SessionViewModel(
     }
 
     fun submitSshPassphrase(promptId: PromptId, passphrase: String, save: Boolean) {
+        promptCoordinator.supply(promptId, PromptKind.SSH_PASSPHRASE, SshSecretInput(passphrase, save))
+    }
+
+    /** Takes ownership of [passphrase]; the coordinator zeroes it when rejected or stale. */
+    fun submitSshPassphrase(promptId: PromptId, passphrase: CharArray, save: Boolean) {
         promptCoordinator.supply(promptId, PromptKind.SSH_PASSPHRASE, SshSecretInput(passphrase, save))
     }
 
@@ -954,6 +994,8 @@ class SessionViewModel(
         _prompt.value = null
         _passwordPromptId.value = null
         _secretNotice.value = null
+        // Release the obsolete broker so a reconnect gets a fresh, isolated latch.
+        passwordBroker = null
     }
 
     override fun onCleared() {

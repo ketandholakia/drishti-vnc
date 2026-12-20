@@ -420,12 +420,19 @@ class VncSession(
     }
 
     override fun onPasswordRequested(): String? {
-        return try {
+        // The returned String cannot be erased (immutable JVM String); the owned
+        // CharArray is always zeroed here, including on exceptional exits.
+        val chars = try {
             onAuthenticationRequired()
-            val chars = passwordProvider()
-            if (chars == null) null else String(chars)
+            passwordProvider()
         } catch (_: Throwable) {
             null
+        }
+        if (chars == null) return null
+        try {
+            return String(chars)
+        } finally {
+            chars.fill('\u0000')
         }
     }
 

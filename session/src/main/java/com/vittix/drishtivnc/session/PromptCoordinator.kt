@@ -51,13 +51,19 @@ class PromptCoordinator(
     /** Resolves the prompt only when both identity and kind match the active prompt. */
     fun supply(id: PromptId, kind: PromptKind, value: Any?): Boolean {
         val broker = synchronized(lock) {
-            val current = active ?: return false
-            if (current.id != id || current.kind != kind) return false
+            val current = active ?: run { value.clearIfSecret(); return false }
+            if (current.id != id || current.kind != kind) {
+                // Stale or mismatched answer: never deliver it; zero secret payloads.
+                value.clearIfSecret()
+                return false
+            }
             active = null
             publish(null)
             current
         }
-        return broker.supply(value)
+        val accepted = broker.supply(value)
+        if (!accepted) value.clearIfSecret()
+        return accepted
     }
 
     /** Cancels only the prompt with the matching identity. */

@@ -17,7 +17,14 @@
   pre { background: #f4f4f4; padding: 8px 10px; border-radius: 4px; overflow-x: auto; }
   .verdict { background: #e7f3ea; border: 1px solid #0a6b2d; border-radius: 6px; padding: 10px 14px; }
   ul { padding-left: 20px; } li { margin: 3px 0; }
-  .hash { word-break: break-all; }
+  .hash { word-break: break-all; overflow-wrap: anywhere; }
+  table.apk { table-layout: fixed; }
+  table.apk th:nth-child(1), table.apk td:nth-child(1) { width: 24%; }
+  table.apk th:nth-child(2), table.apk td:nth-child(2) { width: 15%; }
+  table.apk th:nth-child(3), table.apk td:nth-child(3) { width: 39%; }
+  table.apk th:nth-child(4), table.apk td:nth-child(4) { width: 12%; }
+  table.apk th:nth-child(5), table.apk td:nth-child(5) { width: 10%; }
+  table.apk td { overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -56,7 +63,7 @@
 </table>
 
 <h2>5. APK verification</h2>
-<table>
+<table class="apk">
 <tr><th>Artifact</th><th>Size (bytes)</th><th>SHA-256</th><th>Signature</th><th>16 KB</th></tr>
 <tr><td>app-debug.apk</td><td>49,255,376</td><td class="hash">9ee6e5262e1305e574d263ff86e1733cc00302fb22db37a7a549b38276583761</td><td>verified</td><td>OK</td></tr>
 <tr><td>app-debug-androidTest.apk</td><td>1,336,947</td><td class="hash">a5afd59ec6da92c400c39ecd5aabbc234b578a5e1e5968826a3d00241067a4a4</td><td>verified</td><td>n/a</td></tr>

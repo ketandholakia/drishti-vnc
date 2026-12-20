@@ -32,12 +32,13 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 
 ### DV-RISK-002 — Secrets typed in prompt dialogs are persisted in saved instance state
 - **Category:** Security · **Severity:** P1 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
-- **Affected component:** `app/.../ui/SessionScreen.kt:879,926` (`PasswordPrompt`, `SecretPrompt`)
-- **Description:** Password/passphrase inputs are held in `rememberSaveable`, so they survive rotation and are written into saved instance state.
-- **Impact:** Secrets linger in process memory/system saved state and reappear after recreation.
+- **Affected component:** `app/.../ui/SessionScreen.kt:921,996` (`SecretPrompt`, `PasswordPrompt`)
+- **Description:** Password/passphrase inputs were held in `rememberSaveable`, surviving rotation and saved instance state.
+- **Impact:** Secrets lingered in process memory/system saved state and reappeared after recreation.
 - **Remediation:** Use `remember`; clear state on dismiss; zero `CharArray` on submit; never place secrets in saveable state.
-- **Required tests:** Compose/unit test: secret input is absent from saveable state after recreation and cleared on dismiss; `CharArray` zeroed after `broker.supply`.
-- **Target:** DV-03 (CP-3) · **Status:** Open
+- **CP-3 implementation:** Secret input is request-scoped `remember(promptId)` (non-saveable), cleared on submit/cancel by `DisposableEffect(promptId)` on prompt replacement/timeout/disposal, and submitted as a `CharArray` that the receiver owns and zeroes on rejection/consumption (`SessionViewModel.submitPassword/submitSshPassword/submitSshPassphrase`, `PromptCoordinator.supply`). See `DV03_CP3_SECRET_LIFETIME.md`.
+- **Required tests:** JVM `SecretHygieneTest` (19 cases, includes stale/rejected/timeout/replacement clearing); source-contract `SessionPromptStateContractTest` (no `rememberSaveable` in secret prompts); on-device rotation/saved-state check in `DV03_CP3_DEVICE_ACCEPTANCE.md` (**pending**, no device).
+- **Target:** DV-03 (CP-3) · **Status:** Mitigated (host qualified 2026-12-20) — device verification pending
 
 ### DV-RISK-003 — Clipboard auto-push sends phone clipboard to server on session start and every resume
 - **Category:** Privacy/Security · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -50,12 +51,13 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 
 ### DV-RISK-004 — No FLAG_SECURE; remote screen and secrets visible in recents and screenshots
 - **Category:** Security · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
-- **Affected component:** `app/.../MainActivity.kt`, `SessionScreen`
-- **Description:** No `WindowManager.LayoutParams.FLAG_SECURE`; Android task snapshot captures the session UI; screenshots/screen recording allowed.
+- **Affected component:** `app/.../ui/ScreenPrivacy.kt` (`ScreenPrivacy`, `SecureScreen`), `SessionScreen.kt:102`, `ProfileEditorScreen.kt:66`
+- **Description:** No `WindowManager.LayoutParams.FLAG_SECURE` was set; Android task snapshot captured the session UI; screenshots/screen recording allowed.
 - **Impact:** Remote desktop contents (and any open prompt) visible in task switcher and screen capture.
 - **Remediation:** Set `FLAG_SECURE` on the activity window (optionally only while a session is active).
-- **Required tests:** Instrumented/window test: `FLAG_SECURE` is set while a session is active; manual recents check on a device confirms the snapshot is blank.
-- **Target:** DV-03 (CP-3) · **Status:** Open
+- **CP-3 implementation:** Token-owned `FLAG_SECURE` registry with weak window keys; `SecureScreen()` applied to `SessionScreen` (connecting prompts + remote content) and `ProfileEditorScreen` (credentials/key import); persistent pre-existing flags preserved; nested surfaces keep protection; `secureDialogProperties()` (`SecureFlagPolicy.SecureOn`) for sensitive Compose dialogs. See `DV03_CP3_SCREEN_PRIVACY_POLICY.md`.
+- **Required tests:** JVM `SecureFlagOwnersTest` (8 cases: nested ownership, pre-existing flag preservation, idempotent acquire/release, concurrent access); instrumented `ScreenPrivacyInstrumentedTest` (6 cases, compiled — **device run pending**); manual recents check on a device (**pending**).
+- **Target:** DV-03 (CP-3) · **Status:** Mitigated (host qualified 2026-12-20) — device verification pending
 
 ### DV-RISK-005 — Server-advertised framebuffer size is unbounded
 - **Category:** Robustness/Performance · **Severity:** P2 · **Likelihood:** Low · **Confidence:** High · **Evidence:** CONFIRMED
@@ -163,12 +165,13 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 
 ### DV-RISK-016 — Secret hygiene: CharArray not zeroed and Strings retained
 - **Category:** Memory Hygiene · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
-- **Affected component:** `SessionViewModel.kt` (`submitPassword`), `ProfileEditorScreen.kt` (SSH key text)
-- **Description:** `CharArray` not cleared after `broker.supply`; SSH key plaintext String in Compose state; Kotlin Strings immutable.
-- **Impact:** Reduced secret lifetime in memory.
+- **Affected component:** `session/.../SessionPrompt.kt:39` (`SshSecretInput`), `SessionViewModel.kt:776,861,876,955`, `PromptCoordinator.kt`, `PasswordBroker.kt`, `vnc-core/.../VncSession.kt:422`, `ProfileEditorScreen.kt:94,344,512`
+- **Description:** `CharArray` was not cleared after `broker.supply`; `SshSecretInput` was a data class whose generated `toString` exposed the secret and used an immutable String; SSH key plaintext String lingered in Compose state; Kotlin Strings are immutable.
+- **Impact:** Reduced secret lifetime in memory and potential log/diagnostic exposure via `toString`.
 - **Remediation:** Zero chars after use; clear state on dismiss/save; document String limitation.
-- **Required tests:** Unit test: `CharArray` is zeroed after `broker.supply`; profile editor clears SSH key text state on dismiss/save.
-- **Target:** DV-03 (CP-3) · **Status:** Open
+- **CP-3 implementation:** `SshSecretInput` is backed by a mutable buffer with redacted `toString`, `clear()`, `charsCopy()`, ownership-transferring `takeChars()`; `PromptCoordinator.supply` zeroes rejected/stale/mismatched/closed answers; `SessionViewModel` clears consumed inputs in `finally`, uses `CharArray` submission overloads with separate persistence snapshot, releases the obsolete broker on disconnect; `VncSession.onPasswordRequested` zeroes the provider buffer in `finally`; profile editor clears pending key text on dispose/save. See `DV03_CP3_SECRET_LIFETIME.md`.
+- **Required tests:** JVM `SecretHygieneTest` (19 cases), `PasswordProviderHygieneTest` (5 cases), `SessionPromptStateContractTest` (4 cases); device checks in `DV03_CP3_DEVICE_ACCEPTANCE.md` (**pending**).
+- **Target:** DV-03 (CP-3) · **Status:** Mitigated (host qualified 2026-12-20) — device verification pending
 
 ### DV-RISK-017 — frameLock held during native pixel copy; thumbnail created before socket close
 - **Category:** Performance · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED

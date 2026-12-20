@@ -117,6 +117,10 @@ fun SessionScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    // Connecting sheet, credential prompts and remote content share the session
+    // window; protect it for the whole time this screen is displayed.
+    SecureScreen()
+
     var permissionGranted by remember { mutableStateOf(hasLocalNetworkPermission(context)) }
     var showRationale by rememberSaveable { mutableStateOf(false) }
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
@@ -644,12 +648,12 @@ private fun ConnectingSheet(
     closedInBackground: Boolean,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSubmitPassword: (PromptId, String, Boolean) -> Unit,
+    onSubmitPassword: (PromptId, CharArray, Boolean) -> Unit,
     onCancelPassword: (PromptId) -> Unit,
     onTrustCertificate: (PromptId) -> Unit,
     onRejectCertificate: (PromptId) -> Unit,
-    onSshPasswordSubmit: (PromptId, String, Boolean) -> Unit,
-    onSshPassphraseSubmit: (PromptId, String, Boolean) -> Unit,
+    onSshPasswordSubmit: (PromptId, CharArray, Boolean) -> Unit,
+    onSshPassphraseSubmit: (PromptId, CharArray, Boolean) -> Unit,
     onUnlockSecrets: (PromptId) -> Unit,
     onSkipUnlock: (PromptId) -> Unit,
     onCancelPrompt: (PromptId) -> Unit,
@@ -925,12 +929,17 @@ private fun SecretPrompt(
     saveTag: String,
     submitTag: String,
     cancelTag: String,
-    onSubmit: (PromptId, String, Boolean) -> Unit,
+    onSubmit: (PromptId, CharArray, Boolean) -> Unit,
     onCancel: (PromptId) -> Unit,
 ) {
-    var value by rememberSaveable(promptId) { mutableStateOf("") }
-    var save by rememberSaveable(promptId) { mutableStateOf(defaultSave) }
-    var submitted by rememberSaveable(promptId) { mutableStateOf(false) }
+    // Secret input is request-scoped and deliberately not saveable: rotation or
+    // process-state restore must never bring plaintext credentials back.
+    var value by remember(promptId) { mutableStateOf("") }
+    var save by remember(promptId) { mutableStateOf(defaultSave) }
+    var submitted by remember(promptId) { mutableStateOf(false) }
+    DisposableEffect(promptId) {
+        onDispose { value = "" }
+    }
     Text(title, style = MaterialTheme.typography.titleMedium)
     notice?.let {
         Text(
@@ -962,7 +971,10 @@ private fun SecretPrompt(
             onClick = {
                 if (!submitted) {
                     submitted = true
-                    onSubmit(promptId, value, save)
+                    val chars = value.toCharArray()
+                    onSubmit(promptId, chars, save)
+                    // The receiver owns [chars]; this scratch copy is zeroed here.
+                    chars.fill('\u0000')
                     value = ""
                 }
             },
@@ -971,7 +983,10 @@ private fun SecretPrompt(
         Spacer(Modifier.width(8.dp))
         TextButton(
             enabled = !submitted,
-            onClick = { onCancel(promptId) },
+            onClick = {
+                value = ""
+                onCancel(promptId)
+            },
             modifier = Modifier.testTag(cancelTag),
         ) { Text("Cancel") }
     }
@@ -982,13 +997,17 @@ private fun PasswordPrompt(
     profile: ConnectionProfile,
     promptId: PromptId?,
     secretNotice: String?,
-    onSubmitPassword: (PromptId, String, Boolean) -> Unit,
+    onSubmitPassword: (PromptId, CharArray, Boolean) -> Unit,
     onCancel: (PromptId) -> Unit,
     onBack: () -> Unit,
 ) {
-    var password by rememberSaveable(promptId) { mutableStateOf("") }
-    var save by rememberSaveable(promptId) { mutableStateOf(profile.saveVncPassword) }
-    var submitted by rememberSaveable(promptId) { mutableStateOf(false) }
+    // Request-scoped, non-saveable state; see SecretPrompt.
+    var password by remember(promptId) { mutableStateOf("") }
+    var save by remember(promptId) { mutableStateOf(profile.saveVncPassword) }
+    var submitted by remember(promptId) { mutableStateOf(false) }
+    DisposableEffect(promptId) {
+        onDispose { password = "" }
+    }
     Text("Password required", style = MaterialTheme.typography.titleMedium)
     Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
     secretNotice?.let {
@@ -1022,7 +1041,9 @@ private fun PasswordPrompt(
                 val id = promptId
                 if (id != null && !submitted) {
                     submitted = true
-                    onSubmitPassword(id, password, save)
+                    val chars = password.toCharArray()
+                    onSubmitPassword(id, chars, save)
+                    chars.fill('\u0000')
                     password = ""
                 }
             },
@@ -1032,6 +1053,7 @@ private fun PasswordPrompt(
         TextButton(
             onClick = {
                 val id = promptId
+                password = ""
                 if (id != null) onCancel(id) else onBack()
             },
             modifier = Modifier.testTag("cancelPassword"),
