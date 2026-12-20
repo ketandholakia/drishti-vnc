@@ -32,7 +32,15 @@ class SessionContractsTest {
         assertEquals(controls, received.filterNot { it is VncEvent.FramebufferUpdated })
     }
 
-    private fun nativeSource() = File("..", "native/src/vnc_jni.c").readText()
+    private fun nativeSource(): String {
+        var dir: File? = File("").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, "native/src/vnc_jni.c")
+            if (candidate.isFile) return candidate.readText()
+            dir = dir.parentFile
+        }
+        error("native/src/vnc_jni.c not found from ${File("").absolutePath}")
+    }
 
     // DV01-J01, DV01-J02, DV01-J06, DV01-J07
     @Test

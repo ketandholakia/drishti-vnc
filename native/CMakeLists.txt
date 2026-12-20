@@ -8,6 +8,11 @@ include(ExternalProject)
 include(ProcessorCount)
 include(versions.cmake)
 ProcessorCount(NPROC)
+if(DEFINED ENV{CMAKE_BUILD_PARALLEL_LEVEL} AND NOT "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" STREQUAL "")
+  set(BUILD_JOBS "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")
+else()
+  set(BUILD_JOBS ${NPROC})
+endif()
 
 if(CMAKE_HOST_WIN32)
   message(FATAL_ERROR "OpenSSL needs a Unix-like host. Build on Linux, macOS or WSL2.")
@@ -58,7 +63,7 @@ ExternalProject_Add(openssl_ext
   CONFIGURE_COMMAND ${OPENSSL_ENV} perl ./Configure ${OPENSSL_TARGET} ${OPENSSL_EXTRA}
     no-shared no-module no-tests no-apps no-docs no-engine -fPIC
     --prefix=${DEPS} --libdir=lib --openssldir=${DEPS}/ssl
-  BUILD_COMMAND ${OPENSSL_ENV} make -j${NPROC} build_libs
+  BUILD_COMMAND ${OPENSSL_ENV} make -j${BUILD_JOBS} build_libs
   INSTALL_COMMAND ${OPENSSL_ENV} make install_dev
   BUILD_BYPRODUCTS ${DEPS}/lib/libssl.a ${DEPS}/lib/libcrypto.a)
 
@@ -92,7 +97,7 @@ ExternalProject_Add(libvnc_ext
     -DWITH_LIBSSHTUNNEL=OFF -DWITH_SYSTEMD=OFF -DWITH_FFMPEG=OFF -DWITH_XCB=OFF
     -DWITH_WEBSOCKETS=OFF -DWITH_TIGHTVNC_FILETRANSFER=OFF
     -DWITH_EXAMPLES=OFF -DWITH_TESTS=OFF
-  BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target vncclient --parallel ${NPROC}
+  BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target vncclient --parallel ${BUILD_JOBS}
   INSTALL_COMMAND ${CMAKE_COMMAND} -E copy_directory <SOURCE_DIR>/include/rfb ${DEPS}/include/rfb
     COMMAND ${CMAKE_COMMAND} -E copy <BINARY_DIR>/include/rfb/rfbconfig.h ${DEPS}/include/rfb/rfbconfig.h
     COMMAND ${CMAKE_COMMAND} -E copy <BINARY_DIR>/libvncclient.a ${DEPS}/lib/libvncclient.a

@@ -251,7 +251,9 @@ class SessionEventsTest {
         repeat(100) { route.offer(VncEvent.Error(VncErrorKind.UNKNOWN, "err-$it")) }
         route.offer(VncEvent.Disconnected)
 
-        val maxExpected = 1 + 1 + 1 + 2 + SessionEvents.MAX_QUEUED_ERRORS + 1
+        // 1 Connected + 1 Disconnected + 1 SecurityChanged + 1 ServerCutText + 1 DesktopResized
+        // + 2 FramebufferUpdated (one on each side of a resize) + MAX_QUEUED_ERRORS errors.
+        val maxExpected = 1 + 1 + 1 + 1 + 1 + 2 + SessionEvents.MAX_QUEUED_ERRORS
         assertTrue("Queue exceeded bound: ${route.pendingCount()} > $maxExpected", route.pendingCount() <= maxExpected)
         gate.complete(Unit)
         route.close()
@@ -261,8 +263,10 @@ class SessionEventsTest {
         assertEquals(VncEvent.Disconnected, collected.last())
         assertEquals(VncEvent.ServerCutText("clip-99"), collected.filterIsInstance<VncEvent.ServerCutText>().single())
         assertEquals(VncEvent.DesktopResized(899, 600), collected.filterIsInstance<VncEvent.DesktopResized>().single())
-        assertEquals(SessionEvents.MAX_QUEUED_ERRORS, collected.filterIsInstance<VncEvent.Error>().size)
-        assertEquals("err-0", collected.filterIsInstance<VncEvent.Error>().first().message)
+        val errors = collected.filterIsInstance<VncEvent.Error>()
+        assertEquals(SessionEvents.MAX_QUEUED_ERRORS, errors.size)
+        assertEquals("err-0", errors.first().message)
+        assertEquals("err-99", errors.last().message)
     }
 
     // DV01-E15
@@ -389,6 +393,123 @@ class SessionEventsTest {
             listOf(VncEvent.ServerCutText("payload-999"), VncEvent.Disconnected),
             received,
         )
+    }
+
+    // DV01-R2-E01
+    @Test
+    fun hundredThousandResizeEventsStayBounded() = runBlocking {
+        val route = SessionEvents()
+        repeat(100_000) { route.offer(VncEvent.DesktopResized(640 + it, 480)) }
+        assertEquals(1, route.pendingCount())
+        route.close()
+        val received = route.events.toList()
+        assertEquals(listOf<VncEvent>(VncEvent.DesktopResized(640 + 99_999, 480)), received)
+        assertFalse(route.isFramePending())
+    }
+
+    // DV01-R2-E02
+    @Test
+    fun errorSaturationPreservesRootCauseAndLatestError() = runBlocking {
+        val route = SessionEvents()
+        repeat(20) { route.offer(VncEvent.Error(VncErrorKind.UNKNOWN, "err-$it")) }
+        assertEquals(SessionEvents.MAX_QUEUED_ERRORS, route.pendingCount())
+        route.close()
+        val errors = route.events.toList().filterIsInstance<VncEvent.Error>()
+        assertEquals(SessionEvents.MAX_QUEUED_ERRORS, errors.size)
+        assertEquals("err-0", errors.first().message)
+        assertEquals("err-1", errors[1].message)
+        assertEquals("err-14", errors[SessionEvents.MAX_QUEUED_ERRORS - 2].message)
+        assertEquals("err-19", errors.last().message)
+    }
+
+    // DV01-R2-E03
+    @Test
+    fun errorsSaturatedThenDisconnectedPreservesTerminalOrder() = runBlocking {
+        val route = SessionEvents()
+        repeat(32) { route.offer(VncEvent.Error(VncErrorKind.PROTOCOL, "e-$it")) }
+        assertTrue(route.offer(VncEvent.Disconnected))
+        route.close()
+        val received = route.events.toList()
+        assertEquals(SessionEvents.MAX_QUEUED_ERRORS + 1, received.size)
+        val errors = received.dropLast(1).filterIsInstance<VncEvent.Error>()
+        assertEquals("e-0", errors.first().message)
+        assertEquals("e-31", errors.last().message)
+        assertEquals(VncEvent.Disconnected, received.last())
+    }
+
+    // DV01-R2-E04
+    @Test
+    fun duplicateErrorCallbacksStayBounded() = runBlocking {
+        val route = SessionEvents()
+        val duplicate = VncEvent.Error(VncErrorKind.UNKNOWN, "same")
+        val accepted = (0 until 100).count { route.offer(duplicate) }
+        assertEquals(SessionEvents.MAX_QUEUED_ERRORS, route.pendingCount())
+        assertTrue(accepted >= SessionEvents.MAX_QUEUED_ERRORS)
+        route.close()
+        val errors = route.events.toList()
+        assertEquals(SessionEvents.MAX_QUEUED_ERRORS, errors.size)
+        assertTrue(errors.all { it == duplicate })
+    }
+
+    // DV01-R2-E05
+    @Test
+    fun resizeReplacementKeepsPostResizeFrameDeliverable() = runBlocking {
+        val route = SessionEvents()
+        assertTrue(route.offer(VncEvent.Connected))
+        assertTrue(route.offer(frame(1L)))
+        assertTrue(route.offer(VncEvent.DesktopResized(800, 600)))
+        assertTrue(route.offer(frame(2L)))
+        assertTrue(route.offer(VncEvent.DesktopResized(1024, 768)))
+        assertTrue(route.offer(frame(3L)))
+        assertEquals(3, route.pendingCount())
+        assertTrue(route.isFramePending())
+        route.close()
+        val received = route.events.toList()
+        assertEquals(3, received.size)
+        assertEquals(VncEvent.Connected, received[0])
+        assertEquals(VncEvent.DesktopResized(1024, 768), received[1])
+        assertEquals(3L, (received[2] as VncEvent.FramebufferUpdated).receivedNanos)
+        assertFalse(route.isFramePending())
+    }
+
+    // DV01-R2-E06
+    @Test
+    fun producerDoesNotBlockWhenCollectorIsCancelled() = runBlocking {
+        val route = SessionEvents()
+        val firstSeen = CompletableDeferred<Unit>()
+        val collector = launch(Dispatchers.Default) {
+            route.events.collect { event ->
+                if (event is VncEvent.FramebufferUpdated) {
+                    firstSeen.complete(Unit)
+                    CompletableDeferred<Unit>().await()
+                }
+            }
+        }
+        assertTrue(route.offer(frame(1L)))
+        firstSeen.await()
+        collector.cancel()
+        collector.join()
+
+        val producerDone = CountDownLatch(1)
+        val producerFailure = AtomicInteger(0)
+        thread(start = true) {
+            try {
+                repeat(100_000) { route.offer(frame(it.toLong())) }
+                route.offer(VncEvent.Error(VncErrorKind.PROTOCOL, "terminal"))
+                route.offer(VncEvent.Disconnected)
+            } catch (_: Throwable) {
+                producerFailure.incrementAndGet()
+            } finally {
+                producerDone.countDown()
+            }
+        }
+        assertTrue("Producer blocked after collector cancellation", producerDone.await(10, TimeUnit.SECONDS))
+        assertEquals(0, producerFailure.get())
+        route.close()
+        val received = route.events.toList()
+        assertEquals(1, received.count { it is VncEvent.FramebufferUpdated })
+        assertTrue(received.any { it is VncEvent.Error && it.message == "terminal" })
+        assertEquals(VncEvent.Disconnected, received.last())
     }
 
     // DV01-E23

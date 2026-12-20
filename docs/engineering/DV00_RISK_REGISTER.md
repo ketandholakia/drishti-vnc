@@ -27,7 +27,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** A burst of >64 frame events before the collector drains can evict a terminal event; UI can stay in Connecting/Running without error.
 - **Remediation:** Separate non-dropping terminal path from frame notifications; add a unit test with >64 frame events + one Error.
 - **Required tests:** Unit test in `vnc-core`: emit >64 `FramebufferUpdated` events followed by `Error` and `Disconnected`; the collector must always receive the terminal events.
-- **Target:** DV-01 (CP-1) · **Status:** Open
+- **Target:** DV-01 (CP-1) · **Status:** Closed (DV-01-R2, 2026-12-20)
+- **R2 evidence:** `SessionEvents` no longer shares a dropping path with frame updates; worst-case queue bound 23. `SessionEventsTest` (26 tests) passes in the full suite and in 20/20 repeated focused runs; see `DV01_R2_EVENT_REVIEW.md` and `evidence/DV01-R2-test-results.md`.
 
 ### DV-RISK-002 — Secrets typed in prompt dialogs are persisted in saved instance state
 - **Category:** Security · **Severity:** P1 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -90,7 +91,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Misclassified errors after any one-sided edit.
 - **Remediation:** Single source of truth or a test asserting each numeric value.
 - **Required tests:** JVM contract test asserting every `VncErrorKind` ordinal equals its `DVNC_ERR_*` value parsed from `native/src/vnc_jni.c`.
-- **Target:** DV-01 (CP-1) · **Status:** Open
+- **Target:** DV-01 (CP-1) · **Status:** Closed (DV-01-R2, 2026-12-20)
+- **R2 evidence:** `SessionContractsTest` (6 tests, passing) asserts every `VncErrorKind` ordinal against `native/src/vnc_jni.c` `DVNC_ERR_*` and the callback descriptor wiring; see `evidence/DV01-R2-test-results.md`.
 
 ### DV-RISK-009 — Accessibility: small targets, 11 sp labels, no roles, hardcoded strings
 - **Category:** Accessibility · **Severity:** P1 · **Likelihood:** High · **Confidence:** High (static); runtime conformance unverified · **Evidence:** CONFIRMED (code) / runtime unverified
@@ -108,7 +110,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Regressions/security supply-chain drift go unnoticed.
 - **Remediation:** Add lint job, pin actions by commit SHA, enable Gradle dependency verification.
 - **Required tests:** CI lint job fails on a synthetic lint violation; workflow check that every action is pinned to a commit SHA; dependency verification enabled.
-- **Target:** DV-01 (CP-0) · **Status:** Open
+- **Target:** DV-01 (CP-0) · **Status:** Partially Mitigated (DV-01-R2, 2026-12-20)
+- **R2 evidence:** GitHub Actions pinned to commit SHAs, `lint` job present, `:app:lintDebug` + library `lintDebug` pass with 0 errors, and a synthetic lint violation aborts the build (see `evidence/DV01-R2-lint-results.md`). Still open: `gradle/verification-metadata.xml` dependency verification is not yet enabled.
 
 ### DV-RISK-011 — No JVM unit tests for session orchestration; test execution blocked on this host
 - **Category:** Testing · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** Medium · **Evidence:** PARTIALLY VERIFIED
@@ -117,7 +120,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Orchestration/lifecycle regressions not caught fast.
 - **Remediation:** Add JVM/Robolectric tests for orchestration; run suite on provisioned host/CI.
 - **Required tests:** First provisioned run of the 75 JVM tests recorded; new JVM/Robolectric tests for session orchestration added in DV-04.
-- **Target:** DV-01 (CP-0, run) / DV-04 (tests) · **Status:** Open
+- **Target:** DV-01 (CP-0, run) / DV-04 (tests) · **Status:** Partially Mitigated (DV-01-R2, 2026-12-20)
+- **R2 evidence:** Host execution unblocked on Linux/WSL2: 107/107 JVM tests pass (baseline 101/101 plus 6 new `SessionEventsTest` cases); see `evidence/DV01-R2-test-results.md`. Still open: orchestration tests for `SessionViewModel`/`VncSession` in DV-04.
 
 ### DV-RISK-012 — README status and feature description are stale
 - **Category:** Documentation · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
@@ -126,7 +130,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Misleads users/contributors and security reviewers.
 - **Remediation:** Update status/feature/limitation sections to match the code.
 - **Required tests:** Documentation review: README status, features and limitations match `DV00_FEATURE_MATRIX.md`.
-- **Target:** DV-01 (CP-0) · **Status:** Open
+- **Target:** DV-01 (CP-0) · **Status:** Closed (DV-01-R2, 2026-12-20)
+- **R2 evidence:** `README.md` status and feature list were rewritten in CP-0 to describe plain VNC, VeNCrypt/TLS, SSH and encrypted secrets, and the Linux/WSL2 build and verification commands; reviewed in DV-01-R2.
 
 ### DV-RISK-013 — No release/signing workflow, CHANGELOG or versioning policy
 - **Category:** Release · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
@@ -144,7 +149,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Blocked builds for new contributors/hosts (as observed here).
 - **Remediation:** Gradle preflight check with actionable messages + bootstrap script.
 - **Required tests:** Gradle preflight test: a host missing the SDK platform, NDK or CMake fails with an actionable message naming the missing package.
-- **Target:** DV-01 (CP-0) · **Status:** Open
+- **Target:** DV-01 (CP-0) · **Status:** Partially Mitigated (DV-01-R2, 2026-12-20)
+- **R2 evidence:** `scripts/android-preflight.sh` exists and is invoked by the CI lint/build jobs; README documents the Linux/WSL2 prerequisites; a provisioned host passes preflight (see `evidence/DV01-R2-environment.md`). Still open: a Gradle preflight task with an actionable missing-package test.
 
 ### DV-RISK-015 — No automatic reconnect or connection history; 30 s background grace terminates session
 - **Category:** UX/Reliability · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
@@ -234,7 +240,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Baseline is static-only; CI green status is unverified.
 - **Remediation:** Run the recorded command set on a provisioned Linux/WSL2 host or GitHub Actions; attach results.
 - **Required tests:** Provisioned run of the recorded verification command set with results attached under `docs/engineering/evidence/`.
-- **Target:** DV-01 (CP-0) · **Status:** Open
+- **Target:** DV-01 (CP-0) · **Status:** Closed (DV-01-R2, 2026-12-20)
+- **R2 evidence:** Provisioned Ubuntu 24.04/WSL2 host (WSL2 kernel 6.18.58.1, Android SDK 37.1, NDK 29.0.14206865): preflight, 3-ABI native build, 107/107 JVM tests, 20/20 repeated focused runs, lint (0 errors) and debug APK verification all recorded under `docs/engineering/evidence/`. Device/emulator tests remain BLOCKED (no device attached), tracked separately in the R2 exit review.
 
 ### DV-RISK-025 — Late prompt answer after timeout can be consumed by the next request
 - **Category:** Session Reliability · **Severity:** P2 · **Likelihood:** Low · **Confidence:** High · **Evidence:** CONFIRMED

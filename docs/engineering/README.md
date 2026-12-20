@@ -40,7 +40,14 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV00_RISK_REGISTER.md](DV00_RISK_REGISTER.md) | Centralised DV-RISK-001 … DV-RISK-025 register |
 | [DV00_DEVELOPMENT_ROADMAP.md](DV00_DEVELOPMENT_ROADMAP.md) | Dependency-aware implementation roadmap and checkpoints |
 | [DV00_EXIT_REVIEW.md](DV00_EXIT_REVIEW.md) | DV-00 exit checklist (sections A–O) |
-| [prompts/DV01_IMPLEMENTATION_PROMPT.md](prompts/DV01_IMPLEMENTATION_PROMPT.md) | Self-contained prompt for the next checkpoint (DV-01) |
+| [prompts/DV01_IMPLEMENTATION_PROMPT.md](prompts/DV01_IMPLEMENTATION_PROMPT.md) | Self-contained prompt for DV-01 (CP-0 / CP-1) |
+| [DV01_R2_ENVIRONMENT_REPORT.md](DV01_R2_ENVIRONMENT_REPORT.md) | DV-01-R2 Linux/WSL2 environment qualification |
+| [DV01_R2_BUILD_QUALIFICATION.md](DV01_R2_BUILD_QUALIFICATION.md) | DV-01-R2 build/test/lint/APK qualification matrix |
+| [DV01_R2_IMPLEMENTATION_REPORT.md](DV01_R2_IMPLEMENTATION_REPORT.md) | DV-01-R2 code, test and documentation changes |
+| [DV01_R2_EVENT_REVIEW.md](DV01_R2_EVENT_REVIEW.md) | DV-01-R2 session event delivery review (bounded, ordered, terminal-safe queue) |
+| [DV01_R2_EXIT_REVIEW.md](DV01_R2_EXIT_REVIEW.md) | DV-01-R2 checkpoint decision and manual smoke checklist |
+| [DV01_R3_FINAL_VERIFICATION.md](DV01_R3_FINAL_VERIFICATION.md) | DV-01-R3 final evidence verification, APK/device results and local checkpoint commit |
+| [prompts/DV02_IMPLEMENTATION_PROMPT.md](prompts/DV02_IMPLEMENTATION_PROMPT.md) | Self-contained prompt for the next checkpoint (DV-02 / CP-2) |
 
 ## Supporting data
 
@@ -57,21 +64,28 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | `evidence/test-results.md` | Test discovery and execution status |
 | `evidence/lint-results.md` | Automated lint status + manual static sweep |
 | `evidence/verification-commands.md` | Ordered list of every command run |
+| `evidence/DV01-R2-environment.md` | DV-01-R2 host, toolchain and preflight evidence |
+| `evidence/DV01-R2-native-build.md` | DV-01-R2 3-ABI native superbuild evidence |
+| `evidence/DV01-R2-build-results.md` | DV-01-R2 command results table |
+| `evidence/DV01-R2-test-results.md` | DV-01-R2 per-module test totals and 20× focused repeat |
+| `evidence/DV01-R2-lint-results.md` | DV-01-R2 lint totals, findings, failure-propagation check, CI consistency |
+| `evidence/DV01-R2-apk-verification.md` | DV-01-R2 debug APK metadata, libs, alignment, signature, SHA-256 |
 
-## How to reproduce the baseline
+## How to reproduce the verification (Linux/WSL2)
+
+Needs JDK 17, Android SDK `platforms;android-37.1`, `build-tools;36.0.0`, NDK `29.0.14206865`, CMake `3.22.1`, Ninja, NASM.
 
 ```bash
-# Baseline (command-scoped safe.directory only)
-git -c safe.directory=D:/github/drishti-vnc status --short
-git -c safe.directory=D:/github/drishti-vnc log -1 --format='%H %ci %s'
-
-# Verification (needs Linux/WSL2 + SDK platforms;android-37.1, ndk;29.0.14206865, cmake;3.22.1, JDK 17)
-./gradlew :app:assembleDebug :app:assembleRelease \
-          :vnc-core:testDebugUnitTest :session:testDebugUnitTest \
-          :data:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug
-bash scripts/check-16kb.sh
+git rev-parse --show-toplevel
+bash scripts/android-preflight.sh
+bash scripts/run-gradle.sh --no-daemon :vnc-core:testDebugUnitTest :session:testDebugUnitTest \
+  :data:testDebugUnitTest :app:testDebugUnitTest
+bash scripts/run-gradle.sh --no-daemon :app:lintDebug :vnc-core:lintDebug :data:lintDebug :session:lintDebug
+CMAKE_BUILD_PARALLEL_LEVEL=2 bash scripts/build-native.sh
+bash scripts/run-gradle.sh --no-daemon :app:assembleDebug
+bash scripts/check-16kb.sh app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## Next step
 
-[prompts/DV01_IMPLEMENTATION_PROMPT.md](prompts/DV01_IMPLEMENTATION_PROMPT.md) scopes the first implementation phase (verification unblock + event-delivery and JNI contract hardening) and references the risks it closes.
+[prompts/DV02_IMPLEMENTATION_PROMPT.md](prompts/DV02_IMPLEMENTATION_PROMPT.md) scopes DV-02 / CP-2 (prompt answer identity and bounded SSH passphrase retries) and references the risks it closes.

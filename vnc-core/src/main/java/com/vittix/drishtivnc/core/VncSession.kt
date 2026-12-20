@@ -460,8 +460,9 @@ class VncSession(
  *   - [VncEvent.SecurityChanged]: at most 1 pending (latest wins).
  *   - [VncEvent.Connected]: at most 1 pending.
  *   - [VncEvent.Disconnected]: at most 1 pending (never dropped while open).
- *   - [VncEvent.Error]: first [MAX_QUEUED_ERRORS] retained so the root-cause error reaches
- *     [SessionStateMachine.fail]; excess errors are dropped once saturated.
+ *   - [VncEvent.Error]: the first [MAX_QUEUED_ERRORS] - 1 errors are retained so the
+ *     root-cause error reaches [SessionStateMachine.fail]; the last slot always holds the
+ *     most recent error, so a terminal failure is not lost after early diagnostics.
  * - [framePending] is updated atomically with queue insertion/removal, so closed/failed
  *   offers or collector cancellation cannot leave it stuck.
  */
@@ -532,9 +533,13 @@ internal class SessionEvents {
                     queue.addLast(event)
                 }
                 is VncEvent.Error -> {
-                    if (queuedErrorCount >= MAX_QUEUED_ERRORS) return false
-                    queuedErrorCount++
-                    queue.addLast(event)
+                    if (queuedErrorCount >= MAX_QUEUED_ERRORS) {
+                        val lastErrorIndex = queue.indexOfLast { it is VncEvent.Error }
+                        if (lastErrorIndex >= 0) queue[lastErrorIndex] = event
+                    } else {
+                        queuedErrorCount++
+                        queue.addLast(event)
+                    }
                 }
             }
             wake.trySend(Unit)
