@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DV-02 Final Verification Report — Drishti VNC</title>
+<style>
+  @page { size: A4; margin: 18mm; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1a1a; max-width: 800px; margin: 0 auto; line-height: 1.5; font-size: 13px; }
+  h1 { font-size: 22px; margin-bottom: 2px; }
+  h2 { font-size: 16px; border-bottom: 2px solid #2d5f8a; padding-bottom: 3px; margin-top: 26px; }
+  .meta { color: #555; font-size: 12px; margin-bottom: 16px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+  th, td { border: 1px solid #c8c8c8; padding: 5px 8px; text-align: left; font-size: 12px; }
+  th { background: #eef3f8; }
+  .pass { color: #0a6b2d; font-weight: 600; }
+  code, pre { font-family: "SF Mono", Consolas, monospace; font-size: 11.5px; }
+  pre { background: #f4f4f4; padding: 8px 10px; border-radius: 4px; overflow-x: auto; }
+  .verdict { background: #e7f3ea; border: 1px solid #0a6b2d; border-radius: 6px; padding: 10px 14px; }
+  ul { padding-left: 20px; } li { margin: 3px 0; }
+  .hash { word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>DV-02 Final Verification Report</h1>
+<div class="meta">Drishti VNC &middot; CP-2 (prompt identity and SSH passphrase attempt limits) &middot; Date: 2026-12-20 &middot; Branch <code>main</code>, base <code>f385def9431f9745dc6d2c798fbee66f184d004c</code></div>
+
+<div class="verdict">
+<strong>Verdict: HOST QUALIFIED — PASS.</strong> Verification command <code>bash scripts/verify-host.sh --fresh</code> exited <span class="pass">0</span> (<code>VERIFY-HOST: PASS</code>). Device qualification remains pending (no device attached).
+</div>
+
+<h2>1. Verification command</h2>
+<pre>bash scripts/verify-host.sh --fresh   # exit code 0</pre>
+<p>Reused script: <code>scripts/verify-host.sh</code> — resolves the repo root with <code>git rev-parse</code>, runs <code>scripts/android-preflight.sh</code>, all four Gradle JVM test suites (with <code>--rerun-tasks</code> under <code>--fresh</code>), Android lint for <code>app</code>/<code>vnc-core</code>/<code>data</code>/<code>session</code>, assembles debug and instrumentation APKs, parses JUnit XML for exact totals, reports APK SHA-256 checksums, verifies signatures with <code>apksigner</code>, checks 16&nbsp;KB ELF alignment via <code>scripts/check-16kb.sh</code>, uses <code>--max-workers=2</code>, and exits nonzero on any mandatory failure.</p>
+
+<h2>2. JVM test results</h2>
+<table>
+<tr><th>Module</th><th>Tests</th><th>Failures</th><th>Errors</th><th>Skipped</th></tr>
+<tr><td>vnc-core</td><td>52</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>session</td><td>58</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>data</td><td>19</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>app</td><td>15</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>144</strong></td><td><strong>0</strong></td><td><strong>0</strong></td><td><strong>0</strong></td></tr>
+</table>
+<p>The 52 vnc-core tests include the six tests restored from <code>896c6f2</code> during DV-01 reconciliation (commit <code>f385def</code>); they are preserved in the committed baseline.</p>
+
+<h2>3. Repeated focused runs</h2>
+<ul>
+<li>Historical DV-02 evidence: 10/10 focused <code>:session:testDebugUnitTest --rerun</code> runs exit 0 (580 executions, 0 failures).</li>
+<li>New on final source: 10/10 runs exit 0, 58 tests per run — 580 executions, 0 failures/errors/skipped.</li>
+</ul>
+
+<h2>4. Lint</h2>
+<table>
+<tr><th>Errors</th><th>Warnings</th><th>Hints</th></tr>
+<tr><td>0</td><td>9</td><td>2</td></tr>
+</table>
+
+<h2>5. APK verification</h2>
+<table>
+<tr><th>Artifact</th><th>Size (bytes)</th><th>SHA-256</th><th>Signature</th><th>16 KB</th></tr>
+<tr><td>app-debug.apk</td><td>49,255,376</td><td class="hash">9ee6e5262e1305e574d263ff86e1733cc00302fb22db37a7a549b38276583761</td><td>verified</td><td>OK</td></tr>
+<tr><td>app-debug-androidTest.apk</td><td>1,336,947</td><td class="hash">a5afd59ec6da92c400c39ecd5aabbc234b578a5e1e5968826a3d00241067a4a4</td><td>verified</td><td>n/a</td></tr>
+</table>
+<p>Previously inconclusive checks (JUnit XML totals; APK signature and 16&nbsp;KB alignment) are now explicit steps inside <code>scripts/verify-host.sh</code> and ran with exit 0 on the final tree.</p>
+
+<h2>6. Risk register consistency and docs</h2>
+<ul>
+<li>DV-RISK-022 and DV-RISK-025: <strong>Closed</strong> in <code>DV00_RISK_REGISTER.md</code> and <code>inventory/risks.csv</code> (CSV parses 14 columns × 25 rows).</li>
+<li>Link check across <code>docs/engineering</code>: 0 broken links; <code>git diff --check</code> clean.</li>
+<li>Committed documentation: <code>DV02_FINAL_VERIFICATION.md</code>, <code>DV02_IMPLEMENTATION_REPORT.md</code>, <code>DV02_EXIT_REVIEW.md</code>, <code>evidence/DV02-*.md</code>, <code>prompts/DV03_IMPLEMENTATION_PROMPT.md</code>.</li>
+</ul>
+
+<h2>7. Local checkpoint commit</h2>
+<pre>52171a6b65b386f7a434e72267d602638a3305ae
+fix(session): enforce prompt identity and SSH passphrase attempt limits
+25 files changed, 2018 insertions(+), 278 deletions(-)</pre>
+<p>Final <code>git status --short</code>: clean. Not pushed.</p>
+
+<h2>8. Remaining device qualification requirements</h2>
+<ul>
+<li>Timed-out prompt answers never auto-submitted to the next prompt.</li>
+<li>Three incorrect SSH key passphrases fail with the exhaustion message; no fourth prompt.</li>
+<li>Cancelling the passphrase prompt ends the connection with the cancellation message.</li>
+<li>Rotation during a prompt keeps prompt identity/kind correct; the response still resolves it.</li>
+<li><code>:app:connectedDebugAndroidTest</code> on a connected device.</li>
+</ul>
+
+<h2>9. DV-03 scope (not started)</h2>
+<p><strong>CP-3</strong> (DV-RISK-002, 004, 016): replace <code>rememberSaveable</code> with <code>remember</code> in <code>PasswordPrompt</code>/<code>SecretPrompt</code>, clear state on dismiss/answer, zero <code>CharArray</code> after <code>broker.supply</code>, document Kotlin <code>String</code> limits, set <code>FLAG_SECURE</code> while a session is active; tests for cleared/absent saved state and the window flag.</p>
+<p><strong>CP-4</strong> (DV-RISK-003, 019, 020, 021): one-time confirmation before plain-VNC fallback under <code>PREFER_ENCRYPTED</code> (or stricter <code>ENCRYPTED_ONLY</code> default); RFC 6125 hostname/chain test vectors (IDN, IPv4/IPv6 SAN, wildcards, CN fallback, expired chain); explicit per-transfer/per-session clipboard consent; scheduled CVE advisory review and patch-provenance note for <code>native/versions.cmake</code>.</p>
+<p><strong>Dependencies:</strong> DV-02 (committed) and DV-01 CP-0. <strong>Blocker:</strong> instrumented/on-device checks require a device or emulator.</p>
+</body>
+</html>
