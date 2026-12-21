@@ -138,6 +138,7 @@ class SessionViewModel internal constructor(
 
     private val attempt = AtomicLong(0)
     private val tunnelLock = Any()
+    private val releaseLock = Any()
     private var activeTunnel: SshTunnel? = null
 
     private class ConnectFailure(val kind: VncErrorKind, message: String) : Exception(message)
@@ -1016,10 +1017,13 @@ class SessionViewModel internal constructor(
     }
 
     private fun releaseSession(session: VncSession?) {
-        jobs.forEach { it.cancel() }
-        jobs = emptyList()
-        if (session != null && session === _activeSession.value) {
+        if (session == null) return
+        synchronized(releaseLock) {
+            // Stop accepting input and ignore stale callbacks before any heavy work.
+            if (session !== _activeSession.value) return
             _activeSession.value = null
+            jobs.forEach { it.cancel() }
+            jobs = emptyList()
             _invalidation.value = null
             passwordBroker?.let { broker ->
                 passwordBroker = null
@@ -1032,13 +1036,15 @@ class SessionViewModel internal constructor(
             val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
             val profile = _profile.value
             val hadFrame = sessionHadFrame
-            val thumb = if (hadFrame) session.makeThumbnailPng() else null
+            sessionHadFrame = false
+            // Thumbnail capture, native shutdown, socket close and persistence
+            // all run off Main in the archiver, in that order.
             archiver.archive(
                 profile = profile,
                 hadFrame = hadFrame,
-                thumbnail = thumb,
                 closeSession = { session.close() },
                 closeTunnel = { tunnel?.close() },
+                captureThumbnailDeferred = { session.prepareThumbnailEncoder() },
             )
         }
     }

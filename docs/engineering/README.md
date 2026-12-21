@@ -64,7 +64,22 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV04_CP6_IMPLEMENTATION_REPORT.md](DV04_CP6_IMPLEMENTATION_REPORT.md) | DV-04 CP-6 implementation: collaborators, JNI split, Room schema export/migration test |
 | [DV04_CP6_EXIT_REVIEW.md](DV04_CP6_EXIT_REVIEW.md) | DV-04 CP-6 checkpoint decision and pending device checks |
 | [DV04_CP6_R1_EXIT_REVIEW.md](DV04_CP6_R1_EXIT_REVIEW.md) | DV-04 CP-6-R1 corrective pass: comment-aware scanner, Room-open migration tests, SessionViewModel orchestration tests, verification lock |
+| [DV05_CP7_IMPLEMENTATION_REPORT.md](DV05_CP7_IMPLEMENTATION_REPORT.md) | DV-05 CP-7 implementation: framebuffer limits, allocation safety, teardown order |
+| [DV05_CP7_FRAMEBUFFER_LIMITS.md](DV05_CP7_FRAMEBUFFER_LIMITS.md) | Framebuffer limit policy and parity contract |
+| [DV05_CP7_MEMORY_BUDGET.md](DV05_CP7_MEMORY_BUDGET.md) | Theoretical memory budgets and allocation ordering |
+| [DV05_CP7_FRAME_SYNCHRONIZATION.md](DV05_CP7_FRAME_SYNCHRONIZATION.md) | frameLock scope and rendering synchronization |
+| [DV05_CP7_TEARDOWN_ORDER.md](DV05_CP7_TEARDOWN_ORDER.md) | Resource ownership table and approved teardown sequence |
+| [DV05_CP7_PERFORMANCE_REPORT.md](DV05_CP7_PERFORMANCE_REPORT.md) | Host evidence, budgets and pending device scenarios |
+| [DV05_CP7_TEST_MATRIX.md](DV05_CP7_TEST_MATRIX.md) | CP7-F/R/T scenario to test mapping |
+| [DV05_CP7_DEVICE_ACCEPTANCE.md](DV05_CP7_DEVICE_ACCEPTANCE.md) | Pending device/emulator acceptance procedure |
+| [DV05_CP7_EXIT_REVIEW.md](DV05_CP7_EXIT_REVIEW.md) | DV-05 CP-7 checkpoint decision |
 | `evidence/DV04-CP5-*.md` | CP-5 build, test, lint and APK verification evidence |
+| `evidence/DV05-CP7-build-results.md` | CP-7 fresh host verification reconciliation and results |
+| `evidence/DV05-CP7-jvm-tests.md` | CP-7 JVM totals and 10 sequential concurrency runs |
+| `evidence/DV05-CP7-native-tests.md` | CP-7 native C suite results and coverage |
+| `evidence/DV05-CP7-lint-results.md` | CP-7 Android lint totals |
+| `evidence/DV05-CP7-apk-verification.md` | CP-7 APK sizes, hashes, signatures and alignment |
+| `evidence/DV05-CP7-performance.md` | CP-7 host evidence; device measurements pending |
 
 ## Supporting data
 

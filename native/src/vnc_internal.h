@@ -17,6 +17,8 @@
 #include <rfb/rfbclient.h>
 
 #include "vnc_errors.h"
+#include "vnc_framebuffer.h"
+#include "vnc_limits.h"
 #include "vnc_queue.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, DVNC_LOG_TAG, __VA_ARGS__)

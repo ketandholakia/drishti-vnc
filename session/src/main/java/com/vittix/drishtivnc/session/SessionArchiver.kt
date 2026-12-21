@@ -2,46 +2,80 @@ package com.vittix.drishtivnc.session
 
 import com.vittix.drishtivnc.data.ConnectionProfile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.concurrent.Semaphore
 
 /**
- * Owns the asynchronous teardown ordering for a released VNC session:
- * usage/thumbnail recording first, then the session close, then the SSH
- * tunnel. Extracted verbatim from [SessionViewModel] (formerly the
- * `cleanupScope` field and inline teardown coroutines).
+ * Owns the asynchronous teardown ordering for a released VNC session
+ * (DV-05 CP-7, DV-RISK-006 / DV-RISK-017):
  *
- * Every step is best-effort: a failure recording usage or closing the tunnel
- * must not prevent the remaining teardown. [closeSession] is NOT wrapped —
- * closing the LibVNCClient thread joins and signals the native side, so a
- * failure there is a real session error, matching the previous behaviour.
+ * 1. capture the release thumbnail off the Main thread while the live
+ *    framebuffer still has a valid owner (the session is not closed yet);
+ * 2. close the native session, which joins the LibVNCClient thread and closes
+ *    the remote socket;
+ * 3. close the SSH tunnel (best-effort, after the session);
+ * 4. persist profile usage and thumbnail only after native shutdown completed.
+ *
+ * Every step after thumbnail capture is best-effort except [closeSession]:
+ * a failed thumbnail or database write must never prevent socket closure, and
+ * a slow database must never keep the remote socket open. Jobs are bounded by
+ * [maxConcurrentJobs] so teardown cannot grow an unbounded background queue.
  */
 internal class SessionArchiver(
     private val cleanupScope: CoroutineScope,
+    private val maxConcurrentJobs: Int = MAX_CONCURRENT_JOBS,
     private val recordUsage: suspend (profileId: Long, thumbnail: ByteArray?) -> Unit,
 ) {
-    /**
-     * Archives [profile] after a session release. [thumbnail] must already be
-     * rendered synchronously by the caller (it reads the live framebuffer).
-     */
+    private val permits = Semaphore(maxConcurrentJobs.coerceAtLeast(1), true)
+
+    /** Runs one archive job. Returns the launched [Job] for tests and callers. */
     fun archive(
         profile: ConnectionProfile?,
         hadFrame: Boolean,
-        thumbnail: ByteArray?,
         closeSession: () -> Unit,
         closeTunnel: () -> Unit,
-    ) {
-        cleanupScope.launch {
-            try {
-                if (hadFrame && profile != null && profile.id != 0L) {
-                    recordUsage(profile.id, thumbnail)
+        captureThumbnail: () -> ByteArray? = { null },
+        captureThumbnailDeferred: (() -> (() -> ByteArray?)?)? = null,
+    ): Job = cleanupScope.launch {
+        permits.acquire()
+        try {
+            val encode: (() -> ByteArray?)? = if (hadFrame) {
+                try {
+                    if (captureThumbnailDeferred != null) {
+                        captureThumbnailDeferred()
+                    } else {
+                        captureThumbnail()?.let { bytes -> { bytes } }
+                    }
+                } catch (_: Throwable) {
+                    null
                 }
-            } catch (_: Throwable) {
+            } else {
+                null
             }
-            closeSession()
+            var closed = false
             try {
-                closeTunnel()
-            } catch (_: Throwable) {
+                closeSession()
+                closed = true
+            } finally {
+                try {
+                    closeTunnel()
+                } catch (_: Throwable) {
+                }
             }
+            val thumbnail = try {
+                encode?.invoke()
+            } catch (_: Throwable) {
+                null
+            }
+            if (closed && hadFrame && profile != null && profile.id != 0L) {
+                try {
+                    recordUsage(profile.id, thumbnail)
+                } catch (_: Throwable) {
+                }
+            }
+        } finally {
+            permits.release()
         }
     }
 
@@ -53,5 +87,9 @@ internal class SessionArchiver(
             } catch (_: Throwable) {
             }
         }
+    }
+
+    companion object {
+        const val MAX_CONCURRENT_JOBS = 4
     }
 }

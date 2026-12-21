@@ -108,6 +108,13 @@ open class VncSession(
      * connection (fail closed) before credentials are sent.
      */
     private val unencryptedTransportConsent: ((UnencryptedTransportRequest) -> Boolean)? = null,
+    /**
+     * Bitmap allocation seam. The default calls Bitmap.createBitmap; tests
+     * inject deterministic success/failure without exhausting device memory.
+     */
+    private val frameAllocator: (Int, Int) -> Bitmap? = { w, h ->
+        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    },
 ) : NativeCallbacks {
 
     /** Describes the plaintext transport awaiting explicit consent. */
@@ -133,17 +140,13 @@ open class VncSession(
     private val disconnectedSent = AtomicBoolean(false)
 
     private val frameLock = Any()
-    private var bitmap: Bitmap? = null
+    private val frames = FramebufferController<Bitmap>(frameLock) { it.recycle() }
     private var pendingDirty: Rect? = null
     private val progress = FrameProgress()
 
-    @Volatile
-    var width: Int = 0
-        private set
+    val width: Int get() = frames.width
 
-    @Volatile
-    var height: Int = 0
-        private set
+    val height: Int get() = frames.height
 
     private val _firstFrameReady = MutableStateFlow(false)
 
@@ -255,49 +258,65 @@ open class VncSession(
      * and pan) so the GPU does the scaling. Returns false when there is no
      * frame yet.
      */
-    fun drawFrame(canvas: Canvas, matrix: Matrix, paint: Paint): Boolean = synchronized(frameLock) {
-        val bmp = bitmap
-        if (bmp == null) {
-            false
-        } else {
+    fun drawFrame(canvas: Canvas, matrix: Matrix, paint: Paint): Boolean =
+        frames.withFrame { bmp, _, _ ->
             canvas.drawBitmap(bmp, matrix, paint)
             true
-        }
-    }
+        } ?: false
 
     /** Legacy software-canvas draw, kept for the old test screen until it is replaced. */
-    fun draw(canvas: Canvas, src: Rect, dst: RectF): Boolean = synchronized(frameLock) {
-        val bmp = bitmap
-        if (bmp == null) {
-            false
-        } else {
+    fun draw(canvas: Canvas, src: Rect, dst: RectF): Boolean =
+        frames.withFrame { bmp, _, _ ->
             canvas.drawBitmap(bmp, src, dst, null)
             true
-        }
-    }
+        } ?: false
 
-    /** Encodes a small PNG of the current frame for the connection list thumbnail, or null. */
-    open fun makeThumbnailPng(maxWidth: Int = 160, maxHeight: Int = 100, quality: Int = 70): ByteArray? {
-        val preview: Bitmap = synchronized(frameLock) {
-            val bmp = bitmap ?: return null
-            val scale = minOf(maxWidth.toFloat() / bmp.width, maxHeight.toFloat() / bmp.height, 1f)
-            val w = (bmp.width * scale).toInt().coerceAtLeast(1)
-            val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+    /** Snapshots a scaled copy of the live frame; the caller owns and recycles the preview. */
+    open fun captureThumbnailPreview(maxWidth: Int = 160, maxHeight: Int = 100): Bitmap? =
+        frames.withFrame { bmp, bw, bh ->
+            if (bw <= 0 || bh <= 0) return@withFrame null
+            val scale = minOf(maxWidth.toFloat() / bw, maxHeight.toFloat() / bh, 1f)
+            val w = (bw * scale).toInt().coerceAtLeast(1)
+            val h = (bh * scale).toInt().coerceAtLeast(1)
             try {
                 Bitmap.createScaledBitmap(bmp, w, h, true)
             } catch (_: Throwable) {
-                return null
+                null
             }
         }
+
+    /** Encodes and recycles a preview produced by [captureThumbnailPreview]. */
+    open fun encodeThumbnailPng(preview: Bitmap?, quality: Int = 70): ByteArray? {
+        if (preview == null) return null
         return try {
             val out = ByteArrayOutputStream()
             if (preview.compress(Bitmap.CompressFormat.PNG, quality, out)) out.toByteArray() else null
         } catch (_: Throwable) {
             null
         } finally {
-            preview.recycle()
+            try {
+                preview.recycle()
+            } catch (_: Throwable) {
+            }
         }
     }
+
+    /**
+     * Snapshots the preview while the session is live and returns a deferred PNG
+     * encoder, so compression runs after native shutdown rather than delaying it.
+     */
+    open fun prepareThumbnailEncoder(
+        maxWidth: Int = 160,
+        maxHeight: Int = 100,
+        quality: Int = 70,
+    ): (() -> ByteArray?)? {
+        val preview = captureThumbnailPreview(maxWidth, maxHeight) ?: return null
+        return { encodeThumbnailPng(preview, quality) }
+    }
+
+    /** Encodes a small PNG of the current frame for the connection list thumbnail, or null. */
+    open fun makeThumbnailPng(maxWidth: Int = 160, maxHeight: Int = 100, quality: Int = 70): ByteArray? =
+        encodeThumbnailPng(captureThumbnailPreview(maxWidth, maxHeight), quality)
 
     fun nativeBuildInfo(): String = try {
         NativeVnc.buildInfo()
@@ -312,54 +331,58 @@ open class VncSession(
     }
 
     override fun onDesktopResized(width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        try {
-            synchronized(frameLock) {
-                if (width == this.width && height == this.height && bitmap != null) return
-                val fresh = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                val old = bitmap
-                bitmap = fresh
-                old?.recycle()
-                this.width = width
-                this.height = height
-                pendingDirty = null
-                progress.reset(width, height)
-                _firstFrameReady.value = false
-            }
-        } catch (t: Throwable) {
-            reportError(VncErrorKind.UNKNOWN, "Could not allocate a ${width}x$height framebuffer: ${t.message}")
+        if (closed.get()) return
+        if (width <= 0 || height <= 0) {
+            frames.markTerminal()
+            reportError(VncErrorKind.PROTOCOL, "Rejected framebuffer ${width}x$height: invalid dimensions")
             return
         }
-        channel.offer(VncEvent.DesktopResized(width, height))
+        when (val outcome = frames.resize(width, height, frameAllocator)) {
+            FramebufferController.ResizeOutcome.Unchanged -> return
+            is FramebufferController.ResizeOutcome.Resized -> {
+                synchronized(frameLock) {
+                    pendingDirty = null
+                    progress.reset(width, height)
+                    _firstFrameReady.value = false
+                }
+                channel.offer(VncEvent.DesktopResized(width, height))
+            }
+            is FramebufferController.ResizeOutcome.Rejected -> {
+                reportError(VncErrorKind.PROTOCOL, "Rejected framebuffer ${width}x$height: ${outcome.reason}")
+            }
+            is FramebufferController.ResizeOutcome.AllocationFailed -> {
+                reportError(VncErrorKind.UNKNOWN, outcome.reason)
+            }
+        }
     }
 
     override fun onFramebufferUpdated(x: Int, y: Int, w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return
+        if (w <= 0 || h <= 0 || frames.terminalFailure || closed.get()) return
         val dw = width
         val dh = height
         if (dw <= 0 || dh <= 0) return
-
-        val left = x.coerceIn(0, dw)
-        val top = y.coerceIn(0, dh)
-        val right = (x + w).coerceIn(left, dw)
-        val bottom = (y + h).coerceIn(top, dh)
-        val rw = right - left
-        val rh = bottom - top
-        if (rw <= 0 || rh <= 0) return
+        // Reject out-of-bounds or overflowed rectangles before touching pixels.
+        val rect = FramebufferLimits.validateRect(dw, dh, x, y, w, h) ?: return
 
         var completed = false
         try {
             synchronized(frameLock) {
-                val bmp = bitmap ?: return
+                if (frames.terminalFailure) return
                 // C copies just this dirty rectangle into the locked Bitmap.
-                val copied = NativeVnc.renderRect(handle.get(), bmp, left, top, rw, rh)
+                val copied = frames.withFrame { bmp, cw, ch ->
+                    if (cw != dw || ch != dh) {
+                        0
+                    } else {
+                        NativeVnc.renderRect(handle.get(), bmp, rect.x, rect.y, rect.width, rect.height)
+                    }
+                } ?: return
                 if (copied <= 0) return
-                bmp.prepareToDraw()
-                completed = progress.onRect(left, top, rw, rh)
+                frames.withFrame { bmp, _, _ -> bmp.prepareToDraw() }
+                completed = progress.onRect(rect.x, rect.y, rect.width, rect.height)
 
-                val rect = Rect(left, top, right, bottom)
+                val dirty = Rect(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height)
                 val current = pendingDirty
-                pendingDirty = if (current == null) rect else Rect(current).apply { union(rect) }
+                pendingDirty = if (current == null) dirty else Rect(current).apply { union(dirty) }
             }
         } catch (t: Throwable) {
             reportError(VncErrorKind.UNKNOWN, "Framebuffer copy failed: ${t.message}")
@@ -475,12 +498,9 @@ open class VncSession(
 
     private fun releaseFrameBuffer() {
         synchronized(frameLock) {
-            val old = bitmap
-            bitmap = null
-            old?.recycle()
+            val old = frames.dropFrame()
+            frames.recycleFrame(old)
             pendingDirty = null
-            width = 0
-            height = 0
         }
     }
 }

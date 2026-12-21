@@ -119,6 +119,12 @@ class SessionOrchestrationTest {
 
         override fun makeThumbnailPng(maxWidth: Int, maxHeight: Int, quality: Int): ByteArray? = thumbnail
 
+        override fun prepareThumbnailEncoder(
+            maxWidth: Int,
+            maxHeight: Int,
+            quality: Int,
+        ): (() -> ByteArray?)? = thumbnail?.let { bytes -> { bytes } }
+
         fun emit(event: VncEvent) {
             assertTrue(eventFlow.tryEmit(event))
         }
@@ -248,6 +254,7 @@ class SessionOrchestrationTest {
         val fake = connectAndAwaitSession(fixture, profile)
         val vm = fixture.viewModel
         assertSame(fake, vm.activeSession.value)
+        awaitTrue { fake.startCount == 1 }
         assertEquals(1, fake.startCount)
         assertFalse(fake.closed)
         assertEquals("vnc.test", fake.config.host)
@@ -514,6 +521,87 @@ class SessionOrchestrationTest {
         assertNull(vm.prompt.value)
         vm.disconnect()
         awaitTrue { thirdSession.closed }
+    }
+
+    @Test
+    fun cp7T02_repeatedDisconnectClosesSessionOnceAndReachesClosedOnce() {
+        val fixture = Fixture()
+        val profile = persisted(fixture, storedProfile(id = 1))
+        val vm = fixture.viewModel
+        val fake = connectAndAwaitSession(fixture, profile)
+        vm.disconnect()
+        vm.disconnect()
+        awaitTrue { fake.closed }
+        vm.disconnect()
+        scheduler.advanceUntilIdle()
+        assertEquals(1, fake.closeCount)
+        assertTrue(vm.state.value is SessionState.Closed)
+        assertNull(vm.activeSession.value)
+    }
+
+    @Test
+    fun cp7T03_disconnectBeforeFirstFrameAndWhileConnecting() {
+        val fixture = Fixture()
+        val profile = persisted(fixture, storedProfile(id = 1))
+        val vm = fixture.viewModel
+        val fake = connectAndAwaitSession(fixture, profile)
+        assertTrue(vm.state.value is SessionState.Connecting)
+        vm.disconnect()
+        awaitTrue { fake.closed }
+        assertEquals(1, fake.closeCount)
+        assertTrue(vm.state.value is SessionState.Closed)
+    }
+
+    @Test
+    fun cp7T14_viewModelDestructionClosesActiveSessionExactlyOnce() {
+        val fixture = Fixture()
+        val profile = persisted(fixture, storedProfile(id = 1))
+        val vm = fixture.viewModel
+        val fake = connectAndAwaitSession(fixture, profile)
+        val method = SessionViewModel::class.java.getDeclaredMethod("onCleared")
+        method.isAccessible = true
+        method.invoke(vm)
+        awaitTrue { fake.closed }
+        // Repeated destruction/cleanup must not close the native session twice.
+        method.invoke(vm)
+        scheduler.advanceUntilIdle()
+        assertEquals(1, fake.closeCount)
+        assertNull(vm.activeSession.value)
+    }
+
+    @Test
+    fun cp7T16_concurrentDisconnectRequestsCloseExactlyOnce() {
+        val fixture = Fixture()
+        val profile = persisted(fixture, storedProfile(id = 1))
+        val vm = fixture.viewModel
+        val fake = connectAndAwaitSession(fixture, profile)
+        val multi = Executors.newFixedThreadPool(4)
+        try {
+            val tasks = (0 until 4).map { multi.submit { vm.disconnect() } }
+            tasks.forEach { it.get(5, TimeUnit.SECONDS) }
+        } finally {
+            multi.shutdownNow()
+        }
+        awaitTrue { fake.closed }
+        scheduler.advanceUntilIdle()
+        assertEquals(1, fake.closeCount)
+        assertNull(vm.activeSession.value)
+    }
+
+    @Test
+    fun cp7T15_replacementSessionIsIsolatedFromPreviousTeardown() {
+        val fixture = Fixture()
+        val profile = persisted(fixture, storedProfile(id = 1))
+        val vm = fixture.viewModel
+        val first = connectAndAwaitSession(fixture, profile, 0)
+        vm.disconnect()
+        awaitTrue { first.closed }
+        val second = connectAndAwaitSession(fixture, profile, 1)
+        assertNotSame(first, second)
+        assertFalse(second.closed)
+        assertEquals(1, first.closeCount)
+        assertEquals(0, second.closeCount)
+        assertSame(second, vm.activeSession.value)
     }
 
     private fun serverCertificate(

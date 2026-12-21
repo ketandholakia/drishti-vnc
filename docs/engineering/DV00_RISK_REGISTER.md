@@ -67,7 +67,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Memory exhaustion/OOM on hostile or misconfigured servers; possible stuck half-state.
 - **Remediation:** Cap dimensions/total bytes; fail closed and close the session on allocation failure; test with large resize.
 - **Required tests:** Unit test: resize beyond the configured dimension/byte cap is rejected and closes the session; `Bitmap` allocation failure closes the native session.
-- **Target:** DV-05 (CP-7) · **Status:** Open
+- **Target:** DV-05 (CP-7) · **Status:** Mitigated (host accepted, CP-7) — shared Kotlin/C limits 4096 / 8,294,400 px, checked allocation, terminal failure; DCI-4K and ultrawide limits documented in `DV05_CP7_FRAMEBUFFER_LIMITS.md`; device resize/OOM verification pending
 
 ### DV-RISK-006 — Main-thread event handling and PNG thumbnail generation during release
 - **Category:** Performance · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -76,7 +76,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Jank/ANR risk on close, delayed socket teardown, main-thread latency under heavy updates.
 - **Remediation:** Move thumbnail/recordUsage to `Dispatchers.IO` after closing the native session; keep event handling light or on Default dispatcher.
 - **Required tests:** Dispatcher test asserting `close()` precedes thumbnail/persist and that both run off Main.
-- **Target:** DV-05 (CP-7) · **Status:** Open
+- **Target:** DV-05 (CP-7) · **Status:** Mitigated (host accepted, CP-7) — thumbnail preview capture off Main before close, PNG encoding and persistence after native close/tunnel close; duplicate teardown guarded; device timing pending
 
 ### DV-RISK-007 — SessionViewModel is a 976-line god class
 - **Category:** Maintainability · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
@@ -187,7 +187,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Frame drops/jank on large dirty rects; slower teardown.
 - **Remediation:** Reduce lock scope or double-buffer; close first, persist off main thread.
 - **Required tests:** Instrumented/perf test: large dirty-rect copy does not block `drawFrame` beyond the frame budget; archiver test proves socket close precedes persistence.
-- **Target:** DV-05 (CP-7) · **Status:** Open
+- **Target:** DV-05 (CP-7) · **Status:** Partially mitigated (host accepted, CP-7) — resize allocation moved outside `frameLock`; thumbnail preview snapshot (bounded 160x100) before close, PNG encode after socket/tunnel close; frameLock remains for native copy; device lock-contention measurement pending
 
 ### DV-RISK-018 — Input gaps: no hardware keyboard, mouse wheel/hover, middle click or immersive fullscreen
 - **Category:** Feature/UX · **Severity:** P3 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED

@@ -94,7 +94,11 @@ step "native-host-tests" bash -c '
   gcc -Wall -Wextra -Werror -I native/src \
     native/tests/vnc_unit_tests.c native/src/vnc_queue.c native/src/vnc_classify.c \
     -o build/native-host/vnc_unit_tests -lpthread &&
-  ./build/native-host/vnc_unit_tests
+  ./build/native-host/vnc_unit_tests &&
+  gcc -Wall -Wextra -Werror -I native/src \
+    native/tests/vnc_framebuffer_tests.c native/src/vnc_framebuffer.c \
+    -o build/native-host/vnc_framebuffer_tests &&
+  ./build/native-host/vnc_framebuffer_tests
 '
 
 # 4. Assemble debug and instrumentation APKs
@@ -107,7 +111,7 @@ import glob, os, sys, xml.etree.ElementTree as ET
 
 root = os.environ["JUNIT_REPO_ROOT"]
 modules = ["vnc-core", "session", "data", "app"]
-expected = {"vnc-core": 67, "session": 138, "data": 22, "app": 30}
+expected = {"vnc-core": 98, "session": 148, "data": 22, "app": 30}
 total = failed = errors = skipped = 0
 for module in modules:
     pattern = os.path.join(root, module, "build", "test-results",

@@ -56,6 +56,7 @@ static void notify_resized(dvnc_session *s, int width, int height) {
 static void notify_rect(dvnc_session *s, int x, int y, int w, int h) {
     JNIEnv *env = NULL;
     if (!s) return;
+    if (!dvnc_rect_in_bounds(s->fb_width, s->fb_height, x, y, w, h)) return;
     if ((*s->vm)->GetEnv(s->vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
     (*env)->CallVoidMethod(env, s->callbacks, s->on_framebuffer,
                            (jint)x, (jint)y, (jint)w, (jint)h);
@@ -241,30 +242,45 @@ static void cb_cut_text(rfbClient *client, const char *text, int text_len) {
 static rfbBool cb_malloc_framebuffer(rfbClient *client) {
     dvnc_session *s = session_of(client);
     if (!s) return FALSE;
-    if (client->format.bitsPerPixel != 32 || client->width <= 0 || client->height <= 0) {
-        dvnc_remember_error(s, "The server announced an unsupported framebuffer format");
+
+    /* Validate dimensions and pixel format before allocating (DV-RISK-005).
+     * The previous framebuffer stays owned and untouched until the replacement
+     * allocation succeeds, so a failed resize cannot leave a dangling pointer. */
+    size_t bytes = 0;
+    dvnc_fb_result result = dvnc_framebuffer_check(
+        client->width, client->height, client->format.bitsPerPixel, &bytes);
+    if (result != DVNC_FB_OK) {
+        if (result == DVNC_FB_ERR_FORMAT) {
+            dvnc_remember_error(s, "The server announced an unsupported framebuffer format");
+            dvnc_notify_error(s, DVNC_ERR_PROTOCOL, s->last_error);
+        } else if (result == DVNC_FB_ERR_DIMENSIONS) {
+            dvnc_remember_error(s, "The server announced invalid framebuffer dimensions");
+            dvnc_notify_error(s, DVNC_ERR_PROTOCOL, s->last_error);
+        } else {
+            dvnc_remember_error(s, "The server announced an oversized framebuffer");
+            dvnc_notify_error(s, DVNC_ERR_PROTOCOL, s->last_error);
+        }
         return FALSE;
     }
 
-    size_t width = (size_t)client->width;
-    size_t height = (size_t)client->height;
-    if (width > SIZE_MAX / 4 || height > SIZE_MAX / (width * 4)) {
-        dvnc_remember_error(s, "The server announced an oversized framebuffer");
-        return FALSE;
-    }
-
-    uint8_t *buffer = malloc(width * height * 4);
+    size_t allocated_size = 0;
+    dvnc_fb_result alloc_result = DVNC_FB_OK;
+    uint8_t *buffer = dvnc_framebuffer_alloc_with(
+        client->width, client->height, client->format.bitsPerPixel,
+        NULL, &allocated_size, &alloc_result);
     if (!buffer) {
         dvnc_remember_error(s, "Not enough memory for the remote framebuffer");
+        dvnc_notify_error(s, DVNC_ERR_UNKNOWN, s->last_error);
         return FALSE;
     }
 
-    free(s->framebuffer);
+    uint8_t *old = s->framebuffer;
     s->framebuffer = buffer;
-    s->framebuffer_size = width * height * 4;
+    s->framebuffer_size = allocated_size;
     s->fb_width = client->width;
     s->fb_height = client->height;
     client->frameBuffer = buffer;
+    free(old);
 
     /* LibVNCClient calls this on connect and on every desktop resize, before
      * any real rect of the new size is decoded.  Kotlin allocates its Bitmap

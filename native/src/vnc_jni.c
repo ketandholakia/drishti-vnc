@@ -229,20 +229,33 @@ Java_com_vittix_drishtivnc_core_NativeVnc_renderRect(JNIEnv *env, jclass clazz,
     (void)clazz;
     dvnc_session *s = (dvnc_session *)(intptr_t)handle;
     if (!s || !s->framebuffer || !bitmap || w <= 0 || h <= 0) return 0;
-    if (x < 0 || y < 0 || x + w > s->fb_width || y + h > s->fb_height) return 0;
+    if (s->fb_width <= 0 || s->fb_height <= 0) return 0;
+    size_t src_offset = 0;
+    if (!dvnc_rect_offset(s->fb_width, s->fb_height, x, y, w, h,
+                          s->framebuffer_size, &src_offset)) {
+        return 0;
+    }
 
     AndroidBitmapInfo info;
     if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return 0;
     if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return 0;
-    if (x + w > (jint)info.width || y + h > (jint)info.height) return 0;
+    /* The Bitmap must belong to the same framebuffer generation as the native
+     * buffer; stale sizes would write past the Bitmap's allocation. */
+    if (info.width != (uint32_t)s->fb_width || info.height != (uint32_t)s->fb_height) return 0;
+    const size_t row_bytes = (size_t)s->fb_width * 4u;
+    if (info.stride < row_bytes) return 0;
+    size_t dst_offset = (size_t)y * (size_t)info.stride + (size_t)x * 4u;
+    size_t dst_last = ((size_t)(y + h - 1)) * (size_t)info.stride +
+                      ((size_t)(x + w) * 4u);
+    if (dst_last < dst_offset || dst_last > (size_t)info.height * (size_t)info.stride) return 0;
 
     void *pixels = NULL;
     if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
         return 0;
     }
-    const uint8_t *src = s->framebuffer + ((size_t)y * s->fb_width + (size_t)x) * 4u;
-    const size_t src_stride = (size_t)s->fb_width * 4u;
-    uint8_t *dst = (uint8_t *)pixels + (size_t)y * info.stride + (size_t)x * 4u;
+    const uint8_t *src = s->framebuffer + src_offset;
+    const size_t src_stride = row_bytes;
+    uint8_t *dst = (uint8_t *)pixels + dst_offset;
     const size_t dst_stride = (size_t)info.stride;
     for (int row = 0; row < h; row++) {
         const uint8_t *p = src;

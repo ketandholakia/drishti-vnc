@@ -114,6 +114,7 @@ if(ANDROID)
     src/vnc_commands.c
     src/vnc_errors.c
     src/vnc_classify.c
+    src/vnc_framebuffer.c
     src/vnc_queue.c)
 endif()
 add_dependencies(vncclient libvnc_ext)
