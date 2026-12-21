@@ -50,12 +50,19 @@ data class FrameInvalidation(
     val desktopChanged: Boolean,
 )
 
-class SessionViewModel(
+class SessionViewModel internal constructor(
     private val repository: ProfileRepository,
     /** Override for diagnostics/performance runs; defaults to the app's encoding order. */
-    private val encodings: String = VncConfig.DEFAULT_ENCODINGS,
-    private val secrets: SecretsRepository? = null,
+    private val encodings: String,
+    private val secrets: SecretsRepository?,
+    private val sessionFactory: VncSessionFactory,
 ) : ViewModel() {
+
+    constructor(
+        repository: ProfileRepository,
+        encodings: String = VncConfig.DEFAULT_ENCODINGS,
+        secrets: SecretsRepository? = null,
+    ) : this(repository, encodings, secrets, DefaultVncSessionFactory)
 
     private val machine = SessionStateMachine()
     val state: StateFlow<SessionState> = machine.state
@@ -562,7 +569,7 @@ class SessionViewModel(
         val onCancel: () -> Unit = cancelOverride ?: {
             if (broker != null) broker.cancel()
         }
-        val session = VncSession(
+        val session = sessionFactory.create(
             config = VncConfig(
                 host = connectHost,
                 port = connectPort,

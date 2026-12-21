@@ -63,6 +63,7 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV04_CP5_EXIT_REVIEW.md](DV04_CP5_EXIT_REVIEW.md) | DV-04 CP-5 checkpoint decision and pending device checks |
 | [DV04_CP6_IMPLEMENTATION_REPORT.md](DV04_CP6_IMPLEMENTATION_REPORT.md) | DV-04 CP-6 implementation: collaborators, JNI split, Room schema export/migration test |
 | [DV04_CP6_EXIT_REVIEW.md](DV04_CP6_EXIT_REVIEW.md) | DV-04 CP-6 checkpoint decision and pending device checks |
+| [DV04_CP6_R1_EXIT_REVIEW.md](DV04_CP6_R1_EXIT_REVIEW.md) | DV-04 CP-6-R1 corrective pass: comment-aware scanner, Room-open migration tests, SessionViewModel orchestration tests, verification lock |
 | `evidence/DV04-CP5-*.md` | CP-5 build, test, lint and APK verification evidence |
 
 ## Supporting data
@@ -123,6 +124,6 @@ bash scripts/verify-host.sh --fresh
 
 ## Next step
 
-DV-03 / CP-3 is host qualified (see `DV03_CP3_IMPLEMENTATION_REPORT.md`, `DV03_CP3_EXIT_REVIEW.md`, `DV03_CP3_SECRET_LIFETIME.md`, `DV03_CP3_SCREEN_PRIVACY_POLICY.md`, `DV03_CP3_TEST_MATRIX.md`, `DV03_CP3_DEVICE_ACCEPTANCE.md`, `evidence/DV03-*.md`); on-device checks are pending a device. CP-4 is host qualified (2026-12-21; see `DV03_CP4_IMPLEMENTATION_REPORT.md`, `DV03_CP4_EXIT_REVIEW.md`, `DV03_CP4_ADVISORY_REVIEW.md`); on-device checks remain BLOCKED (no device). DV-04 / CP-5 is host qualified (2026-12-21; see `DV04_CP5_IMPLEMENTATION_REPORT.md`, `DV04_CP5_EXIT_REVIEW.md`, `DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md`, `DV04_CP5_APK_SIZE_ANALYSIS.md`, `evidence/DV04-CP5-*.md`); DV-04 / CP-6 is host qualified (2026-12-21; see `DV04_CP6_IMPLEMENTATION_REPORT.md`, `DV04_CP6_EXIT_REVIEW.md`, `evidence/DV04-CP6-*.md`); on-device checks remain BLOCKED (no device).
+DV-03 / CP-3 is host qualified (see `DV03_CP3_IMPLEMENTATION_REPORT.md`, `DV03_CP3_EXIT_REVIEW.md`, `DV03_CP3_SECRET_LIFETIME.md`, `DV03_CP3_SCREEN_PRIVACY_POLICY.md`, `DV03_CP3_TEST_MATRIX.md`, `DV03_CP3_DEVICE_ACCEPTANCE.md`, `evidence/DV03-*.md`); on-device checks are pending a device. CP-4 is host qualified (2026-12-21; see `DV03_CP4_IMPLEMENTATION_REPORT.md`, `DV03_CP4_EXIT_REVIEW.md`, `DV03_CP4_ADVISORY_REVIEW.md`); on-device checks remain BLOCKED (no device). DV-04 / CP-5 is host qualified (2026-12-21; see `DV04_CP5_IMPLEMENTATION_REPORT.md`, `DV04_CP5_EXIT_REVIEW.md`, `DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md`, `DV04_CP5_APK_SIZE_ANALYSIS.md`, `evidence/DV04-CP5-*.md`); DV-04 / CP-6 is host qualified (2026-12-21; see `DV04_CP6_IMPLEMENTATION_REPORT.md`, `DV04_CP6_EXIT_REVIEW.md`, `evidence/DV04-CP6-*.md`); DV-04 / CP-6-R1 is host qualified (2026-12-21; 257/257 JVM tests, see `DV04_CP6_R1_EXIT_REVIEW.md`, `evidence/DV04-CP6-R1-*.md`); on-device checks remain BLOCKED (no device).
 
 [prompts/DV03_IMPLEMENTATION_PROMPT.md](prompts/DV03_IMPLEMENTATION_PROMPT.md) scopes DV-03 / CP-3 and CP-4 (prompt secret handling and screen privacy; downgrade policy, trust vectors, clipboard consent, advisories) and references the risks it closes.

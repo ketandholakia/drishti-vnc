@@ -95,7 +95,7 @@ data class RemoteCursor(
  * password. It may block until the UI supplies one (see PasswordBroker); [onCancel]
  * is invoked from [close] so a blocked provider can be released before joining.
  */
-class VncSession(
+open class VncSession(
     private val config: VncConfig,
     private val passwordProvider: () -> CharArray?,
     private val onAuthenticationRequired: () -> Unit = {},
@@ -120,7 +120,7 @@ class VncSession(
     private val channel = SessionEvents()
 
     /** Single-consumer event stream; the native thread only ever offers events. */
-    val events: Flow<VncEvent> = channel.events
+    open val events: Flow<VncEvent> = channel.events
 
     /**
      * Guards the JNI handle. Disconnect is only called after the handle has
@@ -148,7 +148,7 @@ class VncSession(
     private val _firstFrameReady = MutableStateFlow(false)
 
     /** True once the whole desktop area has actually been received. */
-    val firstFrameReady: StateFlow<Boolean> = _firstFrameReady.asStateFlow()
+    open val firstFrameReady: StateFlow<Boolean> = _firstFrameReady.asStateFlow()
 
     private val _cursor = MutableStateFlow<RemoteCursor?>(null)
 
@@ -158,7 +158,7 @@ class VncSession(
     private val certificateFailure = java.util.concurrent.atomic.AtomicReference<CertificateAnswer.Reject?>(null)
     private val transportRejected = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    fun start() {
+    open fun start() {
         if (closed.get()) return
         val created = try {
             NativeVnc.create(
@@ -209,7 +209,7 @@ class VncSession(
     }
 
     /** Signals the native thread, waits for it to exit, then frees the Bitmap. */
-    fun close() {
+    open fun close() {
         if (!closed.compareAndSet(false, true)) return
         try {
             onCancel()
@@ -227,14 +227,14 @@ class VncSession(
         channel.close()
     }
 
-    fun sendPointer(x: Int, y: Int, buttonMask: Int) {
+    open fun sendPointer(x: Int, y: Int, buttonMask: Int) {
         synchronized(nativeLock) {
             val h = handle.get()
             if (h != 0L) NativeVnc.sendPointer(h, x, y, buttonMask)
         }
     }
 
-    fun sendKey(keysym: Int, down: Boolean) {
+    open fun sendKey(keysym: Int, down: Boolean) {
         synchronized(nativeLock) {
             val h = handle.get()
             if (h != 0L) NativeVnc.sendKey(h, keysym, down)
@@ -242,7 +242,7 @@ class VncSession(
     }
 
     /** Sends clipboard text to the server, replacing non-Latin-1 characters with '?'. */
-    fun sendCutText(text: String) {
+    open fun sendCutText(text: String) {
         val bytes = ClipboardText.toLatin1(text)
         synchronized(nativeLock) {
             val h = handle.get()
@@ -277,7 +277,7 @@ class VncSession(
     }
 
     /** Encodes a small PNG of the current frame for the connection list thumbnail, or null. */
-    fun makeThumbnailPng(maxWidth: Int = 160, maxHeight: Int = 100, quality: Int = 70): ByteArray? {
+    open fun makeThumbnailPng(maxWidth: Int = 160, maxHeight: Int = 100, quality: Int = 70): ByteArray? {
         val preview: Bitmap = synchronized(frameLock) {
             val bmp = bitmap ?: return null
             val scale = minOf(maxWidth.toFloat() / bmp.width, maxHeight.toFloat() / bmp.height, 1f)

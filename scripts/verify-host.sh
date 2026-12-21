@@ -26,6 +26,17 @@ for arg in "$@"; do
   esac
 done
 
+# Gradle builds and APK outputs share module build directories; two
+# concurrent verifications corrupt each other. Take an exclusive lock and
+# fail fast instead of waiting.
+mkdir -p "$repo_root/build"
+lock_file="$repo_root/build/verify-host.lock"
+exec 9>"$lock_file"
+if ! flock -n 9; then
+  echo "verify-host: another verify-host.sh run is already active (lock: $lock_file)" >&2
+  exit 75
+fi
+
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
@@ -96,7 +107,7 @@ import glob, os, sys, xml.etree.ElementTree as ET
 
 root = os.environ["JUNIT_REPO_ROOT"]
 modules = ["vnc-core", "session", "data", "app"]
-expected = {"vnc-core": 59, "session": 129, "data": 22, "app": 30}
+expected = {"vnc-core": 67, "session": 138, "data": 22, "app": 30}
 total = failed = errors = skipped = 0
 for module in modules:
     pattern = os.path.join(root, module, "build", "test-results",

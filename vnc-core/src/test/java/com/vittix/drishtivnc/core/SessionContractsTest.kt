@@ -32,7 +32,7 @@ class SessionContractsTest {
         assertEquals(controls, received.filterNot { it is VncEvent.FramebufferUpdated })
     }
 
-    private fun nativeSource(): String {
+    private fun nativeSourceRaw(): String {
         var dir: File? = File("").absoluteFile
         while (dir != null) {
             val candidate = File(dir, "native/src")
@@ -49,12 +49,13 @@ class SessionContractsTest {
         error("native/src not found from ${File("").absolutePath}")
     }
 
+    private fun nativeSource(): String = NativeSourceScanner.stripCComments(nativeSourceRaw())
+
     // DV01-J01, DV01-J02, DV01-J06, DV01-J07
     @Test
     fun nativeErrorsMatchKotlinOrdinals() {
         val source = nativeSource()
-        val defines = Regex("""#define\s+DVNC_ERR_(\w+)\s+(\d+)""")
-            .findAll(source).map { it.groupValues[1] to it.groupValues[2].toInt() }.toList()
+        val defines = NativeSourceScanner.defines(source, "DVNC_ERR_")
         val allErrRefs = Regex("""\bDVNC_ERR_(\w+)\b""").findAll(source).map { it.groupValues[1] }.toSet()
         assertEquals("Every referenced DVNC_ERR_* must have a #define", allErrRefs, defines.map { it.first }.toSet())
         assertEquals("Duplicate DVNC_ERR_* names", defines.size, defines.map { it.first }.toSet().size)
@@ -90,16 +91,14 @@ class SessionContractsTest {
     @Test
     fun nativeSecurityConstantsMatchKotlin() {
         val source = nativeSource()
-        val policyDefines = Regex("""#define\s+DVNC_SECURITY_(\w+)\s+(\d+)""")
-            .findAll(source).associate { it.groupValues[1] to it.groupValues[2].toInt() }
+        val policyDefines = NativeSourceScanner.defines(source, "DVNC_SECURITY_").toMap()
         assertEquals(3, policyDefines.size)
         assertEquals(policyDefines.size, policyDefines.values.toSet().size)
         assertEquals(policyDefines["ALLOW"], SecurityPolicy.ALLOW_UNENCRYPTED.nativeValue)
         assertEquals(policyDefines["PREFER"], SecurityPolicy.PREFER_ENCRYPTED.nativeValue)
         assertEquals(policyDefines["ONLY"], SecurityPolicy.ENCRYPTED_ONLY.nativeValue)
 
-        val stateDefines = Regex("""#define\s+DVNC_SEC_STATE_(\w+)\s+(\d+)""")
-            .findAll(source).map { it.groupValues[1] to it.groupValues[2].toInt() }.toList()
+        val stateDefines = NativeSourceScanner.defines(source, "DVNC_SEC_STATE_")
         assertEquals(3, stateDefines.size)
         assertEquals(stateDefines.size, stateDefines.map { it.second }.toSet().size)
         assertEquals(
@@ -114,9 +113,8 @@ class SessionContractsTest {
     @Test
     fun nativeCallbacksMatchJvmDescriptors() {
         val source = nativeSource()
-        val lookup = Regex("""GetMethodID\(env,\s*cls,\s*"([^"]+)",\s*"([^"]+)"\)""")
-        val actual = lookup.findAll(source).map { it.groupValues[1] + it.groupValues[2] }.toList()
-        assertEquals(Regex("""GetMethodID\s*\(""").findAll(source).count(), actual.size)
+        val actual = NativeSourceScanner.getMethodIds(source).map { it.first + it.second }
+        assertEquals(NativeSourceScanner.getMethodIdCallCount(source), actual.size)
         val expected = NativeCallbacks::class.java.declaredMethods.map {
             it.name + MethodType.methodType(it.returnType, it.parameterTypes.toList()).toMethodDescriptorString()
         }
@@ -127,8 +125,7 @@ class SessionContractsTest {
     @Test
     fun nativeVncMethodsHaveMatchingJniExports() {
         val source = nativeSource()
-        val exports = Regex("""Java_com_vittix_drishtivnc_core_NativeVnc_(\w+)\s*\(""")
-            .findAll(source).map { it.groupValues[1] }.toSet()
+        val exports = NativeSourceScanner.nativeVncExports(source)
         val nativeVncClass = Class.forName(
             "com.vittix.drishtivnc.core.NativeVnc",
             false,

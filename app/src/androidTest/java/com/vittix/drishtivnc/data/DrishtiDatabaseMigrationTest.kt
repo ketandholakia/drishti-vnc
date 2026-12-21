@@ -17,6 +17,11 @@ import org.junit.runner.RunWith
  * DV-04 CP-6: exercises the production migration SQL (MIGRATION_1_2_SQL and
  * MIGRATION_2_3_SQL, the same statements MIGRATION_1_2/MIGRATION_2_3 run)
  * against the exported Room schema on a real framework SQLite database.
+ *
+ * This is a SQL-level check only: it does not open the database through Room.
+ * Room itself opening and migrating a historical v1/v2 file (migration
+ * execution, schema validation and DAO read) is covered by
+ * RoomMigrationInstrumentedTest.
  */
 @RunWith(AndroidJUnit4::class)
 class DrishtiDatabaseMigrationTest {

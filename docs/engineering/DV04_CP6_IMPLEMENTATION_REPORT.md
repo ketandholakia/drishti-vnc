@@ -2,6 +2,7 @@
 
 Date: 2026-12-21 · Baseline: `75f3d9cb610649a7a06a20d2d1bb22ef84f02647`
 Decision: **DV-04 CP-6 HOST QUALIFIED — DEVICE ACCEPTANCE PENDING**
+Updated by CP-6-R1 corrections (section 2.4; decision in `DV04_CP6_R1_EXIT_REVIEW.md`).
 
 ## 1. Scope implemented
 
@@ -52,7 +53,8 @@ New host C tests: `native/tests/vnc_unit_tests.c` (8 test cases).
 
 `SessionContractsTest.nativeSource()` now reads every `.c`/`.h` under
 `native/src` (the `DVNC_ERR_*` defines moved to `vnc_errors.h`); the
-assertions themselves are unchanged.
+assertions themselves are unchanged. (CP-6-R1 corrected the scanner to be
+comment-aware; see section 2.4.)
 
 ### 2.3 Room schema export and migration test (data)
 
@@ -62,12 +64,56 @@ assertions themselves are unchanged.
   applies `MIGRATION_1_2` then `MIGRATION_2_3` to a real framework SQLite
   database built at v1, compares `PRAGMA table_info` with the exported v3
   schema, and checks that 2→3 maps `clipboardEnabled` rows to
-  `clipboardPolicy` (`both`/`disabled`). No new Gradle dependency was needed
-  (the Room testing helper artifact is not in the offline cache).
+  `clipboardPolicy` (`both`/`disabled`). Its docstring now states it is a
+  SQL-level check only. No Room testing helper artifact was added.
+
+### 2.4 CP-6-R1 corrective changes
+
+**JNI contract scanner.** `SessionContractsTest` used a raw text scan, so a
+commented-out `DVNC_ERR_*` define, JNI export or `GetMethodID` call could
+satisfy the contract. `NativeSourceScanner` (test source) now strips `//`
+and `/* */` comments while preserving string/character literals (including
+escaped quotes and comment markers inside literals) and line boundaries;
+defines are matched with a line-anchored multiline pattern. The existing
+contract assertions are unchanged, and 8 fixture tests
+(`NativeSourceScannerTest`, `cp6r1S01`–`cp6r1S08`) cover active definitions,
+line/block-commented definitions, literals, callbacks, exports and
+duplicate conflicting definitions.
+
+**Real Room-open migration tests.** `DrishtiDatabase` gains
+`DEFAULT_NAME = "drishti.db"` and a `build(context, databaseName)` overload
+(production `build(context)` delegates to it), so instrumented tests can use
+a disposable database file. `RoomMigrationInstrumentedTest` (3 tests)
+creates historical v1/v2 databases with raw SQLite, opens them through the
+real Room builder, checks schema version 3 and columns, reads rows through
+`ProfileDao.all()`, and asserts preserved rows, defaults, nullable fields,
+secret references, certificate/SSH host-key pins and `clipboardPolicy`
+mapping. Production `drishti.db` is never opened. `app/build.gradle.kts`
+adds `androidTestImplementation(libs.androidx.room.runtime)` so the test
+can reference `RoomDatabase` (artifact already in the catalog and cache).
+
+**SessionViewModel orchestration tests.** `VncSession` is now `open` with
+`open` start/close/event/input/thumbnail members, and `SessionViewModel`
+has an internal constructor taking `VncSessionFactory` (production
+secondary constructor unchanged, using `DefaultVncSessionFactory` that
+builds a real `VncSession`). `SessionOrchestrationTest` (9 tests,
+`cp6S17`–`cp6S23`) drives the real view model with a fake session subclass,
+in-memory profile/thumbnail/secret stores and a test `Main` dispatcher:
+connect/first-frame, stale-session event isolation, auth-failure password
+clearing and secret removal, disconnect event thumbnail archiving and usage
+recording, no-frame no-archive, 30 s background grace close, foreground
+cancellation, transport-consent approve/deny prompts, and certificate
+first-use pin / changed-pin rejection / expired immediate rejection.
+
+**Verification lock.** `scripts/verify-host.sh` takes an exclusive `flock`
+on `build/verify-host.lock` and exits 75 immediately if another verification
+is already running, preventing concurrent Gradle builds from corrupting
+shared output. Expected JVM counts updated to vnc-core 67, session 138,
+data 22, app 30 (257 total).
 
 ## 3. Verification (host)
 
-See `DV04_CP6_EXIT_REVIEW.md` and `evidence/DV04-CP6-*.md`.
+See `DV04_CP6_R1_EXIT_REVIEW.md` and `evidence/DV04-CP6-R1-*.md`.
 
 ## 4. Exclusions
 

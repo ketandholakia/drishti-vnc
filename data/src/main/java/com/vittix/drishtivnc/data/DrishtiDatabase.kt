@@ -52,11 +52,20 @@ abstract class DrishtiDatabase : RoomDatabase() {
             }
         }
 
-        fun build(context: Context): DrishtiDatabase =
+        /** Production database file name. */
+        const val DEFAULT_NAME: String = "drishti.db"
+
+        fun build(context: Context): DrishtiDatabase = build(context, DEFAULT_NAME)
+
+        /**
+         * Same builder with an explicit file name, so instrumented tests can
+         * open a disposable database without touching the user's `drishti.db`.
+         */
+        fun build(context: Context, databaseName: String): DrishtiDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 DrishtiDatabase::class.java,
-                "drishti.db",
+                databaseName,
             ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
         /** Builds the app's profile repository without leaking Room types to callers. */
