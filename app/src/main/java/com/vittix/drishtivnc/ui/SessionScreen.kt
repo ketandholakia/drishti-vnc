@@ -123,6 +123,21 @@ fun SessionScreen(
     // window; protect it for the whole time this screen is displayed.
     SecureScreen()
 
+    val immersiveController = remember(context) {
+        findFragmentActivity(context)?.window?.let { ImmersiveModeController(it) }
+    }
+    var immersive by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(immersiveController) {
+        onDispose { immersiveController?.exit() }
+    }
+    val sessionRunning = state is SessionState.Running
+    LaunchedEffect(sessionRunning) {
+        if (!sessionRunning && immersive) {
+            immersiveController?.exit()
+            immersive = false
+        }
+    }
+
     var permissionGranted by remember { mutableStateOf(hasLocalNetworkPermission(context)) }
     var showRationale by rememberSaveable { mutableStateOf(false) }
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
@@ -317,10 +332,12 @@ fun SessionScreen(
                     keyboardVisible = keyboardVisible,
                     extraKeysVisible = extraKeysVisible,
                     scrollVisible = scrollVisible,
+                    immersive = immersive,
                     onKeyboard = { keyboardVisible = !keyboardVisible },
                     onExtraKeys = { extraKeysVisible = !extraKeysVisible },
                     onScroll = { scrollVisible = !scrollVisible },
                     onZoom = { surfaceView?.toggleFit() },
+                    onImmersive = { immersive = immersiveController?.toggle() == true },
                     onCtrlAltDel = { sendCtrlAltDel() },
                     onSendClipboard = { sendToolbarClipboard() },
                     onDisconnect = { leave() },
@@ -493,10 +510,12 @@ private fun SessionToolbar(
     keyboardVisible: Boolean,
     extraKeysVisible: Boolean,
     scrollVisible: Boolean,
+    immersive: Boolean,
     onKeyboard: () -> Unit,
     onExtraKeys: () -> Unit,
     onScroll: () -> Unit,
     onZoom: () -> Unit,
+    onImmersive: () -> Unit,
     onCtrlAltDel: () -> Unit,
     onSendClipboard: () -> Unit,
     onDisconnect: () -> Unit,
@@ -515,6 +534,7 @@ private fun SessionToolbar(
                 ToolbarButton("Extra", "extraKeysButton", onExtraKeys, active = extraKeysVisible)
                 ToolbarButton("Scroll", "scrollButton", onScroll, active = scrollVisible)
                 ToolbarButton(if (fitMode) "100%" else "Fit", "zoomButton", onZoom)
+                ToolbarButton(if (immersive) "Exit full" else "Full", "immersiveButton", onImmersive, active = immersive)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ToolbarButton("Ctrl+Alt+Del", "cadButton", onCtrlAltDel)

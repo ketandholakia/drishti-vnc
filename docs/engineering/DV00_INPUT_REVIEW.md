@@ -88,3 +88,25 @@ RemoteSurfaceView / TouchpadController      SessionScreen (IME, extra keys)
 3. Extra keys: sticky Ctrl + `c` sends Ctrl+C chord (verify in `xev`).
 4. External USB mouse: hover, wheel, right/middle (expected currently: no effect → confirms gap).
 5. Hardware keyboard: verify current no-op behaviour before implementing.
+
+## 9. CP-8 follow-up (DV-06, 2026-12-21)
+
+Implemented on host and pending device/hardware acceptance:
+
+- Hardware keyboard: `HardwareKeyInput.kt` maps Android key codes (letters, digits,
+  punctuation, Enter, Backspace, Tab, Esc, arrows, Home/End, PgUp/PgDn, Insert, Delete,
+  F1–F12, keypad, modifiers) and meta state (Shift, Ctrl, Alt, Meta) to X11 keysyms;
+  `HardwareKeyDispatcher` sends modifier presses/releases, key repeat (up+down) and key-up,
+  and releases held keys on focus loss, session change and detach. Events are ignored and
+  not consumed when no session exists.
+- External mouse: `ExternalMouseInput.kt` maps hover movement (relative AXIS_X/AXIS_Y scaled
+  by viewport scale, clamped to the desktop), `AXIS_VSCROLL`/`AXIS_HSCROLL` wheel notches
+  (buttons 4/5 and 6/7, fractional accumulation) and `BUTTON_PRIMARY/SECONDARY/TERTIARY`
+  to the RFB mask (buttons 1/3/2). Unchanged events send nothing.
+- Immersive mode: `ImmersiveModeController` hides system bars with
+  `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; the toolbar `Full`/`Exit full` button toggles it,
+  and bars are restored on toggle-off, session end and screen disposal. `FLAG_SECURE`
+  ownership remains with `ScreenPrivacy`.
+- Touch path unchanged: finger/touchpad events still go through `TouchpadController`.
+- Device scenarios above remain pending (no Android target attached); see
+  `DV06_CP8_DEVICE_ACCEPTANCE.md`.

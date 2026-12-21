@@ -196,7 +196,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Limited usability with external peripherals and on small screens.
 - **Remediation:** Add hover/wheel/button support, hardware key forwarding, immersive toggle.
 - **Required tests:** Instrumented input tests: hardware key forwarding, wheel scroll, hover, right/middle click and immersive toggle.
-- **Target:** DV-06 (CP-8) · **Status:** Open
+- **Target:** DV-06 (CP-8) · **Status:** Mitigated on host (2026-12-21) — hardware key forwarding with meta-state modifiers, repeat and key-up plus release on focus loss/session change; external mouse hover/right/middle/wheel mapped into the RFB pointer path; immersive toolbar toggle restores system bars and leaves FLAG_SECURE ownership unchanged; 22 new JVM tests (`HardwareInputTest`) and 7 compiled instrumentation tests (`InputInstrumentedTest`); hardware/device execution pending (DV-10)
 
 ### DV-RISK-019 — Native third-party dependencies need CVE tracking
 - **Category:** Dependencies · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** Medium · **Evidence:** CONFIRMED

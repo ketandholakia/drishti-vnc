@@ -10,12 +10,19 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.util.Log
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.graphics.RectF
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.vittix.drishtivnc.core.RemoteCursor
 import com.vittix.drishtivnc.core.VncSession
+import com.vittix.drishtivnc.input.ExternalMouseController
+import com.vittix.drishtivnc.input.HardwareKeyDispatcher
+import com.vittix.drishtivnc.input.HoverDeltaTracker
+import com.vittix.drishtivnc.input.InputKeyAction
+import com.vittix.drishtivnc.input.InputSink
 import com.vittix.drishtivnc.input.TouchpadController
 import com.vittix.drishtivnc.input.TouchpadListener
 import com.vittix.drishtivnc.session.FrameInvalidation
@@ -87,6 +94,19 @@ class RemoteSurfaceView @JvmOverloads constructor(
     private val touchpad = TouchpadController(this)
     private var longPressRunnable: Runnable? = null
 
+    private val inputSink = object : InputSink {
+        override fun sendKey(keysym: Int, down: Boolean) {
+            session?.sendKey(keysym, down)
+        }
+
+        override fun sendPointer(x: Int, y: Int, buttonMask: Int) {
+            session?.sendPointer(x, y, buttonMask)
+        }
+    }
+    private val keyDispatcher = HardwareKeyDispatcher { if (session != null) inputSink else null }
+    private val externalMouse = ExternalMouseController({ if (session != null) inputSink else null })
+    private val hoverTracker = HoverDeltaTracker()
+
     // Perf counters, logged under the "DrishtiPerf" tag.
     private var windowStartNanos = System.nanoTime()
     private var windowFrames = 0
@@ -104,7 +124,11 @@ class RemoteSurfaceView @JvmOverloads constructor(
         holder.addCallback(this)
         holder.setFormat(PixelFormat.RGBA_8888)
         isClickable = true
-        isFocusable = false
+        isFocusable = true
+        isFocusableInTouchMode = true
+        setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) keyDispatcher.releaseAll()
+        }
     }
 
     fun bind(viewModel: SessionViewModel) {
@@ -127,6 +151,11 @@ class RemoteSurfaceView @JvmOverloads constructor(
 
     fun setSession(newSession: VncSession?) {
         if (session === newSession) return
+        if (session != null) {
+            keyDispatcher.releaseAll()
+            externalMouse.reset()
+            hoverTracker.reset()
+        }
         session = newSession
         pendingUpdateNanos = 0L
         cursorJob?.cancel()
@@ -148,11 +177,14 @@ class RemoteSurfaceView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        requestFocus()
         val vm = viewModel
         if (vm != null && observeJobs.isEmpty()) bind(vm)
     }
 
     override fun onDetachedFromWindow() {
+        keyDispatcher.releaseAll()
+        externalMouse.reset()
         cancelLongPressCallback()
         observeJobs.forEach { it.cancel() }
         observeJobs = emptyList()
@@ -212,6 +244,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
             remoteWidth = rw
             remoteHeight = rh
             touchpad.setDesktop(rw, rh)
+            externalMouse.setDesktop(rw, rh)
             if (fitMode) computeFit(vw, vh) else clampOffsets(vw, vh)
         } else if (vw != viewWidth || vh != viewHeight) {
             if (fitMode) computeFit(vw, vh) else clampOffsets(vw, vh)
@@ -272,6 +305,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
      */
     private fun updateTouchpadState() {
         touchpad.viewportScale = scale
+        externalMouse.viewportScale = scale
         touchpad.canPan = remoteWidth > 0 && remoteHeight > 0 &&
             viewWidth > 0 && viewHeight > 0 &&
             (remoteWidth * scale > viewWidth + 0.5f || remoteHeight * scale > viewHeight + 0.5f)
@@ -421,6 +455,11 @@ class RemoteSurfaceView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (session == null || !surfaceReady) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) requestFocus()
+        if (event.source and InputDevice.SOURCE_MOUSE == InputDevice.SOURCE_MOUSE) {
+            if (externalMouse.onMouseEvent(0f, 0f, event.buttonState)) scheduleRender()
+            return true
+        }
         val now = event.eventTime
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -458,6 +497,54 @@ class RemoteSurfaceView @JvmOverloads constructor(
         }
         scheduleRender()
         return true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (session != null &&
+            keyDispatcher.onKeyEvent(keyCode, event.metaState, InputKeyAction.DOWN, event.repeatCount)
+        ) {
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (session != null && keyDispatcher.onKeyEvent(keyCode, event.metaState, InputKeyAction.UP)) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (session == null || !surfaceReady) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER -> {
+                hoverTracker.reset()
+                hoverTracker.deltaFor(event.x, event.y, 0f, 0f)
+                return true
+            }
+            MotionEvent.ACTION_HOVER_MOVE -> {
+                val delta = hoverTracker.deltaFor(
+                    event.x,
+                    event.y,
+                    event.getAxisValue(MotionEvent.AXIS_RELATIVE_X),
+                    event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y),
+                )
+                if (delta != null &&
+                    externalMouse.onMouseEvent(delta.first, delta.second, event.buttonState)
+                ) {
+                    scheduleRender()
+                }
+                return true
+            }
+            MotionEvent.ACTION_SCROLL -> {
+                val horizontal = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                val vertical = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                if (externalMouse.onScroll(horizontal, vertical)) scheduleRender()
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
     }
 
     override fun performClick(): Boolean {

@@ -80,6 +80,15 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | `evidence/DV05-CP7-lint-results.md` | CP-7 Android lint totals |
 | `evidence/DV05-CP7-apk-verification.md` | CP-7 APK sizes, hashes, signatures and alignment |
 | `evidence/DV05-CP7-performance.md` | CP-7 host evidence; device measurements pending |
+| [DV06_CP8_IMPLEMENTATION_REPORT.md](DV06_CP8_IMPLEMENTATION_REPORT.md) | DV-06 CP-8 implementation: hardware keyboard, external mouse, immersive mode |
+| [DV06_CP8_TEST_MATRIX.md](DV06_CP8_TEST_MATRIX.md) | CP-8 JVM and instrumented test mapping |
+| [DV06_CP8_DEVICE_ACCEPTANCE.md](DV06_CP8_DEVICE_ACCEPTANCE.md) | Pending device/hardware acceptance procedure |
+| [DV06_CP8_EXIT_REVIEW.md](DV06_CP8_EXIT_REVIEW.md) | DV-06 CP-8 checkpoint decision |
+| `evidence/DV06-CP8-build-results.md` | CP-8 fresh host verification results |
+| `evidence/DV06-CP8-jvm-tests.md` | CP-8 JVM totals and focused repeated runs |
+| `evidence/DV06-CP8-native-tests.md` | CP-8 native C suite results |
+| `evidence/DV06-CP8-lint-results.md` | CP-8 Android lint totals |
+| `evidence/DV06-CP8-apk-verification.md` | CP-8 APK sizes, hashes, signatures and alignment |
 
 ## Supporting data
 

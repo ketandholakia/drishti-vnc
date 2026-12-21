@@ -51,9 +51,10 @@ See `DV00_INPUT_REVIEW.md` for detail.
 | Touchpad mode (relative pointer, right-click two-finger tap, long-press drag, scroll, pinch) | IMPLEMENTED |
 | Extra keys row, sticky Ctrl/Alt/Super, F1–F12, Ctrl+Alt+Del | IMPLEMENTED |
 | IME text → keysyms | IMPLEMENTED (Latin-1 + table) |
-| Middle click | ABSENT |
-| Hardware keyboard | ABSENT |
-| External mouse hover / wheel / right / middle | ABSENT |
+| Middle click | IMPLEMENTED (host-qualified; device pending) — mouse middle button via `MouseInputMapper` (`BUTTON_TERTIARY` → RFB button 2); touchpad gesture unchanged |
+| Hardware keyboard | IMPLEMENTED (host-qualified; device pending) — `HardwareKeyInput.kt`, `RemoteSurfaceView.onKeyDown/onKeyUp` with Shift/Ctrl/Alt/Meta, repeat and release |
+| External mouse hover / wheel / right / middle | IMPLEMENTED (host-qualified; device pending) — `ExternalMouseInput.kt`, `RemoteSurfaceView.onGenericMotionEvent` + touch-source mouse routing |
+| Immersive fullscreen toggle | IMPLEMENTED (host-qualified; device pending) — `ImmersiveModeController` and `immersiveButton` toolbar toggle; restores bars on exit/session end |
 
 ## Display and quality
 
