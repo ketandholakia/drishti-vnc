@@ -83,7 +83,10 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | `evidence/DV03-build-results.md` | DV-03 CP-3 build verification |
 | `evidence/DV03-test-results.md` | DV-03 CP-3 test totals and repeats |
 | `evidence/DV03-lint-results.md` | DV-03 CP-3 lint totals |
-| `evidence/DV03-apk-verification.md` | DV-03 CP-3 APK checksums, signatures, alignment |
+| `evidence/DV03-apk-verification.md` | DV-03 CP-3/CP-4 APK checksums, signatures, alignment |
+| `DV03_CP4_IMPLEMENTATION_REPORT.md` | DV-03 CP-4 implementation summary and file inventory |
+| `DV03_CP4_EXIT_REVIEW.md` | DV-03 CP-4 exit decision and evidence |
+| `DV03_CP4_ADVISORY_REVIEW.md` | Advisory review schedule and native patch provenance |
 
 ## How to reproduce the verification (Linux/WSL2)
 
@@ -108,6 +111,6 @@ bash scripts/verify-host.sh --fresh
 
 ## Next step
 
-DV-03 / CP-3 is host qualified (see `DV03_CP3_IMPLEMENTATION_REPORT.md`, `DV03_CP3_EXIT_REVIEW.md`, `DV03_CP3_SECRET_LIFETIME.md`, `DV03_CP3_SCREEN_PRIVACY_POLICY.md`, `DV03_CP3_TEST_MATRIX.md`, `DV03_CP3_DEVICE_ACCEPTANCE.md`, `evidence/DV03-*.md`); on-device checks are pending a device. CP-4 has not started.
+DV-03 / CP-3 is host qualified (see `DV03_CP3_IMPLEMENTATION_REPORT.md`, `DV03_CP3_EXIT_REVIEW.md`, `DV03_CP3_SECRET_LIFETIME.md`, `DV03_CP3_SCREEN_PRIVACY_POLICY.md`, `DV03_CP3_TEST_MATRIX.md`, `DV03_CP3_DEVICE_ACCEPTANCE.md`, `evidence/DV03-*.md`); on-device checks are pending a device. CP-4 is host qualified (2026-12-21; see `DV03_CP4_IMPLEMENTATION_REPORT.md`, `DV03_CP4_EXIT_REVIEW.md`, `DV03_CP4_ADVISORY_REVIEW.md`); on-device checks remain BLOCKED (no device).
 
 [prompts/DV03_IMPLEMENTATION_PROMPT.md](prompts/DV03_IMPLEMENTATION_PROMPT.md) scopes DV-03 / CP-3 and CP-4 (prompt secret handling and screen privacy; downgrade policy, trust vectors, clipboard consent, advisories) and references the risks it closes.

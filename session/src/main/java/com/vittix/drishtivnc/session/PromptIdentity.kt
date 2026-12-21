@@ -12,7 +12,14 @@ value class PromptId(val value: Long) {
     }
 }
 
-enum class PromptKind { CERTIFICATE, SSH_PASSWORD, SSH_PASSPHRASE, UNLOCK_SECRETS, VNC_PASSWORD }
+enum class PromptKind {
+    CERTIFICATE,
+    SSH_PASSWORD,
+    SSH_PASSPHRASE,
+    UNLOCK_SECRETS,
+    VNC_PASSWORD,
+    TRANSPORT_CONSENT,
+}
 
 /** A published prompt together with the identity an answer must carry. */
 data class PendingPrompt(
@@ -26,4 +33,5 @@ internal fun SessionPrompt.kind(): PromptKind = when (this) {
     is SessionPrompt.SshPassword -> PromptKind.SSH_PASSWORD
     is SessionPrompt.SshPassphrase -> PromptKind.SSH_PASSPHRASE
     SessionPrompt.UnlockSecrets -> PromptKind.UNLOCK_SECRETS
+    is SessionPrompt.UnencryptedTransport -> PromptKind.TRANSPORT_CONSENT
 }

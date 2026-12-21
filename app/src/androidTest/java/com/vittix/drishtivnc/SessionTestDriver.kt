@@ -32,6 +32,7 @@ fun driveSession(
     sshPassphrase: String? = null,
     saveVnc: Boolean = false,
     saveSsh: Boolean = false,
+    onUnencryptedTransport: (SessionPrompt.UnencryptedTransport) -> Boolean = { false },
     onCertificate: (SessionPrompt.Certificate) -> Boolean = { false },
     timeoutMs: Long = 45_000L,
 ): ConnectOutcome {
@@ -52,6 +53,8 @@ fun driveSession(
                     viewModel.submitSshPassword(sshPassword ?: "", saveSsh)
                 is SessionPrompt.SshPassphrase ->
                     viewModel.submitSshPassphrase(sshPassphrase ?: "", saveSsh)
+                is SessionPrompt.UnencryptedTransport ->
+                    if (onUnencryptedTransport(prompt)) viewModel.approveTransportConsent() else viewModel.denyTransportConsent()
                 SessionPrompt.UnlockSecrets -> viewModel.denySecretUnlock()
             }
         }

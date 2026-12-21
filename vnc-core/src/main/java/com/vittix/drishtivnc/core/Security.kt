@@ -90,6 +90,12 @@ sealed interface CertificateEvaluation {
     data object VerifiedSystemCa : CertificateEvaluation
     data class FirstUse(val certificate: ServerCertificate) : CertificateEvaluation
     data class Changed(val oldFingerprint: String, val certificate: ServerCertificate) : CertificateEvaluation
+    /** The certificate is outside its validity period; trust and pins are not evaluated. */
+    data class Invalid(
+        val certificate: ServerCertificate,
+        val expired: Boolean,
+        val notYetValid: Boolean,
+    ) : CertificateEvaluation
 }
 
 sealed interface CertificateAnswer {
@@ -106,7 +112,18 @@ class CertificateTrust(
     private val host: String,
     private val systemTrust: (List<X509Certificate>) -> Boolean = ::defaultSystemTrust,
 ) {
-    fun evaluate(storedFingerprint: String?, certificate: ServerCertificate): CertificateEvaluation {
+    fun evaluate(
+        storedFingerprint: String?,
+        certificate: ServerCertificate,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): CertificateEvaluation {
+        val leaf = certificate.leaf
+        if (nowMillis < leaf.notBefore.time) {
+            return CertificateEvaluation.Invalid(certificate, expired = false, notYetValid = true)
+        }
+        if (nowMillis > leaf.notAfter.time) {
+            return CertificateEvaluation.Invalid(certificate, expired = true, notYetValid = false)
+        }
         val stored = storedFingerprint?.trim()?.takeIf { it.isNotEmpty() }
         if (stored != null) {
             return if (stored.equals(certificate.sha256Fingerprint, ignoreCase = true)) {
@@ -142,10 +159,21 @@ class CertificateTrust(
             }
         }
 
+        /**
+         * RFC 6125 / RFC 9525 endpoint identity check.
+         *
+         * SAN DNS and IP entries are authoritative. Common Name is used only as a
+         * fallback for DNS names when the certificate carries no SAN extension
+         * (RFC 6125 section 6.4.4 / RFC 9525 deprecation); it is never used for IP
+         * literals. Wildcards are permitted only as the complete leftmost label,
+         * only in a multi-label suffix, and never as/against an IDN A-label
+         * (RFC 9525 section 6.3).
+         */
         fun hostnameMatches(host: String, certificate: X509Certificate): Boolean {
-            val wanted = host.trim().trimEnd('.').lowercase()
-            if (wanted.isEmpty()) return false
-            val isIp = isIpLiteral(wanted)
+            val rawHost = host.trim().removePrefix("[").removeSuffix("]").trimEnd('.')
+            if (rawHost.isEmpty()) return false
+            val isIp = isIpLiteral(rawHost)
+            val wanted = if (isIp) rawHost.lowercase() else dnsToAscii(rawHost) ?: return false
             val sans = try {
                 certificate.subjectAlternativeNames.orEmpty()
             } catch (_: Throwable) {
@@ -153,26 +181,27 @@ class CertificateTrust(
             }
             val dnsNames = mutableListOf<String>()
             val ipNames = mutableListOf<String>()
+            var hasSanExtension = false
             for (entry in sans) {
                 if (entry.size < 2) continue
                 val type = (entry[0] as? Number)?.toInt() ?: continue
+                if (type != 2 && type != 7) continue
+                hasSanExtension = true
                 val value = entry[1]?.toString() ?: continue
                 when (type) {
-                    2 -> dnsNames += value.lowercase()
+                    2 -> dnsToAscii(value)?.let { dnsNames += it }
                     7 -> ipNames += value.lowercase()
                 }
             }
             if (isIp) {
                 if (ipNames.any { normalizeIp(it) == normalizeIp(wanted) }) return true
-                if (ipNames.isEmpty() && dnsNames.isEmpty()) {
-                    return commonName(certificate)?.lowercase() == wanted
-                }
                 return false
             }
             if (dnsNames.isNotEmpty()) return dnsNames.any { matchesDnsPattern(wanted, it) }
-            if (ipNames.isNotEmpty()) return false
-            // RFC 6125 fallback only when there are no subjectAltNames.
-            return commonName(certificate)?.lowercase()?.let { matchesDnsPattern(wanted, it) } ?: false
+            if (hasSanExtension) return false
+            // RFC 6125 fallback only when there are no subjectAltNames at all.
+            val cn = commonName(certificate)?.let { dnsToAscii(it) } ?: return false
+            return matchesDnsPattern(wanted, cn)
         }
 
         private fun commonName(certificate: X509Certificate): String? {
@@ -187,30 +216,71 @@ class CertificateTrust(
             }
         }
 
+        /** Converts a DNS name (including any "*" label) to a lowercase ASCII (A-label) form. */
+        private fun dnsToAscii(value: String): String? {
+            val trimmed = value.trim().trimEnd('.').lowercase()
+            if (trimmed.isEmpty()) return null
+            val out = ArrayList<String>()
+            for (label in trimmed.split('.')) {
+                if (label.isEmpty()) return null
+                if (label == "*") {
+                    out += label
+                    continue
+                }
+                if (label.contains('*')) {
+                    // Wildcards must occupy the whole leftmost label.
+                    return null
+                }
+                val ascii = try {
+                    java.net.IDN.toASCII(label, java.net.IDN.USE_STD3_ASCII_RULES).lowercase()
+                } catch (_: Throwable) {
+                    if (label.all { it.code in 0x21..0x7E }) label else return null
+                }
+                if (ascii.isEmpty()) return null
+                out += ascii
+            }
+            return out.joinToString(".")
+        }
+
         private fun matchesDnsPattern(host: String, pattern: String): Boolean {
             val normalized = pattern.trimEnd('.')
-            if (normalized.isEmpty()) return false
-            if (!normalized.startsWith("*.")) return host == normalized
-            if (!normalized.contains('*') || normalized.indexOf('*') != 0) return false
-            val suffix = normalized.substring(1) // ".example.com"
-            if (!host.endsWith(suffix)) return false
-            val label = host.substring(0, host.length - suffix.length)
-            return label.isNotEmpty() && !label.contains('.')
+            if (normalized.isEmpty() || normalized.length > 253) return false
+            val patternLabels = normalized.split('.')
+            val hostLabels = host.split('.')
+            val isWildcard = patternLabels.firstOrNull() == "*"
+            if (!isWildcard) {
+                if (normalized.contains('*')) return false
+                return host == normalized
+            }
+            if (patternLabels.count { it == "*" } != 1) return false
+            if (patternLabels.size < 3) return false
+            val suffixLabels = patternLabels.drop(1)
+            if (suffixLabels.any { it.isEmpty() || it == "*" }) return false
+            if (hostLabels.size != patternLabels.size) return false
+            val hostLabel = hostLabels.first()
+            if (hostLabel.isEmpty() || hostLabel == "*") return false
+            // RFC 9525: do not match a wildcard against an IDN A-label.
+            if (hostLabel.startsWith("xn--")) return false
+            return hostLabels.drop(1) == suffixLabels
         }
 
         private fun isIpLiteral(value: String): Boolean {
-            if (value.contains(':')) return true
+            if (value.contains(':')) {
+                return value.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' || it == '%' }
+            }
             val parts = value.split('.')
             return parts.size == 4 && parts.all { p ->
-                p.isNotEmpty() && p.all(Char::isDigit) && (p.toIntOrNull() ?: -1) in 0..255
+                p.isNotEmpty() && p.length <= 3 && p.all(Char::isDigit) && (p.toIntOrNull() ?: -1) in 0..255
             }
         }
 
         private fun normalizeIp(value: String): String {
+            val cleaned = value.trim().removePrefix("[").removeSuffix("]")
+            if (!isIpLiteral(cleaned)) return cleaned.lowercase()
             return try {
-                java.net.InetAddress.getByName(value).hostAddress?.lowercase() ?: value
+                java.net.InetAddress.getByName(cleaned).hostAddress?.lowercase() ?: cleaned.lowercase()
             } catch (_: Throwable) {
-                value
+                cleaned.lowercase()
             }
         }
     }

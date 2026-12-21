@@ -22,3 +22,10 @@ Assembled by `bash scripts/verify-host.sh --fresh` (exit 0).
 
 `adb devices -l` → `List of devices attached` (no devices). On-device
 execution remains pending.
+
+## CP-4 (2026-12-21)
+
+- Debug APK: 59,592,918 bytes, SHA-256 `edab793797e525aa4ec74529b483629fa6b34009b5e2ce082afa11dc05ed28b7`, signature verified
+- androidTest APK: 1,409,429 bytes, SHA-256 `607308d78115121844cb9e3ad3bbe766d6006fe6dfd25bdd5a4e5f1f33999dd6`, signature verified
+- 16 KB ELF alignment: OK
+- `adb devices -l`: no device attached; instrumented tests BLOCKED

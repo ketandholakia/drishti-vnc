@@ -99,4 +99,36 @@ class SecurityTest {
         assertEquals(VncErrorKind.CERTIFICATE_REJECTED, VncErrorKind.fromOrdinal(7))
         assertEquals(VncErrorKind.UNKNOWN, VncErrorKind.fromOrdinal(999))
     }
+
+    @Test
+    fun cp4T01_certificateValidityIsCheckedBeforeTrustAndPins() {
+        val cert = serverCert()
+        val trust = CertificateTrust("vnc.example.test") { true }
+        val expired = trust.evaluate(cert.sha256Fingerprint, cert, nowMillis = cert.notAfter + 1)
+        assertTrue(expired is CertificateEvaluation.Invalid)
+        assertTrue((expired as CertificateEvaluation.Invalid).expired)
+        assertFalse(expired.notYetValid)
+
+        val early = trust.evaluate(null, cert, nowMillis = cert.notBefore - 1)
+        assertTrue(early is CertificateEvaluation.Invalid)
+        assertTrue((early as CertificateEvaluation.Invalid).notYetValid)
+        assertFalse(early.expired)
+
+        val valid = trust.evaluate(null, cert, nowMillis = cert.notBefore + 1)
+        assertTrue(valid is CertificateEvaluation.VerifiedSystemCa)
+    }
+
+    @Test
+    fun cp4T02_hostnameIdentityEdgeCases() {
+        val leaf = serverCert().leaf
+        assertTrue(CertificateTrust.hostnameMatches("[127.0.0.1]", leaf))
+        assertTrue(CertificateTrust.hostnameMatches("a.wild.example.test.", leaf))
+        assertFalse(CertificateTrust.hostnameMatches("xn--a.wild.example.test", leaf))
+        assertFalse(CertificateTrust.hostnameMatches("*.wild.example.test", leaf))
+        assertFalse(CertificateTrust.hostnameMatches("wild.example.test", leaf))
+        assertFalse(CertificateTrust.hostnameMatches("a.b.wild.example.test", leaf))
+        assertFalse(CertificateTrust.hostnameMatches("vnc.example.test.evil", leaf))
+        assertFalse(CertificateTrust.hostnameMatches("", leaf))
+        assertTrue(CertificateTrust.hostnameMatches("VNC.EXAMPLE.TEST", leaf))
+    }
 }

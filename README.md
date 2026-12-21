@@ -97,7 +97,10 @@ The native workflow includes a dedicated `:app:lintDebug` job and these checks:
 - **Encryption (TLS/VeNCrypt)** via LibVNCClient 0.9.15/OpenSSL 3.5.5.
   Each profile chooses `Encrypted only`, `Prefer encrypted` (default) or
   `Allow unencrypted`. Prefer encrypted selects TLS/VeNCrypt whenever offered
-  and falls back to plain VNC only when no encrypted type exists. VeNCrypt
+  and falls back to plain VNC only when no encrypted type exists — and only after an
+explicit pre-authentication confirmation (deny fails closed with
+`TRANSPORT_CONSENT_DENIED`). `Encrypted only` never falls back; SSH-tunnelled
+sessions are exempt. VeNCrypt
   X509 sub-types (X509Vnc/X509None/X509Plain) prefer certificate-verified TLS
   over anonymous TLS; TLSVnc/TLSNone/TLSPlain report `Encrypted, server not
   verified`; plain None/VncAuth/ARD report `Not encrypted`. The session screen
@@ -109,7 +112,10 @@ The native workflow includes a dedicated `:app:lintDebug` job and these checks:
   the fingerprint in Room for that profile; later connections with a matching
   fingerprint are accepted as pinned without prompting. A changed fingerprint
   blocks the connection with old/new fingerprints and only proceeds after an
-  explicit "Trust new certificate" action. Certificates signed by Android's
+  explicit "Trust new certificate" action. Certificate validity (`notBefore`/
+  `notAfter`) is checked before any trust or pin decision, and the hostname is
+  matched against SAN dNSName/iPAddress entries with RFC 6125/9525 rules
+  (single left-most non-IDN wildcard only; CN fallback only when no SAN). Certificates signed by Android's
   system trust store with a matching hostname connect silently. Anonymous TLS
   is labelled `Encrypted, server not verified`; if the Keystore or secrets are
   unavailable the user is asked for the password again.
@@ -152,8 +158,11 @@ The native workflow includes a dedicated `:app:lintDebug` job and these checks:
   the Android clipboard; the phone sends clipboard text on foreground
   resume/first frame and via the toolbar "Send clipboard" button. Non-Latin-1
   characters are replaced with `?` rather than sending garbage. Clipboard
-  sharing is a per-profile switch, off by default. The app only reads the
-  Android clipboard in foreground lifecycle handlers/toolbar actions.
+  sharing is a per-profile four-mode choice (off, phone → remote, remote →
+  phone, both), off by default; the session shows a tap-to-stop badge, pauses
+  in background, suppresses echo, and a legacy enabled profile maps to both
+  directions. The app only reads the Android clipboard in foreground
+  lifecycle handlers/toolbar actions.
 - **Server hints:** rejected encrypted/unknown security types explain how to
   adjust RealVNC ("Prefer on", allow legacy VNC viewers), TightVNC security
   type 16 (unsupported by LibVNCClient; enable standard auth or use SSH), and

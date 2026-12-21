@@ -4,3 +4,4 @@
 CVE-2026-44988.patch
 CVE-2026-50538.patch
 2001_client_certificate_and_security_preference.patch
+2002_unencrypted_transport_consent.patch

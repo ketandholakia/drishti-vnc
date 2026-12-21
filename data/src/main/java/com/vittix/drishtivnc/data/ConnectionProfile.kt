@@ -52,6 +52,7 @@ data class ConnectionProfile(
     // Phase 3: transport security, saved-secret references and per-profile pinning.
     val security: String = SecurityPolicy.PREFER_ENCRYPTED.key,
     val clipboardEnabled: Boolean = false,
+    val clipboardPolicy: String = ClipboardPolicy.DISABLED.key,
     val saveVncPassword: Boolean = false,
     val vncPasswordRef: String? = null,
     val certFingerprint: String? = null,
@@ -73,6 +74,17 @@ data class ConnectionProfile(
     val qualityPreset: QualityPreset get() = QualityPreset.fromKey(quality)
     val securityPolicy: SecurityPolicy get() = SecurityPolicy.fromKey(security)
     val sshAuthMode: SshAuthMode get() = SshAuthMode.fromKey(sshAuth)
+    /**
+     * Effective clipboard direction. Profiles saved before the four-mode policy
+     * existed only carried [clipboardEnabled], so a legacy true value without a
+     * stored policy still means two-way sharing.
+     */
+    val clipboardMode: ClipboardPolicy
+        get() = if (clipboardPolicy == ClipboardPolicy.DISABLED.key && clipboardEnabled) {
+            ClipboardPolicy.BIDIRECTIONAL
+        } else {
+            ClipboardPolicy.fromKey(clipboardPolicy)
+        }
 
     /** Every secret reference Room points at for this profile. */
     fun secretRefs(): List<String> = listOfNotNull(

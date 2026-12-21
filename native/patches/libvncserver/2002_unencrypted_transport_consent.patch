@@ -1,0 +1,66 @@
+diff --git a/include/rfb/rfbclient.h b/include/rfb/rfbclient.h
+--- a/include/rfb/rfbclient.h	2026-12-21 02:10:30.329701388 +0000
++++ b/include/rfb/rfbclient.h	2026-12-21 02:10:30.330721595 +0000
+@@ -404,6 +404,10 @@
+ 	 * presented chain (DER, leaf first) and decides whether to accept it. */
+ 	VerifyServerCertificateProc VerifyServerCertificate;
+ 
++	/** Optional consent hook called before an unencrypted auth scheme
++	 * sends credentials.  NULL keeps the legacy behaviour (allow). */
++	rfbBool (*ConfirmUnencryptedAuth)(struct _rfbClient* client);
++
+ 	/** When TRUE, prefer an encrypted security type (TLS/VeNCrypt) over an
+ 	 * unencrypted one regardless of the order in the server list. */
+ 	rfbBool preferEncryptedAuth;
+diff --git a/src/libvncclient/rfbclient.c b/src/libvncclient/rfbclient.c
+--- a/src/libvncclient/rfbclient.c	2026-12-21 02:10:30.329955690 +0000
++++ b/src/libvncclient/rfbclient.c	2026-12-21 02:10:30.331081897 +0000
+@@ -978,6 +978,14 @@
+  * InitialiseRFBConnection.
+  */
+ 
++static rfbBool
++confirmUnencryptedAuth(rfbClient* client)
++{
++  if (!client->ConfirmUnencryptedAuth)
++    return TRUE;
++  return client->ConfirmUnencryptedAuth(client);
++}
++
+ rfbBool
+ InitialiseRFBConnection(rfbClient* client)
+ {
+@@ -1064,6 +1072,15 @@
+   
+   rfbClientLog("Selected Security Scheme %d\n", authScheme);
+   client->authScheme = authScheme;
++
++  if (authScheme != rfbConnFailed && !is_encrypted_security_type((uint8_t)authScheme))
++  {
++    if (!confirmUnencryptedAuth(client))
++    {
++      rfbClientLog("Unencrypted transport was not approved\n");
++      return FALSE;
++    }
++  }
+   
+   switch (authScheme) {
+ 
+diff --git a/src/libvncclient/tls_openssl.c b/src/libvncclient/tls_openssl.c
+--- a/src/libvncclient/tls_openssl.c	2026-12-21 02:10:30.330440493 +0000
++++ b/src/libvncclient/tls_openssl.c	2026-12-21 02:10:30.331822402 +0000
+@@ -635,6 +635,14 @@
+     }
+     else
+     {
++        if (!is_vencrypt_encrypted_type(authScheme) && client->ConfirmUnencryptedAuth)
++        {
++            if (!client->ConfirmUnencryptedAuth(client))
++            {
++                rfbClientLog("Unencrypted VeNCrypt scheme was not approved\n");
++                return FALSE;
++            }
++        }
+         rfbClientLog("Selecting security type %d\n", authScheme);
+         /* send back 4 bytes (in original byte order!) indicating which security type to use */
+         if (!WriteToRFBServer(client, (char *)&origAuthScheme, 4)) return FALSE;

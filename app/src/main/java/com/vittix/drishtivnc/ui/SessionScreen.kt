@@ -80,6 +80,7 @@ import com.vittix.drishtivnc.core.KeySyms
 import com.vittix.drishtivnc.core.VncErrorKind
 import com.vittix.drishtivnc.core.VncSecurityState
 import com.vittix.drishtivnc.core.VncSession
+import com.vittix.drishtivnc.data.ClipboardPolicy
 import com.vittix.drishtivnc.data.ConnectionProfile
 import com.vittix.drishtivnc.session.PendingPrompt
 import com.vittix.drishtivnc.session.PromptId
@@ -114,6 +115,7 @@ fun SessionScreen(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val securityState by viewModel.securityState.collectAsStateWithLifecycle()
     val ardSession by viewModel.ardSession.collectAsStateWithLifecycle()
+    val clipboardMode by viewModel.clipboardMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -135,13 +137,12 @@ fun SessionScreen(
     }
 
     fun pushClipboardFromPhone() {
-        if (!profile.clipboardEnabled) return
-        if (viewModel.state.value !is SessionState.Running) return
+        if (!viewModel.canUploadClipboard()) return
         val text = readPhoneClipboard(context) ?: return
         viewModel.sendClipboard(text)
     }
 
-    DisposableEffect(lifecycleOwner, profile.clipboardEnabled) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
@@ -181,19 +182,20 @@ fun SessionScreen(
         }
     }
 
-    // Push the local clipboard once the first frame is up (and again if the
-    // profile's clipboard switch is turned on). Only foreground composition runs.
-    LaunchedEffect(profile.id, profile.clipboardEnabled, state is SessionState.Running) {
-        if (state is SessionState.Running && resumed) {
+    // Push the local clipboard once the first frame is up when this session
+    // allows upload. Only foreground composition runs; the clipboard is never
+    // read when upload consent is absent.
+    LaunchedEffect(profile.id, clipboardMode, state is SessionState.Running, resumed) {
+        if (state is SessionState.Running && resumed && viewModel.canUploadClipboard()) {
             pushClipboardFromPhone()
         }
     }
 
-    // Server-to-phone cut text: put it on the Android clipboard. Reading the
-    // clipboard only happens in foreground event handlers below.
-    LaunchedEffect(profile.clipboardEnabled) {
+    // Server-to-phone cut text: put it on the Android clipboard only while the
+    // session allows download and the app is in the foreground.
+    LaunchedEffect(profile.id, clipboardMode, resumed) {
         viewModel.clipboardEvents.collect { text ->
-            if (profile.clipboardEnabled) {
+            if (resumed && viewModel.canDownloadClipboard()) {
                 setPhoneClipboard(context, text)
             }
         }
@@ -269,8 +271,13 @@ fun SessionScreen(
         s.sendKey(KeySyms.CONTROL_L, false)
     }
     fun sendToolbarClipboard() {
-        if (!profile.clipboardEnabled) {
-            Toast.makeText(context, "Clipboard sharing is off for this profile", Toast.LENGTH_SHORT).show()
+        if (!viewModel.canUploadClipboard()) {
+            val message = if (clipboardMode.upload) {
+                "Clipboard sharing is paused while the app is in the background"
+            } else {
+                "Phone-to-remote clipboard sharing is off for this session"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             return
         }
         val text = readPhoneClipboard(context)
@@ -330,6 +337,25 @@ fun SessionScreen(
                         onDown = { surfaceView?.scrollNotches(0, 1) },
                         onRight = { surfaceView?.scrollNotches(1, 0) },
                     )
+                }
+                if (clipboardMode != ClipboardPolicy.DISABLED) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xAA1E1E1E),
+                        modifier = Modifier
+                            .testTag("clipboardBadge")
+                            .clickable {
+                                viewModel.revokeClipboardConsent()
+                                Toast.makeText(context, "Clipboard sharing stopped for this session", Toast.LENGTH_SHORT).show()
+                            },
+                    ) {
+                        Text(
+                            "Clipboard: ${clipboardMode.label} (tap to stop)",
+                            color = Color(0xFFE0E0E0),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 val negotiated = securityState
@@ -445,6 +471,8 @@ fun SessionScreen(
                 onCancelPassword = { id -> viewModel.cancelPasswordPrompt(id) },
                 onTrustCertificate = { id -> viewModel.trustCertificate(id) },
                 onRejectCertificate = { id -> viewModel.rejectCertificate(id) },
+                onAllowTransport = { id -> viewModel.approveTransportConsent(id) },
+                onDenyTransport = { id -> viewModel.denyTransportConsent(id) },
                 onSshPasswordSubmit = { id, password, save -> viewModel.submitSshPassword(id, password, save) },
                 onSshPassphraseSubmit = { id, passphrase, save -> viewModel.submitSshPassphrase(id, passphrase, save) },
                 onUnlockSecrets = { id ->
@@ -652,6 +680,8 @@ private fun ConnectingSheet(
     onCancelPassword: (PromptId) -> Unit,
     onTrustCertificate: (PromptId) -> Unit,
     onRejectCertificate: (PromptId) -> Unit,
+    onAllowTransport: (PromptId) -> Unit,
+    onDenyTransport: (PromptId) -> Unit,
     onSshPasswordSubmit: (PromptId, CharArray, Boolean) -> Unit,
     onSshPassphraseSubmit: (PromptId, CharArray, Boolean) -> Unit,
     onUnlockSecrets: (PromptId) -> Unit,
@@ -679,6 +709,48 @@ private fun ConnectingSheet(
                             onTrust = { onTrustCertificate(pending.id) },
                             onReject = { onRejectCertificate(pending.id) },
                         )
+                    }
+                }
+                pending != null && prompt is SessionPrompt.UnencryptedTransport -> {
+                    key(pending.id) {
+                        var answered by remember { mutableStateOf(false) }
+                        Text(
+                            SessionPrompt.UNENCRYPTED_TRANSPORT_TITLE,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("transportConsentPrompt"),
+                        )
+                        Text(
+                            "${prompt.host}:${prompt.port}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            SessionPrompt.UNENCRYPTED_TRANSPORT_MESSAGE,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row {
+                            TextButton(
+                                enabled = !answered,
+                                onClick = {
+                                    answered = true
+                                    onDenyTransport(pending.id)
+                                },
+                                modifier = Modifier.testTag("transportConsentCancel"),
+                            ) {
+                                Text("Cancel")
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                enabled = !answered,
+                                onClick = {
+                                    answered = true
+                                    onAllowTransport(pending.id)
+                                },
+                                modifier = Modifier.testTag("transportConsentContinue"),
+                            ) {
+                                Text("Continue unencrypted")
+                            }
+                        }
                     }
                 }
                 pending != null && prompt is SessionPrompt.SshPassword -> {

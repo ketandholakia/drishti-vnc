@@ -109,6 +109,7 @@ typedef struct dvnc_session {
     jmethodID on_disconnected;
     jmethodID on_password;
     jmethodID on_certificate;
+    jmethodID on_transport_consent;
     jmethodID on_security;
     jmethodID on_cursor;
     jmethodID on_cut_text;
@@ -454,6 +455,20 @@ static rfbBool cb_verify_certificate(rfbClient *client,
     return accepted == JNI_TRUE ? TRUE : FALSE;
 }
 
+static rfbBool cb_confirm_unencrypted_transport(rfbClient *client) {
+    dvnc_session *s = session_of(client);
+    JNIEnv *env = NULL;
+    if (!s || !s->vm) return FALSE;
+    if ((*s->vm)->GetEnv(s->vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return FALSE;
+    jboolean accepted = (*env)->CallBooleanMethod(env, s->callbacks, s->on_transport_consent);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        accepted = JNI_FALSE;
+    }
+    return accepted == JNI_TRUE ? TRUE : FALSE;
+}
+
 static void cb_cursor_shape(rfbClient *client, int xhot, int yhot,
                             int width, int height, int bytes_per_pixel) {
     dvnc_session *s = session_of(client);
@@ -733,6 +748,7 @@ static void *session_thread(void *arg) {
     client->GetPassword = cb_password;
     client->GetCredential = cb_credential;
     client->VerifyServerCertificate = cb_verify_certificate;
+    client->ConfirmUnencryptedAuth = cb_confirm_unencrypted_transport;
     client->MallocFrameBuffer = cb_malloc_framebuffer;
     client->GotFrameBufferUpdate = cb_framebuffer_update;
     client->FinishedFrameBufferUpdate = cb_finished_update;
@@ -857,6 +873,8 @@ static int find_methods(JNIEnv *env, dvnc_session *s, jobject callbacks) {
                                          "()Ljava/lang/String;");
     s->on_certificate = (*env)->GetMethodID(env, cls, "onCertificateRequested",
                                             "([B[[B)Z");
+    s->on_transport_consent = (*env)->GetMethodID(env, cls,
+                                                  "onUnencryptedTransportRequested", "()Z");
     s->on_security = (*env)->GetMethodID(env, cls, "onSecurityChanged", "(IZ)V");
     s->on_cursor = (*env)->GetMethodID(env, cls, "onCursorShape", "(IIII[I)V");
     s->on_cut_text = (*env)->GetMethodID(env, cls, "onServerCutText", "([B)V");
@@ -868,7 +886,8 @@ static int find_methods(JNIEnv *env, dvnc_session *s, jobject callbacks) {
     }
     return s->on_connected && s->on_framebuffer && s->on_frame_finished &&
            s->on_resized && s->on_error && s->on_disconnected && s->on_password &&
-           s->on_certificate && s->on_security && s->on_cursor && s->on_cut_text;
+           s->on_certificate && s->on_transport_consent && s->on_security &&
+           s->on_cursor && s->on_cut_text;
 }
 
 JNIEXPORT jlong JNICALL

@@ -48,6 +48,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Remediation:** Make phone→server sync explicit (user action per transfer or per session), exclude sensitive clip types, show what was sent.
 - **Required tests:** Instrumented test: enabling clipboard sync does not upload the phone clipboard until the user confirms a transfer.
 - **Target:** DV-03 (CP-4) · **Status:** Open
+- **Status: Mitigated (host qualified 2026-12-21, DV03_CP4_IMPLEMENTATION_REPORT.md); device qualification pending (no device).** Four-mode per-profile clipboard policy (Room 2→3 migration), session-scoped direction/background/echo/revoke policy, explicit toolbar send, tappable stop badge; auto-push requires configured upload direction.
 
 ### DV-RISK-004 — No FLAG_SECURE; remote screen and secrets visible in recents and screenshots
 - **Category:** Security · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -199,6 +200,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Remediation:** Scheduled CVE check, documented patch provenance, easy bump procedure.
 - **Required tests:** Dated advisory-review record at the agreed cadence and a provenance list for every pinned native version and patch.
 - **Target:** DV-03 (CP-4) · **Status:** Open
+- **Status: Mitigated (2026-12-21) — recurring monthly advisory review and patch provenance recorded in `DV03_CP4_ADVISORY_REVIEW.md`; next review 2027-01-21.**
 
 ### DV-RISK-020 — Default PREFER_ENCRYPTED can silently fall back to unencrypted VNC
 - **Category:** Security · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -208,6 +210,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Remediation:** One-time confirmation on plain fallback, or default ENCRYPTED_ONLY for new profiles.
 - **Required tests:** Unit test: `PREFER_ENCRYPTED` fallback to plain requires confirmation, or new profiles default to `ENCRYPTED_ONLY`; instrumented downgrade flow.
 - **Target:** DV-03 (CP-4) · **Status:** Open
+- **Status: Mitigated (host qualified 2026-12-21, DV03_CP4_IMPLEMENTATION_REPORT.md); device qualification pending.** Native `ConfirmUnencryptedAuth` callback (patch 2002) before credentials; `ENCRYPTED_ONLY` hard-blocks; `PREFER_ENCRYPTED` prompts once; SSH-tunnel sessions exempt; deny fails closed with `TRANSPORT_CONSENT_DENIED`.
 
 ### DV-RISK-021 — Custom hostname matcher/trust edge cases lack targeted tests
 - **Category:** Security/Testing · **Severity:** P3 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED (gap)
@@ -217,6 +220,7 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Remediation:** Add RFC 6125 test-vector table and chain/expiry cases.
 - **Required tests:** JVM RFC 6125 vector table: IDN, IPv4/IPv6 SAN, partial wildcard, expired chain, multi-SAN mismatch.
 - **Target:** DV-03 (CP-4) · **Status:** Open
+- **Status: Mitigated (host qualified 2026-12-21)** — validity-window check before trust/pins plus RFC 6125/9525 hostname vectors (wildcard, IDN A-label, IPv4 SAN, CN fallback suppression, trailing dot/uppercase) in `SecurityTest`.
 
 ### DV-RISK-022 — SSH key passphrase prompt loop has no attempt cap
 - **Category:** Reliability · **Severity:** P3 · **Likelihood:** Low · **Confidence:** High · **Evidence:** CONFIRMED

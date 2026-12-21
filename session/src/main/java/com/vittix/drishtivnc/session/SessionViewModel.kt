@@ -14,6 +14,7 @@ import com.vittix.drishtivnc.core.VncErrorKind
 import com.vittix.drishtivnc.core.VncEvent
 import com.vittix.drishtivnc.core.VncSecurityState
 import com.vittix.drishtivnc.core.VncSession
+import com.vittix.drishtivnc.data.ClipboardPolicy
 import com.vittix.drishtivnc.data.ConnectionProfile
 import com.vittix.drishtivnc.data.ProfileRepository
 import com.vittix.drishtivnc.data.SecretResult
@@ -112,6 +113,10 @@ class SessionViewModel(
     private val _clipboardEvents = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 8)
     val clipboardEvents: SharedFlow<String> = _clipboardEvents.asSharedFlow()
 
+    private val clipboardPolicy = ClipboardSessionPolicy()
+    private val _clipboardMode = MutableStateFlow(ClipboardPolicy.DISABLED)
+    val clipboardMode: StateFlow<ClipboardPolicy> = _clipboardMode.asStateFlow()
+
     private var jobs: List<Job> = emptyList()
     private var passwordBroker: PasswordBroker? = null
     private var backgroundJob: Job? = null
@@ -205,6 +210,8 @@ class SessionViewModel(
 
     private fun prepareConnectState(profile: ConnectionProfile) {
         _clipboardEvents.resetReplayCache()
+        clipboardPolicy.onSessionStarted(profile.id, attempt.get(), profile.clipboardMode)
+        _clipboardMode.value = profile.clipboardMode
         _profile.value = profile
         _connectionLost.value = false
         _closedInBackground.value = false
@@ -249,7 +256,7 @@ class SessionViewModel(
         val targetHost = if (tunnel != null) "127.0.0.1" else profile.host
         val targetPort = if (tunnel != null) tunnel.localPort else profile.port
         _status.value = null
-        startVncSessionFor(profile, targetHost, targetPort)
+        startVncSessionFor(profile, targetHost, targetPort, tunnelActive = tunnel != null)
     }
 
     private fun failConnect(id: Long, kind: VncErrorKind, message: String) {
@@ -546,6 +553,7 @@ class SessionViewModel(
         connectPort: Int,
         providerOverride: (() -> CharArray?)? = null,
         cancelOverride: (() -> Unit)? = null,
+        tunnelActive: Boolean = false,
     ) {
         val preset = profile.qualityPreset
         val broker = if (providerOverride == null) PasswordBroker() else null
@@ -571,9 +579,25 @@ class SessionViewModel(
             passwordProvider = provider,
             onAuthenticationRequired = { machine.authenticationRequired() },
             onCancel = onCancel,
-        ) { certificate ->
-            verifyServerCertificate(profile, certificate)
-        }
+            unencryptedTransportConsent = { request ->
+                when {
+                    // An inner plain VNC stream carried through an established,
+                    // host-key-verified SSH tunnel is not exposed plaintext.
+                    tunnelActive -> true
+                    profile.securityPolicy == SecurityPolicy.ALLOW_UNENCRYPTED -> true
+                    profile.securityPolicy == SecurityPolicy.ENCRYPTED_ONLY -> false
+                    else -> askPrompt(
+                        SessionPrompt.UnencryptedTransport(
+                            host = profile.host.ifBlank { request.host },
+                            port = profile.port,
+                        ),
+                    ) == true
+                }
+            },
+            certificateVerifier = { certificate ->
+                verifyServerCertificate(profile, certificate)
+            },
+        )
         _activeSession.value = session
 
         val eventJob = viewModelScope.launch {
@@ -605,6 +629,14 @@ class SessionViewModel(
 
             is CertificateEvaluation.Changed ->
                 decideCertificate(current, certificate, changed = true, oldFingerprint = evaluation.oldFingerprint)
+
+            is CertificateEvaluation.Invalid -> CertificateAnswer.Reject(
+                VncErrorKind.CERTIFICATE_REJECTED,
+                when {
+                    evaluation.expired -> "The server certificate has expired."
+                    else -> "The server certificate is not valid yet."
+                },
+            )
         }
     }
 
@@ -662,7 +694,8 @@ class SessionViewModel(
                 _ardSession.value = event.ard
             }
             is VncEvent.ServerCutText -> {
-                _clipboardEvents.tryEmit(event.text)
+                val accepted = clipboardPolicy.incoming(event.text, attempt.get())
+                if (accepted != null) _clipboardEvents.tryEmit(accepted)
             }
             is VncEvent.DesktopResized -> {
                 _invalidation.value = FrameInvalidation(
@@ -730,6 +763,9 @@ class SessionViewModel(
                     "\"Allow unencrypted\" in the profile. If this is RealVNC, set its encryption to \"Prefer on\" " +
                     "and allow legacy VNC viewers."
 
+            kind == VncErrorKind.TRANSPORT_CONSENT_DENIED ->
+                "The unencrypted connection was cancelled. Enable encryption on the server, use an SSH tunnel, " +
+                    "or choose \"Allow unencrypted\" in the profile if plaintext is acceptable."
             looksLikeSecurityNegotiation && (lower.contains("tightvnc") || lower.contains(" 16") ||
                 lower.contains(", 16") || lower.contains(": 16")) ->
                 "The server appears to offer TightVNC's legacy security type 16, which LibVNCClient does not support. " +
@@ -914,17 +950,72 @@ class SessionViewModel(
             ?.let { denySecretUnlock(it.id) }
     }
 
+    /** Explicitly allows this one connection attempt to continue over plaintext. */
+    fun approveTransportConsent(promptId: PromptId) {
+        promptCoordinator.supply(promptId, PromptKind.TRANSPORT_CONSENT, true)
+    }
+
+    /** Rejects the unencrypted fallback; also the default when no answer arrives. */
+    fun denyTransportConsent(promptId: PromptId) {
+        promptCoordinator.supply(promptId, PromptKind.TRANSPORT_CONSENT, false)
+    }
+
+    /** Answer used when the confirmation is dismissed without a choice. */
+    fun cancelTransportConsent(promptId: PromptId) {
+        promptCoordinator.supply(promptId, PromptKind.TRANSPORT_CONSENT, false)
+    }
+
+    fun approveTransportConsent() {
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.TRANSPORT_CONSENT }
+            ?.let { approveTransportConsent(it.id) }
+    }
+
+    fun denyTransportConsent() {
+        promptCoordinator.pending.value
+            ?.takeIf { it.kind == PromptKind.TRANSPORT_CONSENT }
+            ?.let { denyTransportConsent(it.id) }
+    }
+
     /** Cancels only the matching active prompt; a stale id has no effect. */
     fun cancelPrompt(promptId: PromptId): Boolean = promptCoordinator.cancel(promptId)
 
     // ---- Clipboard -----------------------------------------------------------
 
-    /** Sends text to the server only when the session is running and the profile allows clipboard sharing. */
-    fun sendClipboard(text: String) {
-        val profile = _profile.value ?: return
-        if (!profile.clipboardEnabled) return
-        if (state.value !is SessionState.Running) return
-        _activeSession.value?.sendCutText(text)
+    /** True when this session currently allows phone-to-remote clipboard text. */
+    fun canUploadClipboard(): Boolean =
+        state.value is SessionState.Running && clipboardPolicy.canUpload(attempt.get())
+
+    /** True when this session currently allows remote-to-phone clipboard text. */
+    fun canDownloadClipboard(): Boolean =
+        state.value is SessionState.Running && clipboardPolicy.canDownload(attempt.get())
+
+    /**
+     * Sends text to the server only when the session is running and session
+     * clipboard consent permits upload. Oversized text and echoes are dropped.
+     */
+    fun sendClipboard(text: String): Boolean {
+        if (state.value !is SessionState.Running) return false
+        val accepted = clipboardPolicy.outgoing(text, attempt.get()) ?: return false
+        _activeSession.value?.sendCutText(accepted) ?: return false
+        return true
+    }
+
+    /** Changes clipboard consent for the current session only (not persisted). */
+    fun setClipboardMode(policy: ClipboardPolicy): Boolean {
+        val profile = _profile.value ?: return false
+        if (!clipboardPolicy.setPolicy(attempt.get(), profile.id, policy)) return false
+        _clipboardMode.value = policy
+        if (!policy.download) _clipboardEvents.resetReplayCache()
+        return true
+    }
+
+    /** Withdraws clipboard consent immediately for the active session. */
+    fun revokeClipboardConsent() {
+        if (clipboardPolicy.revoke(attempt.get())) {
+            _clipboardMode.value = ClipboardPolicy.DISABLED
+        }
+        _clipboardEvents.resetReplayCache()
     }
 
     /** Reports a problem found before any connection is attempted. */
@@ -942,6 +1033,7 @@ class SessionViewModel(
     /** Activity went to the background: disconnect after a grace period. */
     fun onAppBackgrounded() {
         inBackground = true
+        clipboardPolicy.onBackground()
         if (_activeSession.value == null) return
         backgroundJob?.cancel()
         backgroundJob = viewModelScope.launch {
@@ -958,6 +1050,7 @@ class SessionViewModel(
 
     fun onAppForegrounded() {
         inBackground = false
+        clipboardPolicy.onForeground()
         backgroundJob?.cancel()
         backgroundJob = null
     }
@@ -987,6 +1080,8 @@ class SessionViewModel(
         _connectionLost.value = false
         _closedInBackground.value = false
         _profile.value = null
+        clipboardPolicy.onDisconnected()
+        _clipboardMode.value = ClipboardPolicy.DISABLED
         _clipboardEvents.resetReplayCache()
         _securityState.value = null
         _ardSession.value = false
@@ -1032,6 +1127,9 @@ class SessionViewModel(
             _passwordPromptId.value = null
             promptCoordinator.cancelActive()
             _prompt.value = null
+            clipboardPolicy.onDisconnected()
+            _clipboardMode.value = ClipboardPolicy.DISABLED
+            _clipboardEvents.resetReplayCache()
             val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
             val profile = _profile.value
             val hadFrame = sessionHadFrame

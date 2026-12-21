@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,9 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.vittix.drishtivnc.core.SecurityPolicy
+import com.vittix.drishtivnc.data.ClipboardPolicy
 import com.vittix.drishtivnc.data.ConnectionProfile
 import com.vittix.drishtivnc.data.ProfileRepository
 import com.vittix.drishtivnc.data.QualityPreset
@@ -73,7 +77,9 @@ fun ProfileEditorScreen(
     var username by rememberSaveable(key) { mutableStateOf(initial?.username ?: "") }
     var qualityKey by rememberSaveable(key) { mutableStateOf((initial?.qualityPreset ?: QualityPreset.BALANCED).key) }
     var securityKey by rememberSaveable(key) { mutableStateOf((initial?.securityPolicy ?: SecurityPolicy.PREFER_ENCRYPTED).key) }
-    var clipboardEnabled by rememberSaveable(key) { mutableStateOf(initial?.clipboardEnabled ?: false) }
+    var clipboardPolicyKey by rememberSaveable(key) {
+        mutableStateOf((initial?.clipboardMode ?: ClipboardPolicy.DISABLED).key)
+    }
     var saveVncPassword by rememberSaveable(key) { mutableStateOf(initial?.saveVncPassword ?: false) }
     var requireBiometric by rememberSaveable(key) { mutableStateOf(initial?.requireBiometric ?: false) }
     var sshEnabled by rememberSaveable(key) { mutableStateOf(initial?.sshEnabled ?: false) }
@@ -196,13 +202,39 @@ fun ProfileEditorScreen(
             }
         }
 
-        SettingRow(
-            checked = clipboardEnabled,
-            onCheckedChange = { clipboardEnabled = it },
-            label = "Share clipboard",
-            description = "Sync basic Latin-1 clipboard text with the server. Off by default; avoid on unencrypted connections.",
-            tag = "clipboardToggle",
+        Text(
+            "Clipboard sharing",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 8.dp),
         )
+        Text(
+            "Basic Latin-1 clipboard text only, and only in the direction you choose. Off by default; avoid on unencrypted connections.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Column(
+            modifier = Modifier.selectableGroup().testTag("clipboardPolicyGroup"),
+        ) {
+            ClipboardPolicy.entries.forEach { mode ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = clipboardPolicyKey == mode.key,
+                            onClick = { clipboardPolicyKey = mode.key },
+                            role = Role.RadioButton,
+                        )
+                        .testTag("clipboardPolicy_${mode.key}")
+                        .padding(vertical = 4.dp),
+                ) {
+                    RadioButton(
+                        selected = clipboardPolicyKey == mode.key,
+                        onClick = null,
+                    )
+                    Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
         SettingRow(
             checked = saveVncPassword,
             onCheckedChange = { saveVncPassword = it },
@@ -411,7 +443,8 @@ fun ProfileEditorScreen(
                         username = username,
                         quality = qualityKey,
                         security = securityKey,
-                        clipboardEnabled = clipboardEnabled,
+                        clipboardPolicy = clipboardPolicyKey,
+                        clipboardEnabled = clipboardPolicyKey == ClipboardPolicy.BIDIRECTIONAL.key,
                         saveVncPassword = saveVncPassword,
                         requireBiometric = requireBiometric,
                         sshEnabled = sshEnabled,
@@ -446,7 +479,8 @@ fun ProfileEditorScreen(
                                     lastUsedAt = initial?.lastUsedAt ?: 0L,
                                     thumbnailPath = initial?.thumbnailPath,
                                     security = securityKey,
-                                    clipboardEnabled = clipboardEnabled,
+                                    clipboardPolicy = clipboardPolicyKey,
+                        clipboardEnabled = clipboardPolicyKey == ClipboardPolicy.BIDIRECTIONAL.key,
                                     saveVncPassword = saveVncPassword,
                                     vncPasswordRef = initial?.vncPasswordRef,
                                     certFingerprint = if (hostChanged) null else initial?.certFingerprint,

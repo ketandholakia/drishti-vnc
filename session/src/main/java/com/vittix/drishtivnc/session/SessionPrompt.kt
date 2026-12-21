@@ -21,6 +21,24 @@ sealed interface SessionPrompt {
     ) : SessionPrompt
 
     object UnlockSecrets : SessionPrompt
+
+    /**
+     * Encryption was preferred but the server negotiated an unencrypted
+     * transport. Shown before credentials or session data are sent.
+     */
+    data class UnencryptedTransport(
+        val host: String,
+        val port: Int,
+    ) : SessionPrompt
+
+    companion object {
+        const val UNENCRYPTED_TRANSPORT_TITLE = "Unencrypted connection"
+        const val UNENCRYPTED_TRANSPORT_MESSAGE =
+            "The server did not offer an encrypted VNC connection. " +
+                "If you continue, your VNC password, screen contents and clipboard data " +
+                "can be read or changed by anyone on the network path. " +
+                "Cancel is the safe choice."
+    }
 }
 
 /**

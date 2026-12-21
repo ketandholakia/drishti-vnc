@@ -51,7 +51,8 @@ enum class VncErrorKind {
     SSH_HOST_KEY_CHANGED,
     SSH_FORWARD_REFUSED,
     SSH_CONNECTION_FAILED,
-    SSH_KEY_FAILED;
+    SSH_KEY_FAILED,
+    TRANSPORT_CONSENT_DENIED;
 
     companion object {
         fun fromOrdinal(ordinal: Int): VncErrorKind = entries.getOrElse(ordinal) { UNKNOWN }
@@ -100,7 +101,21 @@ class VncSession(
     private val onAuthenticationRequired: () -> Unit = {},
     private val onCancel: () -> Unit = {},
     private val certificateVerifier: (ServerCertificate) -> CertificateAnswer = { CertificateAnswer.Accept },
+    /**
+     * Asked once per connection when the security policy prefers encryption but
+     * the server offered only an unencrypted authentication scheme. Return true
+     * to continue over plaintext. A null handler or any exception denies the
+     * connection (fail closed) before credentials are sent.
+     */
+    private val unencryptedTransportConsent: ((UnencryptedTransportRequest) -> Boolean)? = null,
 ) : NativeCallbacks {
+
+    /** Describes the plaintext transport awaiting explicit consent. */
+    data class UnencryptedTransportRequest(
+        val host: String,
+        val port: Int,
+        val tlsHost: String,
+    )
 
     private val channel = SessionEvents()
 
@@ -141,6 +156,7 @@ class VncSession(
     val cursor: StateFlow<RemoteCursor?> = _cursor.asStateFlow()
 
     private val certificateFailure = java.util.concurrent.atomic.AtomicReference<CertificateAnswer.Reject?>(null)
+    private val transportRejected = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun start() {
         if (closed.get()) return
@@ -368,9 +384,25 @@ class VncSession(
         val certReject = certificateFailure.getAndSet(null)
         if (certReject != null) {
             reportError(certReject.kind, certReject.message)
+        } else if (transportRejected.get()) {
+            reportError(VncErrorKind.TRANSPORT_CONSENT_DENIED, "Unencrypted connection was not approved")
         } else {
             reportError(VncErrorKind.fromOrdinal(kind), message)
         }
+    }
+
+    override fun onUnencryptedTransportRequested(): Boolean {
+        val handler = unencryptedTransportConsent ?: run {
+            transportRejected.set(true)
+            return false
+        }
+        val accepted = try {
+            handler(UnencryptedTransportRequest(config.host, config.port, config.tlsHost))
+        } catch (_: Throwable) {
+            false
+        }
+        if (!accepted) transportRejected.set(true)
+        return accepted
     }
 
     override fun onSecurityChanged(state: Int, ard: Boolean) {

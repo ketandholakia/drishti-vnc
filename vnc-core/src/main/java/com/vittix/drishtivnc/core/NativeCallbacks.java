@@ -35,6 +35,14 @@ public interface NativeCallbacks {
      */
     boolean onCertificateRequested(byte[] leafDer, byte[][] chainDer);
 
+    /**
+     * Called before authentication when the configured security policy prefers
+     * encryption but the server negotiated an unencrypted scheme. No password or
+     * session data has been sent yet. Returns true to allow plaintext transport;
+     * false (also the default when no handler is installed) cancels the connect.
+     */
+    boolean onUnencryptedTransportRequested();
+
     /** state is a VncSecurityState ordinal; ard is true for Apple ARD security type 30. */
     void onSecurityChanged(int state, boolean ard);
 

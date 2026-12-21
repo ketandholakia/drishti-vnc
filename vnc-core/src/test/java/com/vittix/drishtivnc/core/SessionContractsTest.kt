@@ -56,6 +56,7 @@ class SessionContractsTest {
         val kotlinOnly = listOf(
             "CERTIFICATE_CHANGED", "SSH_AUTH_FAILED", "SSH_HOST_KEY_CHANGED",
             "SSH_FORWARD_REFUSED", "SSH_CONNECTION_FAILED", "SSH_KEY_FAILED",
+            "TRANSPORT_CONSENT_DENIED",
         )
         val kinds = VncErrorKind.entries
         assertEquals("Kotlin-only error kinds drifted", kotlinOnly, kinds.drop(defines.size).map { it.name })

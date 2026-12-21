@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ConnectionProfile::class], version = 2, exportSchema = false)
+@Database(entities = [ConnectionProfile::class], version = 3, exportSchema = false)
 abstract class DrishtiDatabase : RoomDatabase() {
     abstract fun profileDao(): ProfileDao
 
@@ -35,12 +35,23 @@ abstract class DrishtiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE profiles ADD COLUMN clipboardPolicy TEXT NOT NULL DEFAULT 'disabled'",
+                )
+                db.execSQL(
+                    "UPDATE profiles SET clipboardPolicy = 'both' WHERE clipboardEnabled = 1",
+                )
+            }
+        }
+
         fun build(context: Context): DrishtiDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 DrishtiDatabase::class.java,
                 "drishti.db",
-            ).addMigrations(MIGRATION_1_2).build()
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
         /** Builds the app's profile repository without leaking Room types to callers. */
         fun repository(context: Context): ProfileRepository =
