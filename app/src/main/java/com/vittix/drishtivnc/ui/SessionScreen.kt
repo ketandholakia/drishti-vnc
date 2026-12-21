@@ -272,11 +272,7 @@ fun SessionScreen(
     }
     fun sendToolbarClipboard() {
         if (!viewModel.canUploadClipboard()) {
-            val message = if (clipboardMode.upload) {
-                "Clipboard sharing is paused while the app is in the background"
-            } else {
-                "Phone-to-remote clipboard sharing is off for this session"
-            }
+            val message = clipboardUploadBlockedMessage(clipboardMode.upload)
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             return
         }
@@ -874,7 +870,7 @@ private fun ConnectingSheet(
                     when {
                         error != null -> {
                             Text(
-                                errorTitle(closed.errorKind),
+                                sessionErrorTitle(closed.errorKind),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.testTag("connectionError"),
@@ -1135,23 +1131,6 @@ private fun PasswordPrompt(
         "Saved passwords are stored encrypted. Only send passwords to servers you trust.",
         style = MaterialTheme.typography.bodySmall,
     )
-}
-
-private fun errorTitle(kind: VncErrorKind?): String = when (kind) {
-    VncErrorKind.AUTH_FAILED -> "Wrong password"
-    VncErrorKind.CONNECTION_REFUSED -> "Connection refused"
-    VncErrorKind.UNREACHABLE -> "Server not reachable"
-    VncErrorKind.PROTOCOL -> "Not a compatible VNC server"
-    VncErrorKind.ENCRYPTION_REQUIRED -> "Encryption required"
-    VncErrorKind.TLS_FAILED -> "Secure connection failed"
-    VncErrorKind.CERTIFICATE_REJECTED -> "Certificate not trusted"
-    VncErrorKind.CERTIFICATE_CHANGED -> "Certificate changed"
-    VncErrorKind.SSH_AUTH_FAILED -> "SSH authentication failed"
-    VncErrorKind.SSH_HOST_KEY_CHANGED -> "SSH host key changed"
-    VncErrorKind.SSH_FORWARD_REFUSED -> "SSH port forwarding refused"
-    VncErrorKind.SSH_CONNECTION_FAILED -> "SSH connection failed"
-    VncErrorKind.SSH_KEY_FAILED -> "SSH key problem"
-    else -> "Connection failed"
 }
 
 private fun openAppSettings(context: Context) {

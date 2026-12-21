@@ -141,8 +141,8 @@ class SessionViewModel(
     /** Starts a connection attempt for a saved profile. */
     fun connect(profile: ConnectionProfile) {
         if (state.value !is SessionState.Closed) return
-        if (profile.host.isBlank() || profile.port !in 1..65535) {
-            machine.invalidInput("Enter a host and a port between 1 and 65535")
+        if (!isValidEndpoint(profile.host, profile.port)) {
+            machine.invalidInput(INVALID_ENDPOINT_MESSAGE)
             return
         }
         val validation = repository.validate(profile)
@@ -189,8 +189,8 @@ class SessionViewModel(
     fun connect(host: String, port: Int, password: String) {
         if (state.value !is SessionState.Closed) return
         val trimmed = host.trim()
-        if (trimmed.isEmpty() || port !in 1..65535) {
-            machine.invalidInput("Enter a host and a port between 1 and 65535")
+        if (!isValidEndpoint(trimmed, port)) {
+            machine.invalidInput(INVALID_ENDPOINT_MESSAGE)
             return
         }
         attempt.incrementAndGet()
@@ -580,13 +580,10 @@ class SessionViewModel(
             onAuthenticationRequired = { machine.authenticationRequired() },
             onCancel = onCancel,
             unencryptedTransportConsent = { request ->
-                when {
-                    // An inner plain VNC stream carried through an established,
-                    // host-key-verified SSH tunnel is not exposed plaintext.
-                    tunnelActive -> true
-                    profile.securityPolicy == SecurityPolicy.ALLOW_UNENCRYPTED -> true
-                    profile.securityPolicy == SecurityPolicy.ENCRYPTED_ONLY -> false
-                    else -> askPrompt(
+                when (transportConsentDecision(tunnelActive, profile.securityPolicy)) {
+                    TransportConsentDecision.ALLOW -> true
+                    TransportConsentDecision.DENY -> false
+                    TransportConsentDecision.PROMPT -> askPrompt(
                         SessionPrompt.UnencryptedTransport(
                             host = profile.host.ifBlank { request.host },
                             port = profile.port,
@@ -632,10 +629,7 @@ class SessionViewModel(
 
             is CertificateEvaluation.Invalid -> CertificateAnswer.Reject(
                 VncErrorKind.CERTIFICATE_REJECTED,
-                when {
-                    evaluation.expired -> "The server certificate has expired."
-                    else -> "The server certificate is not valid yet."
-                },
+                invalidCertificateMessage(evaluation.expired),
             )
         }
     }
@@ -659,21 +653,7 @@ class SessionViewModel(
             return CertificateAnswer.Accept
         }
         if (answer is CertificateAnswer.Reject) return answer
-        return if (changed) {
-            CertificateAnswer.Reject(
-                VncErrorKind.CERTIFICATE_CHANGED,
-                changedCertificateMessage(oldFingerprint, certificate),
-            )
-        } else {
-            CertificateAnswer.Reject(VncErrorKind.CERTIFICATE_REJECTED, "The server certificate was not trusted.")
-        }
-    }
-
-    private fun changedCertificateMessage(oldFingerprint: String?, certificate: ServerCertificate): String {
-        return "The server certificate changed. The connection was blocked to protect against a man-in-the-middle attack. " +
-            "Known SHA-256 fingerprint: ${oldFingerprint ?: "unknown"}. " +
-            "Presented SHA-256 fingerprint: ${certificate.sha256Fingerprint}. " +
-            "Only trust the new certificate if you know the server was updated."
+        return untrustedCertificateRejection(changed, oldFingerprint, certificate)
     }
 
     private fun askPrompt(prompt: SessionPrompt): Any? = promptCoordinator.ask(prompt)
@@ -707,7 +687,7 @@ class SessionViewModel(
             is VncEvent.FramebufferUpdated -> addInvalidation(event)
             is VncEvent.Error -> {
                 _connectionLost.value = true
-                var message = enrichError(event.kind, event.message, _profile.value)
+                var message = enrichConnectionError(event.kind, event.message, _profile.value?.securityPolicy)
                 var kind = event.kind
                 val currentProfile = _profile.value
                 if (kind == VncErrorKind.AUTH_FAILED && currentProfile?.vncPasswordRef != null) {
@@ -746,44 +726,6 @@ class SessionViewModel(
                 releaseSession(session)
             }
         }
-    }
-
-    private fun enrichError(kind: VncErrorKind, raw: String, profile: ConnectionProfile?): String {
-        val lower = raw.lowercase()
-        val policy = profile?.securityPolicy
-        val looksLikeSecurityNegotiation =
-            lower.contains("security types") ||
-                lower.contains("unknown authentication scheme") ||
-                lower.contains("unknown vencrypt") ||
-                lower.contains("server refused") ||
-                lower.contains("encryption is required")
-        val hint = when {
-            kind == VncErrorKind.ENCRYPTION_REQUIRED ->
-                "The server does not offer an encrypted security type. Set encryption to \"Prefer on\" or " +
-                    "\"Allow unencrypted\" in the profile. If this is RealVNC, set its encryption to \"Prefer on\" " +
-                    "and allow legacy VNC viewers."
-
-            kind == VncErrorKind.TRANSPORT_CONSENT_DENIED ->
-                "The unencrypted connection was cancelled. Enable encryption on the server, use an SSH tunnel, " +
-                    "or choose \"Allow unencrypted\" in the profile if plaintext is acceptable."
-            looksLikeSecurityNegotiation && (lower.contains("tightvnc") || lower.contains(" 16") ||
-                lower.contains(", 16") || lower.contains(": 16")) ->
-                "The server appears to offer TightVNC's legacy security type 16, which LibVNCClient does not support. " +
-                    "Enable standard VNC password or None authentication on the server, or use an SSH tunnel."
-
-            looksLikeSecurityNegotiation && policy == SecurityPolicy.ENCRYPTED_ONLY ->
-                "The server rejected the offered encrypted security types. Set encryption to \"Prefer on\" and, on " +
-                    "RealVNC, enable legacy VNC viewers. For TightVNC or macOS Screen Sharing without encryption, " +
-                    "use an SSH tunnel."
-
-            looksLikeSecurityNegotiation ->
-                "If this is RealVNC, set its encryption to \"Prefer on\" and allow legacy VNC viewers; in Drishti VNC " +
-                    "set encryption to \"Prefer on\" or \"Allow unencrypted\". TightVNC and macOS Screen Sharing without " +
-                    "encryption should be reached through an SSH tunnel."
-
-            else -> null
-        }
-        return if (hint == null || raw.contains(hint)) raw else "$raw\n\n$hint"
     }
 
     private fun closeTunnelIfOwned(tunnel: SshTunnel?, force: Boolean) {
@@ -883,14 +825,7 @@ class SessionViewModel(
         val pending = promptCoordinator.pending.value ?: return
         if (pending.id != promptId) return
         val prompt = pending.prompt as? SessionPrompt.Certificate ?: return
-        val answer = if (prompt.changed) {
-            CertificateAnswer.Reject(
-                VncErrorKind.CERTIFICATE_CHANGED,
-                changedCertificateMessage(prompt.oldFingerprint, prompt.certificate),
-            )
-        } else {
-            CertificateAnswer.Reject(VncErrorKind.CERTIFICATE_REJECTED, "The server certificate was not trusted.")
-        }
+        val answer = untrustedCertificateRejection(prompt.changed, prompt.oldFingerprint, prompt.certificate)
         promptCoordinator.supply(promptId, PromptKind.CERTIFICATE, answer)
     }
 

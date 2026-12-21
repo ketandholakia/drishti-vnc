@@ -85,7 +85,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Regression risk; slows all future session work.
 - **Remediation:** Staged extraction per `DV00_REFACTORING_PLAN.md` (R2/R3).
 - **Required tests:** JVM tests for each extracted collaborator; existing 75 JVM tests stay green.
-- **Target:** DV-04 (CP-5, CP-6) · **Status:** Open
+- **Target:** DV-04 (CP-5, CP-6) · **Status:** Open (partially mitigated — DV-04 CP-5, 2026-12-21)
+- **CP-5 evidence:** five pure helpers extracted with JVM tests (`ConnectionErrorEnricher`, `ConnectionValidation`, `TransportConsentPolicy`, `CertificateDecisionPolicy`, `SessionPresentation`); `SessionViewModel` 1185→1120 LOC, `SessionScreen` 1241→1220 LOC; 29 new JVM tests (224/224 pass); see `DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md`, `DV04_CP5_EXIT_REVIEW.md`. Collaborator split and ownership changes remain CP-6.
 
 ### DV-RISK-008 — Error-kind ordinal duplicated between Kotlin and C
 - **Category:** Maintainability · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -123,8 +124,9 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Orchestration/lifecycle regressions not caught fast.
 - **Remediation:** Add JVM/Robolectric tests for orchestration; run suite on provisioned host/CI.
 - **Required tests:** First provisioned run of the 75 JVM tests recorded; new JVM/Robolectric tests for session orchestration added in DV-04.
-- **Target:** DV-01 (CP-0, run) / DV-04 (tests) · **Status:** Partially Mitigated (DV-01-R2, 2026-12-20)
-- **R2 evidence:** Host execution unblocked on Linux/WSL2: 107/107 JVM tests pass (baseline 101/101 plus 6 new `SessionEventsTest` cases); see `evidence/DV01-R2-test-results.md`. Still open: orchestration tests for `SessionViewModel`/`VncSession` in DV-04.
+- **Target:** DV-01 (CP-0, run) / DV-04 (tests) · **Status:** Partially Mitigated (DV-01-R2, 2026-12-20; DV-04 CP-5, 2026-12-21)
+- **R2 evidence:** Host execution unblocked on Linux/WSL2: 107/107 JVM tests pass (baseline 101/101 plus 6 new `SessionEventsTest` cases); see `evidence/DV01-R2-test-results.md`.
+- **CP-5 evidence:** 224/224 JVM tests pass (195 baseline + 29 new tests for five extracted pure helpers: `ConnectionErrorEnricherTest` 10, `ConnectionValidationTest` 5, `TransportConsentPolicyTest` 5, `CertificateDecisionPolicyTest` 6, `SessionPresentationTest` 3); 10/10 repeated concurrency-sensitive runs pass; see `evidence/DV04-CP5-test-results.md`. Still open: direct `SessionViewModel` orchestration tests and device execution (CP-6 / pending device).
 
 ### DV-RISK-012 — README status and feature description are stale
 - **Category:** Documentation · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED

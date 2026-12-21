@@ -52,6 +52,16 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV02_EXIT_REVIEW.md](DV02_EXIT_REVIEW.md) | DV-02 CP-2 checkpoint decision and manual on-device checklist |
 | [DV02_FINAL_VERIFICATION.md](DV02_FINAL_VERIFICATION.md) | DV-02 final host verification via `scripts/verify-host.sh` and local checkpoint commit |
 | [prompts/DV03_IMPLEMENTATION_PROMPT.md](prompts/DV03_IMPLEMENTATION_PROMPT.md) | Self-contained prompt for the next checkpoint (DV-03 / CP-3, CP-4) |
+| [DV03_CP4_EXIT_REVIEW.md](DV03_CP4_EXIT_REVIEW.md) | DV-03 CP-4 checkpoint decision and pending device checks |
+| [prompts/DV04_IMPLEMENTATION_PROMPT.md](prompts/DV04_IMPLEMENTATION_PROMPT.md) | Self-contained prompt for DV-04 / CP-5, CP-6 |
+| [DV04_CP5_BASELINE_REVIEW.md](DV04_CP5_BASELINE_REVIEW.md) | DV-04 CP-5 baseline, APK size attribution, CP-4 coverage reconciliation |
+| [DV04_CP5_APK_SIZE_ANALYSIS.md](DV04_CP5_APK_SIZE_ANALYSIS.md) | CP-3 → CP-4 APK size delta attribution (ZIP padding vs content) |
+| [DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md](DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md) | CP-5 before/after architecture, extracted helpers, metrics |
+| [DV04_CP5_OWNERSHIP_MATRIX.md](DV04_CP5_OWNERSHIP_MATRIX.md) | State, resource and concurrency ownership matrix |
+| [DV04_CP5_TEST_MATRIX.md](DV04_CP5_TEST_MATRIX.md) | New JVM tests and preserved coverage |
+| [DV04_CP5_IMPLEMENTATION_REPORT.md](DV04_CP5_IMPLEMENTATION_REPORT.md) | DV-04 CP-5 implementation summary |
+| [DV04_CP5_EXIT_REVIEW.md](DV04_CP5_EXIT_REVIEW.md) | DV-04 CP-5 checkpoint decision and pending device checks |
+| `evidence/DV04-CP5-*.md` | CP-5 build, test, lint and APK verification evidence |
 
 ## Supporting data
 
@@ -111,6 +121,6 @@ bash scripts/verify-host.sh --fresh
 
 ## Next step
 
-DV-03 / CP-3 is host qualified (see `DV03_CP3_IMPLEMENTATION_REPORT.md`, `DV03_CP3_EXIT_REVIEW.md`, `DV03_CP3_SECRET_LIFETIME.md`, `DV03_CP3_SCREEN_PRIVACY_POLICY.md`, `DV03_CP3_TEST_MATRIX.md`, `DV03_CP3_DEVICE_ACCEPTANCE.md`, `evidence/DV03-*.md`); on-device checks are pending a device. CP-4 is host qualified (2026-12-21; see `DV03_CP4_IMPLEMENTATION_REPORT.md`, `DV03_CP4_EXIT_REVIEW.md`, `DV03_CP4_ADVISORY_REVIEW.md`); on-device checks remain BLOCKED (no device).
+DV-03 / CP-3 is host qualified (see `DV03_CP3_IMPLEMENTATION_REPORT.md`, `DV03_CP3_EXIT_REVIEW.md`, `DV03_CP3_SECRET_LIFETIME.md`, `DV03_CP3_SCREEN_PRIVACY_POLICY.md`, `DV03_CP3_TEST_MATRIX.md`, `DV03_CP3_DEVICE_ACCEPTANCE.md`, `evidence/DV03-*.md`); on-device checks are pending a device. CP-4 is host qualified (2026-12-21; see `DV03_CP4_IMPLEMENTATION_REPORT.md`, `DV03_CP4_EXIT_REVIEW.md`, `DV03_CP4_ADVISORY_REVIEW.md`); on-device checks remain BLOCKED (no device). DV-04 / CP-5 is host qualified (2026-12-21; see `DV04_CP5_IMPLEMENTATION_REPORT.md`, `DV04_CP5_EXIT_REVIEW.md`, `DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md`, `DV04_CP5_APK_SIZE_ANALYSIS.md`, `evidence/DV04-CP5-*.md`); CP-6 is next and not started.
 
 [prompts/DV03_IMPLEMENTATION_PROMPT.md](prompts/DV03_IMPLEMENTATION_PROMPT.md) scopes DV-03 / CP-3 and CP-4 (prompt secret handling and screen privacy; downgrade policy, trust vectors, clipboard consent, advisories) and references the risks it closes.

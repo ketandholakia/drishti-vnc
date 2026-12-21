@@ -87,7 +87,7 @@ import glob, os, sys, xml.etree.ElementTree as ET
 
 root = os.environ["JUNIT_REPO_ROOT"]
 modules = ["vnc-core", "session", "data", "app"]
-expected = {"vnc-core": 59, "session": 87, "data": 22, "app": 27}
+expected = {"vnc-core": 59, "session": 113, "data": 22, "app": 30}
 total = failed = errors = skipped = 0
 for module in modules:
     pattern = os.path.join(root, module, "build", "test-results",
