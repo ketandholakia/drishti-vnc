@@ -77,6 +77,15 @@ step "jvm-tests" gradle \
 step "lint" gradle \
   :app:lintDebug :vnc-core:lintDebug :data:lintDebug :session:lintDebug
 
+# 3b. Host unit tests for the pure C modules (CP-6 split)
+step "native-host-tests" bash -c '
+  mkdir -p build/native-host &&
+  gcc -Wall -Wextra -Werror -I native/src \
+    native/tests/vnc_unit_tests.c native/src/vnc_queue.c native/src/vnc_classify.c \
+    -o build/native-host/vnc_unit_tests -lpthread &&
+  ./build/native-host/vnc_unit_tests
+'
+
 # 4. Assemble debug and instrumentation APKs
 step "assemble-apks" gradle :app:assembleDebug :app:assembleDebugAndroidTest
 
@@ -87,7 +96,7 @@ import glob, os, sys, xml.etree.ElementTree as ET
 
 root = os.environ["JUNIT_REPO_ROOT"]
 modules = ["vnc-core", "session", "data", "app"]
-expected = {"vnc-core": 59, "session": 113, "data": 22, "app": 30}
+expected = {"vnc-core": 59, "session": 129, "data": 22, "app": 30}
 total = failed = errors = skipped = 0
 for module in modules:
     pattern = os.path.join(root, module, "build", "test-results",

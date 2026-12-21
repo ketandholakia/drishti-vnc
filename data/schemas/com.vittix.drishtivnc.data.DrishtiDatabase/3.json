@@ -1,0 +1,179 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "70b0d6c9671e83da39f1402903e294bd",
+    "entities": [
+      {
+        "tableName": "profiles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `host` TEXT NOT NULL, `port` INTEGER NOT NULL, `username` TEXT NOT NULL, `quality` TEXT NOT NULL, `lastUsedAt` INTEGER NOT NULL, `thumbnailPath` TEXT, `security` TEXT NOT NULL, `clipboardEnabled` INTEGER NOT NULL, `clipboardPolicy` TEXT NOT NULL, `saveVncPassword` INTEGER NOT NULL, `vncPasswordRef` TEXT, `certFingerprint` TEXT, `requireBiometric` INTEGER NOT NULL, `sshEnabled` INTEGER NOT NULL, `sshHost` TEXT NOT NULL, `sshPort` INTEGER NOT NULL, `sshUsername` TEXT NOT NULL, `sshAuth` TEXT NOT NULL, `sshSavePassword` INTEGER NOT NULL, `sshPasswordRef` TEXT, `sshKeyRef` TEXT, `sshKeyName` TEXT, `sshSavePassphrase` INTEGER NOT NULL, `sshKeyPassphraseRef` TEXT, `sshHostKeyFingerprint` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "host",
+            "columnName": "host",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "port",
+            "columnName": "port",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "username",
+            "columnName": "username",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quality",
+            "columnName": "quality",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUsedAt",
+            "columnName": "lastUsedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "thumbnailPath",
+            "columnName": "thumbnailPath",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "security",
+            "columnName": "security",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clipboardEnabled",
+            "columnName": "clipboardEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clipboardPolicy",
+            "columnName": "clipboardPolicy",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "saveVncPassword",
+            "columnName": "saveVncPassword",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vncPasswordRef",
+            "columnName": "vncPasswordRef",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "certFingerprint",
+            "columnName": "certFingerprint",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "requireBiometric",
+            "columnName": "requireBiometric",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshEnabled",
+            "columnName": "sshEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshHost",
+            "columnName": "sshHost",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshPort",
+            "columnName": "sshPort",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshUsername",
+            "columnName": "sshUsername",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshAuth",
+            "columnName": "sshAuth",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshSavePassword",
+            "columnName": "sshSavePassword",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshPasswordRef",
+            "columnName": "sshPasswordRef",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sshKeyRef",
+            "columnName": "sshKeyRef",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sshKeyName",
+            "columnName": "sshKeyName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sshSavePassphrase",
+            "columnName": "sshSavePassphrase",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sshKeyPassphraseRef",
+            "columnName": "sshKeyPassphraseRef",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sshHostKeyFingerprint",
+            "columnName": "sshHostKeyFingerprint",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '70b0d6c9671e83da39f1402903e294bd')"
+    ]
+  }
+}

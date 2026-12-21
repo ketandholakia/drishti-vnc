@@ -107,7 +107,14 @@ ExternalProject_Add(libvnc_ext
 find_library(Z_LIB z REQUIRED)
 add_library(vncclient SHARED src/build_info.c)
 if(ANDROID)
-  target_sources(vncclient PRIVATE src/vnc_jni.c)
+  target_sources(vncclient PRIVATE
+    src/vnc_jni.c
+    src/vnc_callbacks.c
+    src/vnc_session.c
+    src/vnc_commands.c
+    src/vnc_errors.c
+    src/vnc_classify.c
+    src/vnc_queue.c)
 endif()
 add_dependencies(vncclient libvnc_ext)
 target_include_directories(vncclient PRIVATE ${DEPS}/include)
@@ -138,4 +145,13 @@ if(NOT ANDROID)
     ${DEPS}/lib/libvncclient.a ${DEPS}/lib/libjpeg.a ${DEPS}/lib/libssl.a
     ${DEPS}/lib/libcrypto.a ${Z_LIB} Threads::Threads ${CMAKE_DL_LIBS})
   target_link_options(vnc_smoke PRIVATE -Wl,--wrap=jpeg_read_header)
+
+  # ---- Host unit tests for the pure C modules --------------------------------
+  add_executable(vnc_unit_tests
+    tests/vnc_unit_tests.c
+    src/vnc_queue.c
+    src/vnc_classify.c)
+  target_include_directories(vnc_unit_tests PRIVATE src)
+  find_package(Threads REQUIRED)
+  target_link_libraries(vnc_unit_tests PRIVATE Threads::Threads)
 endif()

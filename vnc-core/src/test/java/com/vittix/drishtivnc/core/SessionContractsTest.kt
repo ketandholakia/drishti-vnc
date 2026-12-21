@@ -35,11 +35,18 @@ class SessionContractsTest {
     private fun nativeSource(): String {
         var dir: File? = File("").absoluteFile
         while (dir != null) {
-            val candidate = File(dir, "native/src/vnc_jni.c")
-            if (candidate.isFile) return candidate.readText()
+            val candidate = File(dir, "native/src")
+            if (candidate.isDirectory) {
+                // CP-6 split the JNI bridge into several files; the contract
+                // covers every C source and header in native/src.
+                return candidate.listFiles { f -> f.isFile && (f.name.endsWith(".c") || f.name.endsWith(".h")) }
+                    ?.sortedBy { it.name }
+                    ?.joinToString("\n") { it.readText() }
+                    ?: error("native/src is unreadable")
+            }
             dir = dir.parentFile
         }
-        error("native/src/vnc_jni.c not found from ${File("").absolutePath}")
+        error("native/src not found from ${File("").absolutePath}")
     }
 
     // DV01-J01, DV01-J02, DV01-J06, DV01-J07

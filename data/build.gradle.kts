@@ -30,6 +30,12 @@ kotlin {
     }
 }
 
+ksp {
+    // Exported Room schemas are committed under data/schemas and consumed by
+    // the migration test in app/src/androidTest.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":vnc-core"))
     implementation(libs.kotlinx.coroutines.core)

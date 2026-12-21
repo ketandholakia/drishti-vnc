@@ -47,6 +47,10 @@ android {
         jniLibs.useLegacyPackaging = false
     }
 
+    sourceSets {
+        getByName("androidTest").assets.srcDir("../data/schemas")
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

@@ -85,8 +85,9 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Regression risk; slows all future session work.
 - **Remediation:** Staged extraction per `DV00_REFACTORING_PLAN.md` (R2/R3).
 - **Required tests:** JVM tests for each extracted collaborator; existing 75 JVM tests stay green.
-- **Target:** DV-04 (CP-5, CP-6) · **Status:** Open (partially mitigated — DV-04 CP-5, 2026-12-21)
-- **CP-5 evidence:** five pure helpers extracted with JVM tests (`ConnectionErrorEnricher`, `ConnectionValidation`, `TransportConsentPolicy`, `CertificateDecisionPolicy`, `SessionPresentation`); `SessionViewModel` 1185→1120 LOC, `SessionScreen` 1241→1220 LOC; 29 new JVM tests (224/224 pass); see `DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md`, `DV04_CP5_EXIT_REVIEW.md`. Collaborator split and ownership changes remain CP-6.
+- **Target:** DV-04 (CP-5, CP-6) · **Status:** Mitigated (host — DV-04 CP-6, 2026-12-21)
+- **CP-5 evidence:** five pure helpers extracted with JVM tests (`ConnectionErrorEnricher`, `ConnectionValidation`, `TransportConsentPolicy`, `CertificateDecisionPolicy`, `SessionPresentation`); `SessionViewModel` 1185→1120 LOC, `SessionScreen` 1241→1220 LOC; 29 new JVM tests (224/224 pass); see `DV04_CP5_ARCHITECTURE_BEFORE_AFTER.md`, `DV04_CP5_EXIT_REVIEW.md`.
+- **CP-6 evidence:** collaborators extracted from `SessionViewModel` (1120→1071 LOC) — `ClipboardBridge`, `LifecycleGuard`, `SessionArchiver` — with 16 new JVM tests; `native/src/vnc_jni.c` (1108 LOC) split into `vnc_jni.c` (JNI entry points), `vnc_callbacks.c`, `vnc_session.c`, `vnc_commands.c`, `vnc_errors.c`, `vnc_classify.c`, `vnc_queue.c` with 8 host C unit tests; public API unchanged; see `DV04_CP6_IMPLEMENTATION_REPORT.md`, `DV04_CP6_EXIT_REVIEW.md`.
 
 ### DV-RISK-008 — Error-kind ordinal duplicated between Kotlin and C
 - **Category:** Maintainability · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
@@ -126,7 +127,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Required tests:** First provisioned run of the 75 JVM tests recorded; new JVM/Robolectric tests for session orchestration added in DV-04.
 - **Target:** DV-01 (CP-0, run) / DV-04 (tests) · **Status:** Partially Mitigated (DV-01-R2, 2026-12-20; DV-04 CP-5, 2026-12-21)
 - **R2 evidence:** Host execution unblocked on Linux/WSL2: 107/107 JVM tests pass (baseline 101/101 plus 6 new `SessionEventsTest` cases); see `evidence/DV01-R2-test-results.md`.
-- **CP-5 evidence:** 224/224 JVM tests pass (195 baseline + 29 new tests for five extracted pure helpers: `ConnectionErrorEnricherTest` 10, `ConnectionValidationTest` 5, `TransportConsentPolicyTest` 5, `CertificateDecisionPolicyTest` 6, `SessionPresentationTest` 3); 10/10 repeated concurrency-sensitive runs pass; see `evidence/DV04-CP5-test-results.md`. Still open: direct `SessionViewModel` orchestration tests and device execution (CP-6 / pending device).
+- **CP-5 evidence:** 224/224 JVM tests pass (195 baseline + 29 new tests for five extracted pure helpers: `ConnectionErrorEnricherTest` 10, `ConnectionValidationTest` 5, `TransportConsentPolicyTest` 5, `CertificateDecisionPolicyTest` 6, `SessionPresentationTest` 3); 10/10 repeated concurrency-sensitive runs pass; see `evidence/DV04-CP5-test-results.md`.
+- **CP-6 evidence:** `ClipboardBridge` (5 tests), `LifecycleGuard` (6 tests) and `SessionArchiver` (5 tests) extracted from `SessionViewModel` with JVM tests; total 240/240 JVM tests pass; see `evidence/DV04-CP6-test-results.md`. Still open: direct `SessionViewModel` orchestration tests with a fake `VncSession` and device execution.
 
 ### DV-RISK-012 — README status and feature description are stale
 - **Category:** Documentation · **Severity:** P2 · **Likelihood:** High · **Confidence:** High · **Evidence:** CONFIRMED
@@ -240,8 +242,9 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Description:** No generated schema; hand-written SQL migration unverified by test.
 - **Impact:** Data loss/upgrade failures on future schema changes.
 - **Remediation:** Enable export and add `MigrationTestHelper` test.
-- **Required tests:** Room `MigrationTestHelper` test for `MIGRATION_1_2`; exported schema JSON committed under `data/schemas`.
-- **Target:** DV-04 (CP-6) · **Status:** Open
+- **Required tests:** Room migration test for `MIGRATION_1_2`/`MIGRATION_2_3`; exported schema JSON committed under `data/schemas`.
+- **Target:** DV-04 (CP-6) · **Status:** Mitigated (host; instrumented test pending)
+- **CP-6 evidence:** `exportSchema = true` with `room.schemaLocation = data/schemas`; Room schema v3 JSON committed. `DrishtiDatabaseMigrationTest` (3 instrumented tests) runs `MIGRATION_1_2` and `MIGRATION_2_3` on a real SQLite database and compares `PRAGMA table_info` with the exported v3 schema, without adding the Room testing dependency. Instrumented execution pending (no device).
 
 ### DV-RISK-024 — Baseline build/test/lint execution BLOCKED on this host
 - **Category:** Verification · **Severity:** P1 · **Likelihood:** High · **Confidence:** High · **Evidence:** BLOCKED

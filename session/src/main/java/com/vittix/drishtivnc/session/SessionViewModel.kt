@@ -25,12 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -108,31 +105,33 @@ class SessionViewModel(
     private val _ardSession = MutableStateFlow(false)
     val ardSession: StateFlow<Boolean> = _ardSession.asStateFlow()
 
-    // replay=1 keeps a ServerCutText that arrives just before the session UI's
-    // collector subscribes; the cache is reset on every new connection.
-    private val _clipboardEvents = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 8)
-    val clipboardEvents: SharedFlow<String> = _clipboardEvents.asSharedFlow()
-
-    private val clipboardPolicy = ClipboardSessionPolicy()
-    private val _clipboardMode = MutableStateFlow(ClipboardPolicy.DISABLED)
-    val clipboardMode: StateFlow<ClipboardPolicy> = _clipboardMode.asStateFlow()
+    private val clipboard = ClipboardBridge()
+    val clipboardEvents: SharedFlow<String> = clipboard.events
+    val clipboardMode: StateFlow<ClipboardPolicy> = clipboard.mode
 
     private var jobs: List<Job> = emptyList()
     private var passwordBroker: PasswordBroker? = null
-    private var backgroundJob: Job? = null
     private var connectJob: Job? = null
-    private var inBackground = false
     private var sessionHadFrame = false
 
-    private val attempt = AtomicLong(0)
-    private val tunnelLock = Any()
-    private var activeTunnel: SshTunnel? = null
+    /** Disconnects after the background grace period; see [LifecycleGuard]. */
+    private val lifecycleGuard = LifecycleGuard(
+        isSessionActive = { _activeSession.value != null && state.value !is SessionState.Closed },
+        onGraceElapsed = { closeInBackground() },
+    )
 
     /**
      * close() joins the LibVNCClient thread and records the thumbnail, so it
      * must never run on the main thread.
      */
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val archiver = SessionArchiver(
+        cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        recordUsage = { profileId, thumbnail -> repository.recordUsage(profileId, thumbnail) },
+    )
+
+    private val attempt = AtomicLong(0)
+    private val tunnelLock = Any()
+    private var activeTunnel: SshTunnel? = null
 
     private class ConnectFailure(val kind: VncErrorKind, message: String) : Exception(message)
 
@@ -209,9 +208,7 @@ class SessionViewModel(
     }
 
     private fun prepareConnectState(profile: ConnectionProfile) {
-        _clipboardEvents.resetReplayCache()
-        clipboardPolicy.onSessionStarted(profile.id, attempt.get(), profile.clipboardMode)
-        _clipboardMode.value = profile.clipboardMode
+        clipboard.onSessionStarted(profile.id, attempt.get(), profile.clipboardMode)
         _profile.value = profile
         _connectionLost.value = false
         _closedInBackground.value = false
@@ -673,10 +670,7 @@ class SessionViewModel(
                 _securityState.value = event.state
                 _ardSession.value = event.ard
             }
-            is VncEvent.ServerCutText -> {
-                val accepted = clipboardPolicy.incoming(event.text, attempt.get())
-                if (accepted != null) _clipboardEvents.tryEmit(accepted)
-            }
+            is VncEvent.ServerCutText -> clipboard.onServerCutText(event.text, attempt.get())
             is VncEvent.DesktopResized -> {
                 _invalidation.value = FrameInvalidation(
                     rect = Rect(0, 0, event.width, event.height),
@@ -694,12 +688,9 @@ class SessionViewModel(
                     val ref = currentProfile.vncPasswordRef
                     val updated = currentProfile.copy(saveVncPassword = false, vncPasswordRef = null)
                     _profile.value = updated
-                    cleanupScope.launch {
-                        try {
-                            if (ref != null) secrets?.remove(ref)
-                            repository.save(updated)
-                        } catch (_: Throwable) {
-                        }
+                    archiver.closeAsync {
+                        if (ref != null) secrets?.remove(ref)
+                        repository.save(updated)
                     }
                     message += "\n\nThe saved password was rejected and has been removed. Enter it again."
                 }
@@ -707,12 +698,9 @@ class SessionViewModel(
                     val ref = currentProfile.sshPasswordRef
                     val updated = currentProfile.copy(sshSavePassword = false, sshPasswordRef = null)
                     _profile.value = updated
-                    cleanupScope.launch {
-                        try {
-                            if (ref != null) secrets?.remove(ref)
-                            repository.save(updated)
-                        } catch (_: Throwable) {
-                        }
+                    archiver.closeAsync {
+                        if (ref != null) secrets?.remove(ref)
+                        repository.save(updated)
                     }
                 }
                 machine.fail(message, kind)
@@ -919,11 +907,11 @@ class SessionViewModel(
 
     /** True when this session currently allows phone-to-remote clipboard text. */
     fun canUploadClipboard(): Boolean =
-        state.value is SessionState.Running && clipboardPolicy.canUpload(attempt.get())
+        state.value is SessionState.Running && clipboard.canUpload(attempt.get())
 
     /** True when this session currently allows remote-to-phone clipboard text. */
     fun canDownloadClipboard(): Boolean =
-        state.value is SessionState.Running && clipboardPolicy.canDownload(attempt.get())
+        state.value is SessionState.Running && clipboard.canDownload(attempt.get())
 
     /**
      * Sends text to the server only when the session is running and session
@@ -931,7 +919,7 @@ class SessionViewModel(
      */
     fun sendClipboard(text: String): Boolean {
         if (state.value !is SessionState.Running) return false
-        val accepted = clipboardPolicy.outgoing(text, attempt.get()) ?: return false
+        val accepted = clipboard.outgoing(text, attempt.get()) ?: return false
         _activeSession.value?.sendCutText(accepted) ?: return false
         return true
     }
@@ -939,18 +927,12 @@ class SessionViewModel(
     /** Changes clipboard consent for the current session only (not persisted). */
     fun setClipboardMode(policy: ClipboardPolicy): Boolean {
         val profile = _profile.value ?: return false
-        if (!clipboardPolicy.setPolicy(attempt.get(), profile.id, policy)) return false
-        _clipboardMode.value = policy
-        if (!policy.download) _clipboardEvents.resetReplayCache()
-        return true
+        return clipboard.setPolicy(attempt.get(), profile.id, policy)
     }
 
     /** Withdraws clipboard consent immediately for the active session. */
     fun revokeClipboardConsent() {
-        if (clipboardPolicy.revoke(attempt.get())) {
-            _clipboardMode.value = ClipboardPolicy.DISABLED
-        }
-        _clipboardEvents.resetReplayCache()
+        clipboard.revoke(attempt.get())
     }
 
     /** Reports a problem found before any connection is attempted. */
@@ -967,27 +949,21 @@ class SessionViewModel(
 
     /** Activity went to the background: disconnect after a grace period. */
     fun onAppBackgrounded() {
-        inBackground = true
-        clipboardPolicy.onBackground()
-        if (_activeSession.value == null) return
-        backgroundJob?.cancel()
-        backgroundJob = viewModelScope.launch {
-            delay(GRACE_PERIOD_MS)
-            if (inBackground && _activeSession.value != null && state.value !is SessionState.Closed) {
-                val session = _activeSession.value
-                machine.disconnected()
-                releaseSession(session)
-                _connectionLost.value = true
-                _closedInBackground.value = true
-            }
-        }
+        clipboard.onBackgrounded()
+        lifecycleGuard.onBackgrounded(viewModelScope, GRACE_PERIOD_MS)
     }
 
     fun onAppForegrounded() {
-        inBackground = false
-        clipboardPolicy.onForeground()
-        backgroundJob?.cancel()
-        backgroundJob = null
+        clipboard.onForegrounded()
+        lifecycleGuard.onForegrounded()
+    }
+
+    private fun closeInBackground() {
+        val session = _activeSession.value ?: return
+        machine.disconnected()
+        releaseSession(session)
+        _connectionLost.value = true
+        _closedInBackground.value = true
     }
 
     /** User closed the session screen: stop and forget the profile. */
@@ -995,29 +971,19 @@ class SessionViewModel(
         attempt.incrementAndGet()
         connectJob?.cancel()
         connectJob = null
-        backgroundJob?.cancel()
-        backgroundJob = null
+        lifecycleGuard.cancel()
         cancelAllBrokers()
         val session = _activeSession.value
         machine.disconnected()
         releaseSession(session)
         if (session == null) {
             val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
-            if (tunnel != null) {
-                cleanupScope.launch {
-                    try {
-                        tunnel.close()
-                    } catch (_: Throwable) {
-                    }
-                }
-            }
+            if (tunnel != null) archiver.closeAsync { tunnel.close() }
         }
         _connectionLost.value = false
         _closedInBackground.value = false
         _profile.value = null
-        clipboardPolicy.onDisconnected()
-        _clipboardMode.value = ClipboardPolicy.DISABLED
-        _clipboardEvents.resetReplayCache()
+        clipboard.onDisconnected()
         _securityState.value = null
         _ardSession.value = false
         _status.value = null
@@ -1031,21 +997,14 @@ class SessionViewModel(
     override fun onCleared() {
         attempt.incrementAndGet()
         connectJob?.cancel()
-        backgroundJob?.cancel()
+        lifecycleGuard.cancel()
         passwordBroker?.close()
         passwordBroker = null
         promptCoordinator.close()
         _passwordPromptId.value = null
         releaseSession(_activeSession.value)
         val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
-        if (tunnel != null) {
-            cleanupScope.launch {
-                try {
-                    tunnel.close()
-                } catch (_: Throwable) {
-                }
-            }
-        }
+        if (tunnel != null) archiver.closeAsync { tunnel.close() }
         super.onCleared()
     }
 
@@ -1062,26 +1021,18 @@ class SessionViewModel(
             _passwordPromptId.value = null
             promptCoordinator.cancelActive()
             _prompt.value = null
-            clipboardPolicy.onDisconnected()
-            _clipboardMode.value = ClipboardPolicy.DISABLED
-            _clipboardEvents.resetReplayCache()
+            clipboard.onDisconnected()
             val tunnel = synchronized(tunnelLock) { activeTunnel.also { activeTunnel = null } }
             val profile = _profile.value
             val hadFrame = sessionHadFrame
             val thumb = if (hadFrame) session.makeThumbnailPng() else null
-            cleanupScope.launch {
-                try {
-                    if (hadFrame && profile != null && profile.id != 0L) {
-                        repository.recordUsage(profile.id, thumb)
-                    }
-                } catch (_: Throwable) {
-                }
-                session.close()
-                try {
-                    tunnel?.close()
-                } catch (_: Throwable) {
-                }
-            }
+            archiver.archive(
+                profile = profile,
+                hadFrame = hadFrame,
+                thumbnail = thumb,
+                closeSession = { session.close() },
+                closeTunnel = { tunnel?.close() },
+            )
         }
     }
 
