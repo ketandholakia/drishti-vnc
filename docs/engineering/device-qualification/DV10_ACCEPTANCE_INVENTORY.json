@@ -1,0 +1,109 @@
+{
+  "program": "DV-10",
+  "status": "BLOCKED — device execution pending",
+  "generated": "2026-12-21",
+  "runner": "scripts/verify-device.sh",
+  "exit_codes": {"PASS": 0, "FAIL": 1, "BLOCKED": 2, "NOT_RUN": 3},
+  "groups": {
+    "smoke": [
+      "com.vittix.drishtivnc.ConnectionFlowUiTest",
+      "com.vittix.drishtivnc.LocalNetworkPermissionUiTest"
+    ],
+    "security": [
+      "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+      "com.vittix.drishtivnc.SecretLeakInstrumentedTest",
+      "com.vittix.drishtivnc.SecurityInstrumentedTest",
+      "com.vittix.drishtivnc.SshTunnelInstrumentedTest",
+      "com.vittix.drishtivnc.ClipboardIncomingInstrumentedTest",
+      "com.vittix.drishtivnc.ClipboardOutgoingInstrumentedTest"
+    ],
+    "database": [
+      "com.vittix.drishtivnc.data.RoomMigrationInstrumentedTest",
+      "com.vittix.drishtivnc.data.DrishtiDatabaseMigrationTest"
+    ],
+    "session": [
+      "com.vittix.drishtivnc.VncSessionInstrumentedTest"
+    ],
+    "rendering": [
+      "com.vittix.drishtivnc.GestureInstrumentedTest"
+    ],
+    "input": [
+      "com.vittix.drishtivnc.InputInstrumentedTest"
+    ],
+    "performance": [
+      "com.vittix.drishtivnc.PerfInstrumentedTest"
+    ]
+  },
+  "requirements": [
+    {"id": "APP-01", "area": "startup", "evidence": "runner install + aapt2 identity", "status": "NOT RUN"},
+    {"id": "APP-02", "area": "startup", "evidence": "ConnectionFlowUiTest; M1", "status": "NOT RUN"},
+    {"id": "APP-03", "area": "startup", "evidence": "ConnectionFlowUiTest; M2", "status": "NOT RUN"},
+    {"id": "APP-04", "area": "startup", "evidence": "M3", "status": "PENDING"},
+    {"id": "APP-05", "area": "startup", "evidence": "M4", "status": "PENDING"},
+    {"id": "APP-06", "area": "startup", "evidence": "M5", "status": "PENDING"},
+    {"id": "APP-07", "area": "startup", "evidence": "M6", "status": "PENDING"},
+    {"id": "DB-01", "area": "database", "evidence": "RoomMigrationInstrumentedTest.cp6r1S08; M7", "status": "NOT RUN"},
+    {"id": "DB-02", "area": "database", "evidence": "DrishtiDatabaseMigrationTest.cp6S01; RoomMigrationInstrumentedTest.cp6r1S09", "status": "NOT RUN"},
+    {"id": "DB-03", "area": "database", "evidence": "RoomMigrationInstrumentedTest.cp6r1S10", "status": "NOT RUN"},
+    {"id": "DB-04", "area": "database", "evidence": "DrishtiDatabaseMigrationTest.cp6S02", "status": "NOT RUN"},
+    {"id": "DB-05", "area": "database", "evidence": "DrishtiDatabaseMigrationTest.cp6S03", "status": "NOT RUN"},
+    {"id": "DB-06", "area": "database", "evidence": "M4 (gap: no dedicated DAO instrumentation test)", "status": "PENDING"},
+    {"id": "DB-07", "area": "database", "evidence": "cp6r1S09, cp6S02; M8", "status": "NOT RUN"},
+    {"id": "DB-08", "area": "database", "evidence": "cp6r1S10; M8", "status": "NOT RUN"},
+    {"id": "AUTH-01", "area": "authentication", "evidence": "ConnectionFlowUiTest; M9", "status": "NOT RUN"},
+    {"id": "AUTH-02", "area": "authentication", "evidence": "ConnectionFlowUiTest; M10", "status": "NOT RUN"},
+    {"id": "AUTH-03", "area": "authentication", "evidence": "JVM PromptCoordinatorTest+PromptBrokerTest; M11 device UI", "status": "PENDING"},
+    {"id": "AUTH-04", "area": "authentication", "evidence": "JVM PromptIdentityTest+PromptBrokerTest; M11", "status": "PENDING"},
+    {"id": "AUTH-05", "area": "authentication", "evidence": "SshTunnelInstrumentedTest; M12", "status": "NOT RUN"},
+    {"id": "AUTH-06", "area": "authentication", "evidence": "VncSessionInstrumentedTest; M13", "status": "NOT RUN"},
+    {"id": "AUTH-07", "area": "authentication", "evidence": "M13", "status": "PENDING"},
+    {"id": "SEC-01", "area": "security", "evidence": "ScreenPrivacyInstrumentedTest", "status": "NOT RUN"},
+    {"id": "SEC-02", "area": "security", "evidence": "ScreenPrivacyInstrumentedTest; M14", "status": "NOT RUN"},
+    {"id": "SEC-03", "area": "security", "evidence": "ScreenPrivacyInstrumentedTest; M14", "status": "NOT RUN"},
+    {"id": "SEC-04", "area": "security", "evidence": "SecurityInstrumentedTest; M15", "status": "NOT RUN"},
+    {"id": "SEC-05", "area": "security", "evidence": "SecurityInstrumentedTest; M16", "status": "NOT RUN"},
+    {"id": "SEC-06", "area": "security", "evidence": "ClipboardIncoming/OutgoingInstrumentedTest; M17", "status": "NOT RUN"},
+    {"id": "SEC-07", "area": "security", "evidence": "M17", "status": "PENDING"},
+    {"id": "SEC-08", "area": "security", "evidence": "SecretLeakInstrumentedTest", "status": "NOT RUN"},
+    {"id": "SEC-09", "area": "security", "evidence": "LocalNetworkPermissionUiTest (API 37+)", "status": "NOT RUN"},
+    {"id": "REN-01", "area": "rendering", "evidence": "VncSessionInstrumentedTest", "status": "NOT RUN"},
+    {"id": "REN-02", "area": "rendering", "evidence": "VncSessionInstrumentedTest; M18", "status": "NOT RUN"},
+    {"id": "REN-03", "area": "rendering", "evidence": "M18", "status": "PENDING"},
+    {"id": "REN-04", "area": "rendering", "evidence": "GestureInstrumentedTest; M19", "status": "NOT RUN"},
+    {"id": "REN-05", "area": "rendering", "evidence": "VncSessionInstrumentedTest + perf counters", "status": "NOT RUN"},
+    {"id": "REN-06", "area": "rendering", "evidence": "host JVM Framebuffer tests; M20 (device gap)", "status": "PENDING"},
+    {"id": "REN-07", "area": "rendering", "evidence": "M21 (gap: no 4K fixture)", "status": "PENDING"},
+    {"id": "REN-08", "area": "rendering", "evidence": "host JVM limits tests; M21", "status": "PENDING"},
+    {"id": "REN-09", "area": "rendering", "evidence": "PerfInstrumentedTest; M22", "status": "NOT RUN"},
+    {"id": "INP-01", "area": "input", "evidence": "GestureInstrumentedTest; M23", "status": "NOT RUN"},
+    {"id": "INP-02", "area": "input", "evidence": "GestureInstrumentedTest; M23", "status": "NOT RUN"},
+    {"id": "INP-03", "area": "input", "evidence": "GestureInstrumentedTest; M23", "status": "NOT RUN"},
+    {"id": "INP-04", "area": "input", "evidence": "GestureInstrumentedTest; M24", "status": "NOT RUN"},
+    {"id": "INP-05", "area": "input", "evidence": "GestureInstrumentedTest; M25", "status": "NOT RUN"},
+    {"id": "INP-06", "area": "input", "evidence": "InputInstrumentedTest cp8I01..I07; M26", "status": "NOT RUN"},
+    {"id": "INP-07", "area": "input", "evidence": "JVM HardwareInputTest; M27", "status": "NOT RUN"},
+    {"id": "INP-08", "area": "input", "evidence": "JVM HardwareInputTest; M27", "status": "NOT RUN"},
+    {"id": "INP-09", "area": "input", "evidence": "InputInstrumentedTest; M28", "status": "NOT RUN"},
+    {"id": "INP-10", "area": "input", "evidence": "JVM HardwareInputTest; InputInstrumentedTest; M28", "status": "NOT RUN"},
+    {"id": "INP-11", "area": "input", "evidence": "JVM HardwareInputTest; InputInstrumentedTest; M29", "status": "NOT RUN"},
+    {"id": "INP-12", "area": "input", "evidence": "M30 (gap: immersive controller device-only)", "status": "PENDING"},
+    {"id": "INP-13", "area": "input", "evidence": "M28", "status": "PENDING"},
+    {"id": "INP-14", "area": "input", "evidence": "M31", "status": "PENDING"},
+    {"id": "LIF-01", "area": "lifecycle", "evidence": "M32", "status": "PENDING"},
+    {"id": "LIF-02", "area": "lifecycle", "evidence": "M33", "status": "PENDING"},
+    {"id": "LIF-03", "area": "lifecycle", "evidence": "VncSessionInstrumentedTest; M34", "status": "NOT RUN"},
+    {"id": "LIF-04", "area": "lifecycle", "evidence": "VncSessionInstrumentedTest", "status": "NOT RUN"},
+    {"id": "LIF-05", "area": "lifecycle", "evidence": "M35 (host JVM only)", "status": "PENDING"},
+    {"id": "LIF-06", "area": "lifecycle", "evidence": "VncSessionInstrumentedTest", "status": "NOT RUN"},
+    {"id": "LIF-07", "area": "lifecycle", "evidence": "M36 (host JVM cp7T09)", "status": "PENDING"},
+    {"id": "LIF-08", "area": "lifecycle", "evidence": "M37", "status": "PENDING"},
+    {"id": "PERF-01", "area": "performance", "evidence": "PerfInstrumentedTest; perf-summary.py; M38", "status": "NOT RUN"},
+    {"id": "PERF-02", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "NOT RUN"},
+    {"id": "PERF-03", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "NOT RUN"},
+    {"id": "PERF-04", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "NOT RUN"},
+    {"id": "PERF-05", "area": "performance", "evidence": "M39", "status": "PENDING"},
+    {"id": "PERF-06", "area": "performance", "evidence": "VncSessionInstrumentedTest; M40", "status": "NOT RUN"},
+    {"id": "PERF-07", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "NOT RUN"},
+    {"id": "PERF-08", "area": "performance", "evidence": "M41", "status": "PENDING"}
+  ]
+}
