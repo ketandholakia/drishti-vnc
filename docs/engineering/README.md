@@ -106,6 +106,12 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV07_CP10_EXIT_REVIEW.md](DV07_CP10_EXIT_REVIEW.md) | DV-07 CP-10 checkpoint decision |
 | `evidence/DV07-CP10-verification.md` | CP-10 fresh host verification results |
 | [DV07_CP17_ANDROID_DESIGN_ADOPTION_PROMPT.md](prompts/DV07_CP17_ANDROID_DESIGN_ADOPTION_PROMPT.md) | Next phase prompt: CP-17 Android adoption of V2.1-R2 design (subphases A–I) |
+| [DV07_CP17A_IMPLEMENTATION_REPORT.md](DV07_CP17A_IMPLEMENTATION_REPORT.md) | CP-17-A design system implementation report |
+| [DV07_CP17B_IMPLEMENTATION_REPORT.md](DV07_CP17B_IMPLEMENTATION_REPORT.md) | CP-17-B connection dashboard implementation report |
+| [DV07_CP17_COMPONENT_INVENTORY.md](DV07_CP17_COMPONENT_INVENTORY.md) | CP-17 before/after component inventory |
+| [DV07_CP17_DEVICE_ACCEPTANCE.md](DV07_CP17_DEVICE_ACCEPTANCE.md) | CP-17 pending device acceptance checklist |
+| `evidence/DV07-CP17-host-verification.md` | CP-17 A/B fresh host verification evidence |
+| `docs/design/dv07-cp10/CP17_DESIGN_ADOPTION_MATRIX.md` | CP-17 design adoption matrix and remaining gaps |
 | `docs/design/dv07-cp10/V2_1_R2_ACCEPTANCE_REPORT.md` | V2.1-R2 browser validation acceptance (225/225) and evidence provenance |
 | `docs/design/dv07-cp10/ANDROID_DESIGN_SYSTEM.md` | Android design system derived from the validated prototype |
 | `docs/design/dv07-cp10/ANDROID_COMPONENT_MAPPING.md` | Prototype → Compose component mapping and prototype-only features |

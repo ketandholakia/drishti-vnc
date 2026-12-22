@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,7 +73,10 @@ class DrishtiDatabaseMigrationTest {
     }
 
     private fun expectedColumns(): Map<String, Pair<String, Boolean>> {
-        val json = context.assets.open("3.json").bufferedReader().use { it.readText() }
+        val testAssets = InstrumentationRegistry.getInstrumentation().context.assets
+        val json = testAssets.open(
+            "com.vittix.drishtivnc.data.DrishtiDatabase/3.json",
+        ).bufferedReader().use { it.readText() }
         val fields = JSONObject(json)
             .getJSONObject("database")
             .getJSONArray("entities")
@@ -82,7 +86,7 @@ class DrishtiDatabaseMigrationTest {
         for (i in 0 until fields.length()) {
             val f = fields.getJSONObject(i)
             expected[f.getString("columnName")] =
-                f.getString("affinity") to f.getBoolean("notNull")
+                f.getString("affinity") to f.optBoolean("notNull", false)
         }
         return expected
     }

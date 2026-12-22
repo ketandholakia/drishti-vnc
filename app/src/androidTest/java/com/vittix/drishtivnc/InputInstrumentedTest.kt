@@ -1,5 +1,6 @@
 package com.vittix.drishtivnc
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -11,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.vittix.drishtivnc.input.ExternalMouseController
 import com.vittix.drishtivnc.input.HardwareKeyDispatcher
 import com.vittix.drishtivnc.input.HardwareKeyMapper
@@ -111,17 +113,25 @@ class InputInstrumentedTest {
         assertEquals(Triple(10, 20, MouseInputMapper.VNC_BUTTON3), sink.pointers.last())
         assertTrue(mouse.onMouseEvent(0f, 0f, 0))
         assertEquals(Triple(10, 20, 0), sink.pointers.last())
+        val beforeScroll = sink.pointers.size
         assertTrue(mouse.onScroll(0f, 1f))
-        assertEquals(MouseInputMapper.VNC_BUTTON4, sink.pointers.last().third)
+        assertEquals(beforeScroll + 2, sink.pointers.size)
+        assertEquals(
+            Triple(10, 20, MouseInputMapper.VNC_BUTTON4),
+            sink.pointers[beforeScroll],
+        )
+        assertEquals(Triple(10, 20, 0), sink.pointers.last())
     }
 
     @Test
     fun cp8I06_immersiveModeHidesAndRestoresSystemBars() {
+        compose.setContent { Box(Modifier.fillMaxSize()) }
+        compose.waitForIdle()
         val controller = ImmersiveModeController(compose.activity.window)
         compose.runOnUiThread {
             controller.enter()
         }
-        compose.waitForIdle()
+        waitForControlsHidden(hidden = true)
         assertTrue(controller.isImmersive)
         assertTrue(
             "system bars must report hidden while immersive",
@@ -129,16 +139,32 @@ class InputInstrumentedTest {
         )
 
         compose.runOnUiThread { controller.exit() }
-        compose.waitForIdle()
+        waitForControlsHidden(hidden = false)
         assertFalse(controller.isImmersive)
         assertFalse(controlsHidden(compose.activity))
+    }
+
+    private fun waitForControlsHidden(hidden: Boolean) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val deadline = SystemClock.uptimeMillis() + 3_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            instrumentation.waitForIdleSync()
+            if (controlsHidden(compose.activity) == hidden) return
+            SystemClock.sleep(50)
+        }
+        assertEquals(
+            "system bars hidden=$hidden",
+            hidden,
+            controlsHidden(compose.activity),
+        )
     }
 
     private fun controlsHidden(activity: ComponentActivity): Boolean {
         val root = activity.window.decorView
         val insets = root.rootWindowInsets
         if (insets == null) return true
-        return !insets.isVisible(WindowInsetsCompat.Type.systemBars())
+        return !insets.isVisible(WindowInsetsCompat.Type.statusBars()) &&
+            !insets.isVisible(WindowInsetsCompat.Type.navigationBars())
     }
 
     @Test

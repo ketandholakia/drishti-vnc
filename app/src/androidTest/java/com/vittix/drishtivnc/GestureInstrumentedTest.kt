@@ -5,6 +5,8 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vittix.drishtivnc.data.ConnectionProfile
@@ -90,6 +92,11 @@ class GestureInstrumentedTest {
         try {
             compose.mainClock.autoAdvance = false
             try {
+                // Loopback RFB is unencrypted and the default profile policy asks
+                // for explicit consent before connecting.
+                waitForTagWithManualClock(compose, "transportConsentContinue", 30_000)
+                compose.onNodeWithTag("transportConsentContinue").performClick()
+                compose.mainClock.advanceTimeBy(100)
                 waitForTagWithManualClock(compose, "sessionToolbar", 30_000)
             } finally {
                 compose.mainClock.autoAdvance = true

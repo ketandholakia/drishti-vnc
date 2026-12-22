@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -68,18 +70,21 @@ internal fun SessionControl(
         onOverlay -> Color(colors.overlayContent)
         else -> Color(colors.toolbarContent)
     }
-    val interactionModifier = if (selected != null) {
-        Modifier.toggleable(
+    val interactionModifier = when {
+        !enabled -> Modifier.semantics {
+            role = Role.Button
+            disabled()
+        }
+        selected != null -> Modifier.toggleable(
             value = selected,
-            enabled = enabled,
+            enabled = true,
             role = Role.Button,
             interactionSource = interactionSource,
             indication = LocalIndication.current,
             onValueChange = { onClick() },
         )
-    } else {
-        Modifier.clickable(
-            enabled = enabled,
+        else -> Modifier.clickable(
+            enabled = true,
             role = Role.Button,
             interactionSource = interactionSource,
             indication = LocalIndication.current,

@@ -42,6 +42,7 @@ class RoomMigrationInstrumentedTest {
                 "`thumbnailPath` TEXT)",
         )
         inserts.forEach(database::execSQL)
+        database.version = 1
         raw = database
     }
 

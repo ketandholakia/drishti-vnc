@@ -8,10 +8,13 @@
 #
 # Usage:
 #   bash scripts/verify-device.sh [--preflight]
-#        [--smoke] [--security] [--database] [--session] [--rendering]
-#        [--input] [--performance] [--all]
+#        [--self-contained] [--smoke] [--security] [--database] [--session]
+#        [--rendering] [--input] [--performance] [--all]
 #        [--serial SERIAL] [--apk PATH] [--test-apk PATH] [--out DIR]
 #        [--allow-replace] [--vnc-host HOST] [--vnc-port PORT]
+#
+# Environment: ADB_BIN selects a Linux adb or a Windows adb.exe under WSL2;
+# ANDROID_SERIAL selects the target serial (or use --serial).
 #
 # Exit codes:
 #   0  PASS       every selected group executed and passed
@@ -30,6 +33,8 @@ set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 2
+# shellcheck source=scripts/lib/adb.sh
+. "$ROOT/scripts/lib/adb.sh"
 
 APP_PACKAGE="com.vittix.drishtivnc"
 TEST_PACKAGE="com.vittix.drishtivnc.test"
@@ -37,7 +42,7 @@ RUNNER="${TEST_PACKAGE}/androidx.test.runner.AndroidJUnitRunner"
 DEFAULT_APK="app/build/outputs/apk/debug/app-debug.apk"
 DEFAULT_TEST_APK="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 
-ADB="${ADB:-adb}"
+ADB=""
 APK="$DEFAULT_APK"
 TEST_APK="$DEFAULT_TEST_APK"
 SERIAL="${ANDROID_SERIAL:-}"
@@ -57,11 +62,11 @@ usage() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --preflight) PREFLIGHT=1 ;;
-    --smoke|--security|--database|--session|--rendering|--input|--performance)
+    --self-contained|--smoke|--security|--database|--session|--rendering|--input|--performance)
       TEST_GROUPS+=("${1#--}")
       SELECTED=1
       ;;
-    --all) TEST_GROUPS=(smoke security database session rendering input performance); SELECTED=1 ;;
+    --all) TEST_GROUPS=(self-contained smoke security database session rendering input performance); SELECTED=1 ;;
     --serial) [ $# -ge 2 ] || { echo "verify-device: --serial needs a value" >&2; exit 2; }; SERIAL="$2"; shift ;;
     --apk) [ $# -ge 2 ] || { echo "verify-device: --apk needs a path" >&2; exit 2; }; APK="$2"; shift ;;
     --test-apk) [ $# -ge 2 ] || { echo "verify-device: --test-apk needs a path" >&2; exit 2; }; TEST_APK="$2"; shift ;;
@@ -75,10 +80,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$SELECTED" -eq 1 ] || TEST_GROUPS=(smoke security database session rendering input performance)
+[ "$SELECTED" -eq 1 ] || TEST_GROUPS=(self-contained smoke security database session rendering input performance)
 
 # Expected class list per group (existing androidTest classes only).
 declare -A GROUP_CLASSES
+GROUP_CLASSES[self-contained]="com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest com.vittix.drishtivnc.GestureInstrumentedTest com.vittix.drishtivnc.InputInstrumentedTest com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest com.vittix.drishtivnc.SessionAccessibilityInstrumentedTest com.vittix.drishtivnc.data.RoomMigrationInstrumentedTest com.vittix.drishtivnc.data.DrishtiDatabaseMigrationTest com.vittix.drishtivnc.LocalNetworkPermissionUiTest"
 GROUP_CLASSES[smoke]="com.vittix.drishtivnc.ConnectionFlowUiTest com.vittix.drishtivnc.LocalNetworkPermissionUiTest"
 GROUP_CLASSES[security]="com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest com.vittix.drishtivnc.SecretLeakInstrumentedTest com.vittix.drishtivnc.SecurityInstrumentedTest com.vittix.drishtivnc.SshTunnelInstrumentedTest com.vittix.drishtivnc.ClipboardIncomingInstrumentedTest com.vittix.drishtivnc.ClipboardOutgoingInstrumentedTest"
 GROUP_CLASSES[database]="com.vittix.drishtivnc.data.RoomMigrationInstrumentedTest com.vittix.drishtivnc.data.DrishtiDatabaseMigrationTest"
@@ -121,17 +127,22 @@ finish() {
 
 # ---------------------------------------------------------------- environment
 
-if ! command -v "$ADB" >/dev/null 2>&1; then
+if ! ADB=$(drishti_adb_resolve_bin); then
   record "adb: NOT FOUND"
-  finish 2 "adb is not on PATH; install Android platform-tools and add it to PATH" BLOCKED
+  finish 2 "adb is not on PATH; install Android platform-tools, add it to PATH, or set ADB_BIN" BLOCKED
 fi
 if ! "$ADB" start-server >/dev/null 2>&1; then
   record "adb: server failed to start"
   finish 2 "adb server could not start" BLOCKED
 fi
-record "adb: $("$ADB" version 2>/dev/null | head -1)"
+record "adb: $(drishti_adb_version "$ADB")"
+if drishti_adb_is_windows "$ADB"; then
+  record "adb_kind: windows"
+else
+  record "adb_kind: linux"
+fi
 
-DEVICE_TABLE=$("$ADB" devices -l 2>/dev/null | sed '1d' | grep -v '^[[:space:]]*$' || true)
+DEVICE_TABLE=$("$ADB" devices -l 2>/dev/null | tr -d '\r' | sed '1d' | grep -v '^[[:space:]]*$' || true)
 record "adb_devices:"
 if [ -z "$DEVICE_TABLE" ]; then
   record "  (none)"
@@ -190,25 +201,25 @@ resolve_server() {
 }
 
 if ! resolve_server; then
-  record "hint: emulator in WSL: run 'adb connect <WINDOWS_HOST_IP>:5555' or use Windows adb; see docs/engineering/device-qualification/DV10_WINDOWS_WSL_SETUP.md"
+  record "hint: emulator in WSL: run 'adb connect <WINDOWS_HOST_IP>:5555' or set ADB_BIN to Windows adb.exe; see docs/engineering/device-qualification/DV10_WINDOWS_AVD_INTEGRATION.md"
   finish 2 "no usable authorised Android target" BLOCKED
 fi
-DEVICE_DESC="$("$ADB" -s "$SERIAL" shell getprop ro.product.model 2>/dev/null | tr -d '\r') ($SERIAL)"
+DEVICE_DESC="$(drishti_adb_checked "$ADB" "$SERIAL" shell getprop ro.product.model 2>/dev/null | tr -d '\r') ($SERIAL)"
 record "selected_serial: $SERIAL"
 record "selected_model: ${DEVICE_DESC%" ($SERIAL")}"
 
 # ------------------------------------------------------- non-mutating preflight
 
-prop() { "$ADB" -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
+prop() { drishti_adb_checked "$ADB" "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
 api=$(prop ro.build.version.sdk)
 release=$(prop ro.build.version.release)
 abi=$(prop ro.product.cpu.abi)
 fingerprint=$(prop ro.build.fingerprint)
-page_size=$("$ADB" -s "$SERIAL" shell getconf PAGESIZE 2>/dev/null | tr -d '\r')
+page_size=$(drishti_adb_checked "$ADB" "$SERIAL" shell getconf PAGESIZE 2>/dev/null | tr -d '\r')
 is_emulator=$(prop ro.kernel.qemu)
-mem_total=$("$ADB" -s "$SERIAL" shell cat /proc/meminfo 2>/dev/null | tr -d '\r' | awk '/^MemTotal:/ {print $2" kB"}')
-display=$("$ADB" -s "$SERIAL" shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ')
-density=$("$ADB" -s "$SERIAL" shell wm density 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+mem_total=$(drishti_adb_checked "$ADB" "$SERIAL" shell cat /proc/meminfo 2>/dev/null | tr -d '\r' | awk '/^MemTotal:/ {print $2" kB"}')
+display=$(drishti_adb_checked "$ADB" "$SERIAL" shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+density=$(drishti_adb_checked "$ADB" "$SERIAL" shell wm density 2>/dev/null | tr -d '\r' | tr '\n' ' ')
 
 record "device_api: ${api:-unknown}"
 record "device_release: ${release:-unknown}"
@@ -275,11 +286,11 @@ else
   record "apk_identity: NOT RUN (aapt2 not found; package identity not verified statically)"
 fi
 
-installed_app=$("$ADB" -s "$SERIAL" shell pm list packages "$APP_PACKAGE" 2>/dev/null | tr -d '\r' | grep -x "package:$APP_PACKAGE" || true)
-installed_test=$("$ADB" -s "$SERIAL" shell pm list packages "$TEST_PACKAGE" 2>/dev/null | tr -d '\r' | grep -x "package:$TEST_PACKAGE" || true)
+installed_app=$(drishti_adb_checked "$ADB" "$SERIAL" shell pm list packages "$APP_PACKAGE" 2>/dev/null | tr -d '\r' | grep -x "package:$APP_PACKAGE" || true)
+installed_test=$(drishti_adb_checked "$ADB" "$SERIAL" shell pm list packages "$TEST_PACKAGE" 2>/dev/null | tr -d '\r' | grep -x "package:$TEST_PACKAGE" || true)
 if [ -n "$installed_app" ]; then
-  inst_version=$("$ADB" -s "$SERIAL" shell dumpsys package "$APP_PACKAGE" 2>/dev/null | tr -d '\r' | awk -F= '/versionName=/ {print $2; exit}')
-  app_data=$("$ADB" -s "$SERIAL" shell run-as "$APP_PACKAGE" ls 2>/dev/null | tr -d '\r' | head -5 || true)
+  inst_version=$(drishti_adb_checked "$ADB" "$SERIAL" shell dumpsys package "$APP_PACKAGE" 2>/dev/null | tr -d '\r' | awk -F= '/versionName=/ {print $2; exit}')
+  app_data=$(drishti_adb_checked "$ADB" "$SERIAL" shell run-as "$APP_PACKAGE" ls 2>/dev/null | tr -d '\r' | head -5 || true)
   record "installed_app: yes version=${inst_version:-unknown}"
   record "installed_app_has_data: $([ -n "$app_data" ] && echo yes || echo no)"
 else
@@ -320,12 +331,20 @@ fi
 # ------------------------------------------------------------------ install
 
 say "verify-device: installing APKs with 'adb install -r' (keeps existing data)"
-if ! "$ADB" -s "$SERIAL" install -r "$APK" > "$OUT/install-app.txt" 2>&1; then
+if ! APP_INSTALL_ARG=$(drishti_adb_install_path "$APK"); then
+  record "install_app: FAILED (cannot convert APK path for adb)"
+  finish 2 "could not convert $APK for the selected adb" BLOCKED
+fi
+if ! drishti_adb_checked "$ADB" "$SERIAL" install -r "$APP_INSTALL_ARG" > "$OUT/install-app.txt" 2>&1; then
   record "install_app: FAILED (see $OUT/install-app.txt)"
   finish 2 "could not install $APK" BLOCKED
 fi
 record "install_app: ok"
-if ! "$ADB" -s "$SERIAL" install -r "$TEST_APK" > "$OUT/install-test.txt" 2>&1; then
+if ! TEST_INSTALL_ARG=$(drishti_adb_install_path "$TEST_APK"); then
+  record "install_test: FAILED (cannot convert APK path for adb)"
+  finish 2 "could not convert $TEST_APK for the selected adb" BLOCKED
+fi
+if ! drishti_adb_checked "$ADB" "$SERIAL" install -r "$TEST_INSTALL_ARG" > "$OUT/install-test.txt" 2>&1; then
   record "install_test: FAILED (see $OUT/install-test.txt)"
   finish 2 "could not install $TEST_APK" BLOCKED
 fi
@@ -356,13 +375,13 @@ run_class() { # <group> <fqcn>
   local group=$1 fqcn=$2
   local safe=${fqcn##*.}
   local outfile="$OUT/${group}-${safe}.txt"
-  local cmd=("$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$fqcn")
+  local cmd=(drishti_adb_checked "$ADB" "$SERIAL" shell am instrument -w -r -e class "$fqcn")
   if [ "$fqcn" = "com.vittix.drishtivnc.LocalNetworkPermissionUiTest" ]; then
     if [ "${api:-0}" -lt 37 ] 2>/dev/null; then
       GROUP_LINES+=("$group/$safe: NOT RUN (requires API 37+, device API=${api:-unknown})")
       return
     fi
-    "$ADB" -s "$SERIAL" shell pm revoke "$APP_PACKAGE" android.permission.ACCESS_LOCAL_NETWORK >/dev/null 2>&1 || true
+    drishti_adb_checked "$ADB" "$SERIAL" shell pm revoke "$APP_PACKAGE" android.permission.ACCESS_LOCAL_NETWORK >/dev/null 2>&1 || true
     cmd+=(-e expectLocalNetworkDenied true)
   fi
   if [ -n "$VNC_HOST" ]; then cmd+=(-e vncHost "$VNC_HOST"); fi
@@ -408,18 +427,18 @@ say "verify-device: collecting sanitised diagnostics"
 {
   echo "captured: $STAMP"
   echo "serial: $SERIAL"
-  "$ADB" -s "$SERIAL" shell getprop 2>/dev/null | tr -d '\r'
+  drishti_adb_checked "$ADB" "$SERIAL" shell getprop 2>/dev/null | tr -d '\r'
 } > "$OUT/getprop.txt" 2>&1 || true
-"$ADB" -s "$SERIAL" logcat -d -t 2000 2>/dev/null \
+drishti_adb_checked "$ADB" "$SERIAL" logcat -d -t 2000 2>/dev/null \
   | grep -v -i -E "password|passphrase|secret|token" \
   | tail -500 > "$OUT/logcat-tail.txt" 2>&1 || true
-"$ADB" -s "$SERIAL" logcat -d -b crash -t 300 2>/dev/null \
+drishti_adb_checked "$ADB" "$SERIAL" logcat -d -b crash -t 300 2>/dev/null \
   | grep -v -i -E "password|passphrase|secret|token" \
   > "$OUT/logcat-crash.txt" 2>&1 || true
 
 # Optional performance summary when the performance group ran.
 if [ " ${TEST_GROUPS[*]} " = *" performance "* ] && [ -f "$OUT/performance-PerfInstrumentedTest.txt" ]; then
-  "$ADB" -s "$SERIAL" logcat -d -s DrishtiPerf:V PERF_START:I PERF_END:I 2>/dev/null \
+  drishti_adb_checked "$ADB" "$SERIAL" logcat -d -s DrishtiPerf:V PERF_START:I PERF_END:I 2>/dev/null \
     > "$OUT/perf-logcat.txt" || true
   if command -v python3 >/dev/null 2>&1; then
     python3 scripts/perf-summary.py "$OUT/perf-logcat.txt" > "$OUT/perf-summary.txt" 2>&1 || true

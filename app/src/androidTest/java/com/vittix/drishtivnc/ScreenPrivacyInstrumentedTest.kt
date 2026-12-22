@@ -102,6 +102,11 @@ class ScreenPrivacyInstrumentedTest {
         assertTrue(compose.activity.window.isSecure())
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
+        compose.setContent {
+            SecureScreen()
+            Box(Modifier.fillMaxSize())
+        }
+        compose.waitForIdle()
         assertTrue("recreated activity must be protected again", compose.activity.window.isSecure())
     }
 
