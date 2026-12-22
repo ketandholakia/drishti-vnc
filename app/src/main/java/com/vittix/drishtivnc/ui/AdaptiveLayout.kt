@@ -1,0 +1,65 @@
+package com.vittix.drishtivnc.ui
+
+import android.annotation.SuppressLint
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * CP-10 window width classes, derived from the available window width in dp
+ * (not device type or orientation), matching Material window size classes.
+ */
+internal enum class WindowWidthClass {
+    COMPACT,
+    MEDIUM,
+    EXPANDED,
+}
+
+internal object AdaptiveLayout {
+    const val MEDIUM_MIN_WIDTH_DP = 600
+    const val EXPANDED_MIN_WIDTH_DP = 840
+    const val READABLE_MAX_WIDTH_DP = 720
+
+    fun classify(widthDp: Float): WindowWidthClass = when {
+        widthDp < MEDIUM_MIN_WIDTH_DP -> WindowWidthClass.COMPACT
+        widthDp < EXPANDED_MIN_WIDTH_DP -> WindowWidthClass.MEDIUM
+        else -> WindowWidthClass.EXPANDED
+    }
+
+    /** Maximum content width for single-column screens so forms do not stretch. */
+    fun contentMaxWidthDp(windowWidthDp: Float): Float = when (classify(windowWidthDp)) {
+        WindowWidthClass.COMPACT -> windowWidthDp
+        WindowWidthClass.MEDIUM -> minOf(windowWidthDp, READABLE_MAX_WIDTH_DP.toFloat())
+        WindowWidthClass.EXPANDED -> READABLE_MAX_WIDTH_DP.toFloat()
+    }
+
+    /** Horizontal gutter for the session chrome; wider windows leave more room. */
+    fun sessionGutterDp(windowWidthDp: Float): Float = when (classify(windowWidthDp)) {
+        WindowWidthClass.COMPACT -> 8f
+        WindowWidthClass.MEDIUM -> 16f
+        WindowWidthClass.EXPANDED -> 24f
+    }
+}
+
+@SuppressLint("ConfigurationScreenWidthHeight")
+@Composable
+internal fun rememberWindowWidthDp(): Float {
+    val containerSize = LocalWindowInfo.current.containerSize
+    if (containerSize.width > 0) {
+        return with(LocalDensity.current) { containerSize.width.toDp().value }
+    }
+    return LocalConfiguration.current.screenWidthDp.toFloat()
+}
+
+@Composable
+internal fun rememberWindowWidthClass(): WindowWidthClass =
+    AdaptiveLayout.classify(rememberWindowWidthDp())
+
+@Composable
+internal fun rememberAdaptiveContentMaxWidth(): Dp {
+    val width = rememberWindowWidthDp()
+    return if (width <= 0f) Dp.Unspecified else AdaptiveLayout.contentMaxWidthDp(width).dp
+}

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.vittix.drishtivnc.data.ConnectionProfile
 import com.vittix.drishtivnc.data.ProfileRepository
 
@@ -58,12 +60,19 @@ fun ConnectionListScreen(
     var pendingDelete by remember { mutableStateOf<ConnectionProfile?>(null) }
     val filtered = ProfileRepository.filter(profiles, query)
     val recent = if (query.isBlank()) ProfileRepository.recent(filtered) else emptyList()
+    val contentMaxWidth = rememberAdaptiveContentMaxWidth()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding()
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+    Column(
+        modifier = Modifier
+            .then(if (contentMaxWidth.isSpecified) Modifier.widthIn(max = contentMaxWidth) else Modifier)
+            .fillMaxSize()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -110,6 +119,7 @@ fun ConnectionListScreen(
                 }
             }
         }
+    }
     }
 
     pendingDelete?.let { profile ->

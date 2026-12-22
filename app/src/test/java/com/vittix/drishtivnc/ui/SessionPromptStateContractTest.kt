@@ -42,17 +42,21 @@ class SessionPromptStateContractTest {
         error("unterminated $signature")
     }
 
+    private fun dialogSource(): String = listOf("SessionScreen.kt", "SessionDialogs.kt").joinToString("\n") {
+        repoFile("app/src/main/java/com/vittix/drishtivnc/ui/$it").readText()
+    }
+
     @Test
     fun cp3U01_secretPromptStateIsNotSaveable() {
-        val source = repoFile("app/src/main/java/com/vittix/drishtivnc/ui/SessionScreen.kt").readText()
-        val secret = functionBody(source, "private fun SecretPrompt(")
+        val source = dialogSource()
+        val secret = functionBody(source, "fun SecretPrompt(")
         assertFalse("secret value must not use rememberSaveable", secret.contains("rememberSaveable"))
         assertTrue(secret.contains("var value by remember(promptId)"))
         assertTrue(secret.contains("DisposableEffect(promptId)"))
         assertTrue(secret.contains("chars.fill("))
         assertTrue(secret.contains("value = \"\""))
 
-        val password = functionBody(source, "private fun PasswordPrompt(")
+        val password = functionBody(source, "fun PasswordPrompt(")
         assertFalse("password must not use rememberSaveable", password.contains("rememberSaveable"))
         assertTrue(password.contains("var password by remember(promptId)"))
         assertTrue(password.contains("DisposableEffect(promptId)"))
@@ -62,7 +66,7 @@ class SessionPromptStateContractTest {
 
     @Test
     fun cp3U02_secretPromptsSubmitMutableBuffers() {
-        val source = repoFile("app/src/main/java/com/vittix/drishtivnc/ui/SessionScreen.kt").readText()
+        val source = dialogSource()
         assertFalse(source.contains("onSubmitPassword: (PromptId, String, Boolean) -> Unit"))
         assertFalse(source.contains("onSshPasswordSubmit: (PromptId, String, Boolean) -> Unit"))
         assertFalse(source.contains("onSshPassphraseSubmit: (PromptId, String, Boolean) -> Unit"))

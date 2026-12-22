@@ -94,6 +94,21 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV07_CP9_EXIT_REVIEW.md](DV07_CP9_EXIT_REVIEW.md) | DV-07 CP-9 checkpoint decision |
 | `evidence/DV07-CP9-verification.md` | CP-9 fresh host verification results |
 | `evidence/DV07-CP9-verify-host.log` | Raw `verify-host.sh --fresh` log |
+| [DV07_CP10_IMPLEMENTATION_REPORT.md](DV07_CP10_IMPLEMENTATION_REPORT.md) | DV-07 CP-10 implementation: tokens, theme, adaptive layout, SessionScreen split |
+| [DV07_CP10_ENTRY_REVIEW.md](DV07_CP10_ENTRY_REVIEW.md) | CP-10 entry gate and baseline review |
+| [DV07_CP10_DESIGN_SYSTEM.md](DV07_CP10_DESIGN_SYSTEM.md) | CP-10 Android token/typography/theme summary |
+| [DV07_CP10_ADAPTIVE_LAYOUTS.md](DV07_CP10_ADAPTIVE_LAYOUTS.md) | Window width classes and content caps |
+| [DV07_CP10_COMPONENT_ARCHITECTURE.md](DV07_CP10_COMPONENT_ARCHITECTURE.md) | Session UI file split and component ownership |
+| [DV07_CP10_SCREEN_SPECIFICATIONS.md](DV07_CP10_SCREEN_SPECIFICATIONS.md) | Screen and state specifications |
+| [DV07_CP10_ACCESSIBILITY_MATRIX.md](DV07_CP10_ACCESSIBILITY_MATRIX.md) | Accessibility requirements and status |
+| [DV07_CP10_TEST_MATRIX.md](DV07_CP10_TEST_MATRIX.md) | CP-10 JVM/instrumented test mapping |
+| [DV07_CP10_DEVICE_ACCEPTANCE.md](DV07_CP10_DEVICE_ACCEPTANCE.md) | Pending device acceptance checklist (DV-10) |
+| [DV07_CP10_EXIT_REVIEW.md](DV07_CP10_EXIT_REVIEW.md) | DV-07 CP-10 checkpoint decision |
+| `evidence/DV07-CP10-verification.md` | CP-10 fresh host verification results |
+| [DV07_CP17_ANDROID_DESIGN_ADOPTION_PROMPT.md](prompts/DV07_CP17_ANDROID_DESIGN_ADOPTION_PROMPT.md) | Next phase prompt: CP-17 Android adoption of V2.1-R2 design (subphases A–I) |
+| `docs/design/dv07-cp10/V2_1_R2_ACCEPTANCE_REPORT.md` | V2.1-R2 browser validation acceptance (225/225) and evidence provenance |
+| `docs/design/dv07-cp10/ANDROID_DESIGN_SYSTEM.md` | Android design system derived from the validated prototype |
+| `docs/design/dv07-cp10/ANDROID_COMPONENT_MAPPING.md` | Prototype → Compose component mapping and prototype-only features |
 
 ## Supporting data
 

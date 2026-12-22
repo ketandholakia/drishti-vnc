@@ -26,8 +26,16 @@ class SessionUiContractTest {
         error("Could not find $relative from ${File("").absolutePath}")
     }
 
-    private fun sessionScreen(): String =
-        repoFile("app/src/main/java/com/vittix/drishtivnc/ui/SessionScreen.kt").readText()
+    // CP-10 split SessionScreen.kt into cohesive files; the contract covers
+    // the whole session UI source set, not only one file.
+    private fun sessionScreen(): String = listOf(
+        "SessionScreen.kt",
+        "SessionToolbar.kt",
+        "SessionDialogs.kt",
+        "SessionPlatform.kt",
+    ).joinToString("\n") {
+        repoFile("app/src/main/java/com/vittix/drishtivnc/ui/$it").readText()
+    }
 
     private fun sessionControl(): String =
         repoFile("app/src/main/java/com/vittix/drishtivnc/ui/SessionControl.kt").readText()
@@ -122,8 +130,8 @@ class SessionUiContractTest {
         val theme = repoFile("app/src/main/java/com/vittix/drishtivnc/ui/DrishtiTheme.kt").readText()
         assertTrue(theme.contains("LocalDrishtiSessionColors provides"))
         assertTrue(theme.contains("DrishtiTypography"))
-        assertTrue(theme.contains("darkColorScheme()"))
-        assertTrue(theme.contains("lightColorScheme()"))
+        assertTrue(theme.contains("darkColorScheme("))
+        assertTrue(theme.contains("lightColorScheme("))
     }
 
     @Test
