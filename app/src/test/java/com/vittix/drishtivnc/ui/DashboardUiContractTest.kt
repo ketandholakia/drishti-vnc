@@ -164,9 +164,9 @@ class DashboardUiContractTest {
         val source = dashboard()
         // Profile name may occupy two lines; host address must never be capped or ellipsized.
         assertTrue(source.contains("maxLines = 2"))
-        val addressBlock = Regex("""Text\(\s*text = ConnectionPresentation\.addressLine\(profile\),[\s\S]{0,400}?\)""")
+        val addressBlock = Regex("""Text\(\s*text = ConnectionPresentation\.addressDisplay\(profile\),[\s\S]{0,400}?\)""")
             .find(source)?.value
-        assertTrue("addressLine Text not found", addressBlock != null)
+        assertTrue("addressDisplay Text not found", addressBlock != null)
         assertFalse("address must wrap fully", addressBlock!!.contains("maxLines"))
         assertFalse("address must not ellipsize", addressBlock.contains("Ellipsis"))
         assertTrue("address uses monospace", addressBlock.contains("Monospace"))
@@ -176,13 +176,47 @@ class DashboardUiContractTest {
     fun cp17B14_adaptiveContainerBehaviourIsUsed() {
         val source = dashboard()
         assertTrue(source.contains("BoxWithConstraints"))
-        assertTrue(source.contains("ConnectionPresentation.cardLayout(maxWidth.value)"))
+        assertTrue(source.contains("ConnectionPresentation.cardLayout("))
+        assertTrue(source.contains("fontScale = fontScale"))
+        assertTrue(source.contains("addressLength = ConnectionPresentation.addressLine(profile).length"))
         assertTrue(source.contains("widthIn(min = 0.dp)"))
         assertTrue(source.contains("weight(1f)"))
         assertTrue(source.contains("WindowInsets.safeDrawing"))
         assertTrue(source.contains("imePadding()"))
         assertTrue(source.contains("dashboardGutterDp"))
         assertTrue(source.contains("rememberAdaptiveContentMaxWidth"))
+    }
+
+    @Test
+    fun cp17ABR1_searchFieldCentersTypedTextInside48DpTarget() {
+        val source = components()
+        val field = Regex("""fun DrishtiSearchField\([\s\S]*?\n\}""").find(source)?.value
+        assertTrue("DrishtiSearchField not found", field != null)
+        assertTrue(
+            "typed text must be centered via decorationBox within a 48 dp target",
+            field!!.contains("decorationBox = { innerTextField ->") &&
+                field.contains("contentAlignment = Alignment.CenterStart") &&
+                field.contains("heightIn(min = 48.dp)"),
+        )
+    }
+
+    @Test
+    fun cp17ABR1_stackedCardKeepsConnectTargetBesideMetadata() {
+        val source = dashboard()
+        val stacked = Regex("""layout == ConnectionCardLayout\.STACKED[\s\S]*?else \{""")
+            .find(source)?.value
+        assertTrue("stacked card branch not found", stacked != null)
+        assertTrue(
+            "stacked address takes full width and the chevron shares only the short quality row",
+            stacked!!.contains("ProfileAddress(profile, Modifier.fillMaxWidth())") &&
+                stacked.contains("secondaryLine(profile)") &&
+                stacked.contains("weight(1f)") &&
+                !stacked.contains("horizontalArrangement = Arrangement.End"),
+        )
+        assertTrue(
+            "list reserves FAB clearance so controls never sit behind the floating button",
+            source.contains(".padding(bottom = ConnectionPresentation.FAB_CLEARANCE_DP.dp)"),
+        )
     }
 
     @Test

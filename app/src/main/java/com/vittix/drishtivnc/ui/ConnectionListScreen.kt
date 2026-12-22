@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -171,10 +172,11 @@ fun ConnectionListScreen(
                     DashboardBodyState.LIST -> LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(bottom = ConnectionPresentation.FAB_CLEARANCE_DP.dp)
                             .testTag("connectionList"),
                         verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            bottom = 96.dp,
+                            bottom = DrishtiSpacing.sm,
                         ),
                     ) {
                         if (recent.isNotEmpty()) {
@@ -270,7 +272,12 @@ private fun ConnectionCard(
     onRequestDelete: (ConnectionProfile) -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val layout = ConnectionPresentation.cardLayout(maxWidth.value)
+        val fontScale = LocalDensity.current.fontScale
+        val layout = ConnectionPresentation.cardLayout(
+            containerWidthDp = maxWidth.value,
+            fontScale = fontScale,
+            addressLength = ConnectionPresentation.addressLine(profile).length,
+        )
         val thumb = ConnectionPresentation.thumbnailSize(layout)
         val shape = RoundedCornerShape(DrishtiRadius.card)
         val scheme = MaterialTheme.colorScheme
@@ -293,7 +300,7 @@ private fun ConnectionCard(
                     modifier = Modifier.padding(DrishtiSpacing.md),
                 ) {
                     Row(
-                        verticalAlignment = Alignment.Top,
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
                     ) {
                         ConnectionCardThumbnail(profile, thumb)
@@ -305,11 +312,20 @@ private fun ConnectionCard(
                         )
                         ConnectionOverflowMenu(profile, onEdit, onRequestDelete)
                     }
-                    ProfileMetadata(profile, Modifier.fillMaxWidth())
+                    ProfileAddress(profile, Modifier.fillMaxWidth())
                     Row(
-                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.xs),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        Text(
+                            text = ConnectionPresentation.secondaryLine(profile),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = androidx.compose.ui.graphics.Color(LocalDrishtiAppColors.current.muted),
+                            modifier = Modifier
+                                .weight(1f)
+                                .widthIn(min = 0.dp),
+                        )
                         DrishtiIconButton(
                             icon = DrishtiIcons.ChevronRight,
                             contentDescription = connectLabel,
@@ -318,6 +334,7 @@ private fun ConnectionCard(
                             testTag = "connectButton-${profile.id}",
                         )
                     }
+                    ProfileBadges(profile)
                 }
             } else {
                 Row(
@@ -333,7 +350,13 @@ private fun ConnectionCard(
                             .widthIn(min = 0.dp),
                     ) {
                         ProfileHeading(profile)
-                        ProfileMetadata(profile, Modifier.fillMaxWidth())
+                        ProfileAddress(profile, Modifier.fillMaxWidth())
+                        Text(
+                            text = ConnectionPresentation.secondaryLine(profile),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = androidx.compose.ui.graphics.Color(LocalDrishtiAppColors.current.muted),
+                        )
+                        ProfileBadges(profile)
                     }
                     ConnectionOverflowMenu(profile, onEdit, onRequestDelete)
                     DrishtiIconButton(
@@ -384,60 +407,58 @@ private fun ProfileHeading(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileMetadata(
+private fun ProfileAddress(
     profile: ConnectionProfile,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val colors = LocalDrishtiAppColors.current
-    val indicator = ConnectionPresentation.securityIndicator(profile)
-    Column(
-        verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.xs),
+    Text(
+        text = ConnectionPresentation.addressDisplay(profile),
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontFamily = FontFamily.Monospace,
+            fontFeatureSettings = "tnum",
+        ),
+        color = scheme.onSurface,
         modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileBadges(
+    profile: ConnectionProfile,
+    modifier: Modifier = Modifier,
+) {
+    val indicator = ConnectionPresentation.securityIndicator(profile)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.xs),
+        modifier = modifier.padding(top = DrishtiSpacing.xs),
     ) {
-        Text(
-            text = ConnectionPresentation.addressLine(profile),
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily.Monospace,
-                fontFeatureSettings = "tnum",
-            ),
-            color = scheme.onSurface,
-        )
-        Text(
-            text = ConnectionPresentation.secondaryLine(profile),
-            style = MaterialTheme.typography.bodySmall,
-            color = androidx.compose.ui.graphics.Color(colors.muted),
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.xs),
-        ) {
-            when (indicator.kind) {
-                SecurityIndicatorKind.TLS_REQUIRED -> DrishtiBadge(
-                    label = stringResource(R.string.connection_badge_tls_required),
-                    tone = BadgeTone.OK,
-                    icon = DrishtiIcons.Shield,
-                )
-                SecurityIndicatorKind.TLS_PREFERRED -> DrishtiBadge(
-                    label = stringResource(R.string.connection_badge_tls_preferred),
-                    tone = BadgeTone.OK,
-                    icon = DrishtiIcons.Shield,
-                )
-                SecurityIndicatorKind.UNENCRYPTED_ALLOWED -> DrishtiBadge(
-                    label = stringResource(R.string.connection_badge_unencrypted),
-                    tone = BadgeTone.WARN,
-                    icon = DrishtiIcons.Warn,
-                )
-            }
-            if (ConnectionPresentation.hasSshTunnel(profile)) {
-                DrishtiBadge(
-                    label = stringResource(R.string.connection_badge_ssh),
-                    tone = BadgeTone.NEUTRAL,
-                    icon = DrishtiIcons.Lock,
-                )
-            }
+        when (indicator.kind) {
+            SecurityIndicatorKind.TLS_REQUIRED -> DrishtiBadge(
+                label = stringResource(R.string.connection_badge_tls_required),
+                tone = BadgeTone.OK,
+                icon = DrishtiIcons.Shield,
+            )
+            SecurityIndicatorKind.TLS_PREFERRED -> DrishtiBadge(
+                label = stringResource(R.string.connection_badge_tls_preferred),
+                tone = BadgeTone.OK,
+                icon = DrishtiIcons.Shield,
+            )
+            SecurityIndicatorKind.UNENCRYPTED_ALLOWED -> DrishtiBadge(
+                label = stringResource(R.string.connection_badge_unencrypted),
+                tone = BadgeTone.WARN,
+                icon = DrishtiIcons.Warn,
+            )
+        }
+        if (ConnectionPresentation.hasSshTunnel(profile)) {
+            DrishtiBadge(
+                label = stringResource(R.string.connection_badge_ssh),
+                tone = BadgeTone.NEUTRAL,
+                icon = DrishtiIcons.Lock,
+            )
         }
     }
 }

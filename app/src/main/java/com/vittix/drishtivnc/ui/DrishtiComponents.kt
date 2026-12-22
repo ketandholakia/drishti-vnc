@@ -173,7 +173,7 @@ internal fun DrishtiBadge(
         modifier = modifier,
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.xs),
             modifier = Modifier.padding(horizontal = DrishtiSpacing.sm, vertical = DrishtiSpacing.xs),
         ) {
@@ -182,10 +182,17 @@ internal fun DrishtiBadge(
                     imageVector = icon,
                     contentDescription = null,
                     tint = content,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(14.dp),
                 )
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, color = content)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = content,
+                softWrap = true,
+            )
         }
     }
 }
@@ -292,9 +299,18 @@ internal fun DrishtiSearchField(
                 cursorBrush = SolidColor(scheme.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
                     .onFocusChanged { focused = it.isFocused }
                     .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        innerTextField()
+                    }
+                },
             )
         }
         if (value.isNotEmpty()) {
@@ -320,7 +336,9 @@ internal fun DrishtiSectionHeader(
         text = title,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(top = DrishtiSpacing.xs),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = DrishtiSpacing.sm, bottom = DrishtiSpacing.xs),
     )
 }
 

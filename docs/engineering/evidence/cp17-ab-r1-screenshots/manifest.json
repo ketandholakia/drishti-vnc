@@ -1,0 +1,876 @@
+{
+  "qualification": "DV-07 CP-17 A/B R1 \u2014 dashboard visual refinement and accessibility remediation",
+  "generated_utc": "2026-12-22T08:20:37Z",
+  "device": {
+    "serial": "emulator-5554",
+    "model": "sdk_gphone64_x86_64",
+    "api": 37,
+    "abi": "x86_64",
+    "resolution_px": "1080x2400",
+    "density_dpi": 420,
+    "adb": "Windows ADB via /mnt/c/Users/ketan/AppData/Local/Android/Sdk/platform-tools/adb.exe"
+  },
+  "source": {
+    "branch": "main",
+    "head": "cf9db58",
+    "working_tree_changes": [
+      "M app/src/androidTest/java/com/vittix/drishtivnc/ConnectionDashboardInstrumentedTest.kt",
+      " M app/src/main/java/com/vittix/drishtivnc/ui/ConnectionListScreen.kt",
+      " M app/src/main/java/com/vittix/drishtivnc/ui/ConnectionPresentation.kt",
+      " M app/src/main/java/com/vittix/drishtivnc/ui/DrishtiComponents.kt",
+      " M app/src/test/java/com/vittix/drishtivnc/ui/ConnectionPresentationTest.kt",
+      " M app/src/test/java/com/vittix/drishtivnc/ui/DashboardUiContractTest.kt",
+      "?? \"docs/design/dv07-cp10/drishti-v2.1-validation .json:Zone.Identifier\"",
+      "?? docs/design/dv07-cp10/drishti-v2.1-validation.json:Zone.Identifier",
+      "?? \"docs/design/dv07-cp10/mockups-v2.1 - Copy.html:Zone.Identifier\"",
+      "?? docs/engineering/DV07_CP17_AB_R1_EXIT_REVIEW.md",
+      "?? docs/engineering/DV07_CP17_AB_R1_REMEDIATION.md",
+      "?? docs/engineering/DV07_CP17_AB_R1_RUNTIME_REVIEW.md",
+      "?? docs/engineering/DV07_CP17_AB_R1_VISUAL_REVIEW.md",
+      "?? docs/engineering/DV07_CP17_AB_RUNTIME_REVIEW.md",
+      "?? docs/engineering/DV07_CP17_AB_VISUAL_REVIEW.md",
+      "?? docs/engineering/evidence/cp17-ab-r1-screenshots/",
+      "?? docs/engineering/evidence/cp17-ab-screenshots/",
+      "?? reports/Drishti-CP17-AB-Visual-Review.zip",
+      "?? scripts/__pycache__/"
+    ]
+  },
+  "screenshots": [
+    {
+      "file": "01-dashboard-light.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 1.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "1b5ff3021c49b0cad982852f0b70cf421b8c1f5bf05c8c6f9db9cfedceda787d",
+      "bytes": 222028,
+      "caption": "Dashboard (light), 411 dp, 1.0x \u2014 mixed compact and stacked cards; full IPv4 addresses."
+    },
+    {
+      "file": "02-dashboard-dark.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "dark",
+      "font_scale": 1.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "22828423fd4a81db4f11419ef56650d987bd29e443cddc58434241b33db5e270",
+      "bytes": 216220,
+      "caption": "Dashboard (dark), 411 dp, 1.0x \u2014 same list on dark theme."
+    },
+    {
+      "file": "03-long-hostname.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 1.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "280ff867da15facddff0d1702dff9bc37135a68460161d9b427cb4ade57302f3",
+      "bytes": 244322,
+      "caption": "Long hostname (light, scrolled) \u2014 hostname wraps at separators, port intact."
+    },
+    {
+      "file": "04-ipv6-address.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "dark",
+      "font_scale": 1.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "3356e7c4b5fb5a8f614d97d2c207d07b52faa24ca6ee8481a5894a5ed8c167f4",
+      "bytes": 216243,
+      "caption": "IPv6 profile (dark, scrolled) \u2014 bracketed address, port intact, colon boundaries."
+    },
+    {
+      "file": "05-font-130.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 1.3,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "1caeed27f794868fe9324d33a4acac735fa422b48747a0983d60a2dafcd0bb34",
+      "bytes": 219369,
+      "caption": "130% font scale (light) \u2014 cards stack so addresses keep full width."
+    },
+    {
+      "file": "06-font-150.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 1.5,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "913c49915e69c911c24ee8d8a9d96507522dc1adba4a4a6521689c4faefe87d2",
+      "bytes": 229161,
+      "caption": "150% font scale (light) \u2014 stacked cards, complete address lines."
+    },
+    {
+      "file": "07-font-200.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 2.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "a07ef29e8a3c50c025d825d0b162eea629a8cb42afed0386cf3325171b88d741",
+      "bytes": 219193,
+      "caption": "200% font scale (light) \u2014 stacked cards; security badges wrap between words."
+    },
+    {
+      "file": "08-compact-320.png",
+      "width_px": 840,
+      "height_px": 1867,
+      "density_dpi": 420,
+      "width_dp": 320.0,
+      "height_dp": 711.2,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 1.0,
+      "user_rotation": "0",
+      "wm_size_override": true,
+      "sha256": "a7c24479bce54314e1cf4e0471c60115e2bb7b33e9cd86379841f3bb4c89999d",
+      "bytes": 143348,
+      "caption": "Compact 320 dp width (light), 1.0x \u2014 stacked cards with full-width address row."
+    },
+    {
+      "file": "09-compact-320-font-150.png",
+      "width_px": 840,
+      "height_px": 1867,
+      "density_dpi": 420,
+      "width_dp": 320.0,
+      "height_dp": 711.2,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 1.5,
+      "user_rotation": "0",
+      "wm_size_override": true,
+      "sha256": "2d781ba6d0629a51bec10026a0338f526582f5a32891f1d5d8fdc3ecc6aef080",
+      "bytes": 156234,
+      "caption": "Compact 320 dp, 150% font (light) \u2014 address and badges reflow."
+    },
+    {
+      "file": "10-compact-320-font-200.png",
+      "width_px": 840,
+      "height_px": 1867,
+      "density_dpi": 420,
+      "width_dp": 320.0,
+      "height_dp": 711.2,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 2.0,
+      "user_rotation": "0",
+      "wm_size_override": true,
+      "sha256": "62dc3773df1f64ed5c4ac0ce8394bd1e881a6cb6cbc9cf5414632af51c569bbd",
+      "bytes": 147062,
+      "caption": "Compact 320 dp, 200% font (light) \u2014 stacked rows, no clipped badges."
+    },
+    {
+      "file": "11-landscape.png",
+      "width_px": 2400,
+      "height_px": 1080,
+      "density_dpi": 420,
+      "width_dp": 914.3,
+      "height_dp": 411.4,
+      "orientation": "landscape",
+      "theme": "light",
+      "font_scale": 1.0,
+      "user_rotation": "1",
+      "wm_size_override": false,
+      "sha256": "83b19b463fbfed19b8b3b590a131657717ca72e952c6943b5c6f5a7151b1e01f",
+      "bytes": 113453,
+      "caption": "Landscape (light), 411 dp height \u2014 single capped column, FAB reserved strip."
+    },
+    {
+      "file": "12-expanded-840.png",
+      "width_px": 2205,
+      "height_px": 1680,
+      "density_dpi": 420,
+      "width_dp": 840.0,
+      "height_dp": 640.0,
+      "orientation": "landscape",
+      "theme": "light",
+      "font_scale": 1.0,
+      "user_rotation": "0",
+      "wm_size_override": true,
+      "sha256": "6f5b1a4c0a30a9d41fec8282dfb7b252589e0e3a3b0c90fcb272f3ffc6183c60",
+      "bytes": 210704,
+      "caption": "Expanded 840 dp width (light) \u2014 wide horizontal cards with full addresses."
+    },
+    {
+      "file": "13-final-card-fab-clearance.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 1.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "572893af0806e86725271b6c4a59ba096294b091e5a5b7046787b38076b3de36",
+      "bytes": 220936,
+      "caption": "End of list (light) \u2014 final card and its actions scroll fully above the FAB."
+    },
+    {
+      "file": "14-security-badges-large-font.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "light",
+      "font_scale": 2.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "96b82a2727069a7f0b730c08bd60a7fc14e01d9050b3b2a62a8d2beda5f4aab1",
+      "bytes": 220049,
+      "caption": "Security badges at 200% (light) \u2014 Unencrypted allowed and SSH tunnel wrap between words."
+    },
+    {
+      "file": "15-dashboard-dark-font-200.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "density_dpi": 420,
+      "width_dp": 411.4,
+      "height_dp": 914.3,
+      "orientation": "portrait",
+      "theme": "dark",
+      "font_scale": 2.0,
+      "user_rotation": "0",
+      "wm_size_override": false,
+      "sha256": "a2a0068fbf87830dd4abfccda8aec72b8884776e5e34337c3de0b566a4f37b77",
+      "bytes": 216130,
+      "caption": "Dashboard (dark), 411 dp, 200% font \u2014 stacked cards and wrapping badges."
+    }
+  ],
+  "before_screenshots": [
+    {
+      "file": "before/04-multiple-profiles-light.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/04-multiple-profiles-light.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "sha256": "2d5c4d08cf3169a6d44bfb1d6f93a22844ba031abe413a1ce19341e77cc687b1",
+      "bytes": 262891
+    },
+    {
+      "file": "before/05-multiple-profiles-dark.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/05-multiple-profiles-dark.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "sha256": "30e74d6a846641ff88c7886d80bda7878ebbf7ba2121426d2cd1a98f0a04455e",
+      "bytes": 258870
+    },
+    {
+      "file": "before/06-long-profile-names.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/06-long-profile-names.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "sha256": "af84fea6de9ccea173807093a7bc7478fc3092cca79fba75c9cb00140ed2d673",
+      "bytes": 255790
+    },
+    {
+      "file": "before/07-ipv6-profile.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/07-ipv6-profile.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "sha256": "799b7ef12b521c8fcedaf8f01f2f3465a3f1f32a5283b4a8ef8054b99fb9f072",
+      "bytes": 250182
+    },
+    {
+      "file": "before/11-dashboard-landscape.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/11-dashboard-landscape.png",
+      "width_px": 2400,
+      "height_px": 1080,
+      "sha256": "3a6d90a94f61b8303da8c7c27e86b183433f0813f94e659758ce40a2afee1040",
+      "bytes": 161782
+    },
+    {
+      "file": "before/12-font-scale-130.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/12-font-scale-130.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "sha256": "662541fc3b6742f78dd90f1d54b8940e434e568dcb3c7bec065d86ae9b3df648",
+      "bytes": 244512
+    },
+    {
+      "file": "before/13-font-scale-150.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/13-font-scale-150.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "sha256": "27a82c4e818ae93ac26a0487c21b8cc2965a2c4e73851c1b7f24a5278b75f476",
+      "bytes": 252116
+    },
+    {
+      "file": "before/14-font-scale-200.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/14-font-scale-200.png",
+      "width_px": 1080,
+      "height_px": 2400,
+      "sha256": "6d90a6bd4023415da130de227a2dfdedd0a319c49bca055600ebd04ff5d81763",
+      "bytes": 222215
+    },
+    {
+      "file": "before/15-compact-width-320.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/15-compact-width-320.png",
+      "width_px": 840,
+      "height_px": 1867,
+      "sha256": "92b4ed02f60bba2ac34fbca4ccf7788e48c122d1c1025874b999bfbb336329ec",
+      "bytes": 183464
+    },
+    {
+      "file": "before/16-expanded-width-840.png",
+      "source": "docs/engineering/evidence/cp17-ab-screenshots/16-expanded-width-840.png",
+      "width_px": 2205,
+      "height_px": 1680,
+      "sha256": "ba76153f938447fb20d049fd50bbaaa795515f61128369e2a806891eaa3d8e3b",
+      "bytes": 257607
+    }
+  ],
+  "instrumentation_summary": {
+    "api_level": 37,
+    "totals": {
+      "classes": 8,
+      "tests": 40,
+      "passed": 39,
+      "failed": 1,
+      "skipped": 0,
+      "blocked_classes": 0,
+      "crashed_classes": 0,
+      "incomplete_classes": 0
+    },
+    "results": [
+      {
+        "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+        "process_exit": 0,
+        "duration_seconds": 122.65,
+        "expected_tests": 15,
+        "recorded_tests": 15,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "cp17ABR1_compact320DpAt2xKeepsIpv4OneLineAndIpv6BracketedDark",
+            "status": "passed",
+            "duration_seconds": 7.051,
+            "started_at_utc": "2026-12-22T07:54:24Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "expandedTabletWidthKeepsSingleReadableColumnWithTargets",
+            "status": "passed",
+            "duration_seconds": 7.646,
+            "started_at_utc": "2026-12-22T07:54:31Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "cp17ABR1_compactCardAt411DpKeepsAddressInTitleColumn",
+            "status": "passed",
+            "duration_seconds": 7.748,
+            "started_at_utc": "2026-12-22T07:54:39Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "longNamesHostnamesAndIpv6RenderAt320DpAnd2xFontScale",
+            "status": "passed",
+            "duration_seconds": 7.348,
+            "started_at_utc": "2026-12-22T07:54:47Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "cp17ABR1_largeFontStacksCardAndWrapsSecurityWords",
+            "status": "passed",
+            "duration_seconds": 6.041,
+            "started_at_utc": "2026-12-22T07:54:55Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "cp17ABR1_finalCardAndActionsStayClearOfFabLargeFont",
+            "status": "passed",
+            "duration_seconds": 8.957,
+            "started_at_utc": "2026-12-22T07:55:01Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "dashboardRendersProfilesBadgesAndSelectsConnection",
+            "status": "passed",
+            "duration_seconds": 6.127,
+            "started_at_utc": "2026-12-22T07:55:10Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "cp17ABR1_finalCardAndActionsStayClearOfFabLandscape",
+            "status": "passed",
+            "duration_seconds": 9.83,
+            "started_at_utc": "2026-12-22T07:55:16Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "cp17ABR1_finalCardAndActionsStayClearOfFabPortrait",
+            "status": "passed",
+            "duration_seconds": 8.512,
+            "started_at_utc": "2026-12-22T07:55:27Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "profileActionsMenuEditsAndDeletesWithConfirmation",
+            "status": "passed",
+            "duration_seconds": 13.877,
+            "started_at_utc": "2026-12-22T07:55:35Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "compactAndExpandedContainersExpose48DpTargetsAndSemantics",
+            "status": "passed",
+            "duration_seconds": 7.638,
+            "started_at_utc": "2026-12-22T07:55:49Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "searchFiltersConnectionsAndShowsEmptyAndClearStates",
+            "status": "passed",
+            "duration_seconds": 9.774,
+            "started_at_utc": "2026-12-22T07:55:58Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "cp17ABR1_wideTabletUsesHorizontalCardUntilLongHostAt2x",
+            "status": "passed",
+            "duration_seconds": 5.563,
+            "started_at_utc": "2026-12-22T07:56:07Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "emptyProfilesShowNextStepAndLoadingShowsSkeleton",
+            "status": "passed",
+            "duration_seconds": 6.995,
+            "started_at_utc": "2026-12-22T07:56:13Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+            "test": "loadingStateIsAnnouncedAndHidesActions",
+            "status": "passed",
+            "duration_seconds": 5.292,
+            "started_at_utc": "2026-12-22T07:56:20Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-ConnectionDashboardInstrumentedTest.txt",
+        "summary": "stream=\nTime: 121.999\nOK (15 tests)\nINSTRUMENTATION_CODE: -1"
+      },
+      {
+        "class": "com.vittix.drishtivnc.GestureInstrumentedTest",
+        "process_exit": 0,
+        "duration_seconds": 16.49,
+        "expected_tests": 1,
+        "recorded_tests": 1,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.GestureInstrumentedTest",
+            "test": "pinchTwoFingerDragAndDoubleTapDriveMatrixAndServerEvents",
+            "status": "passed",
+            "duration_seconds": 13.731,
+            "started_at_utc": "2026-12-22T07:56:29Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-GestureInstrumentedTest.txt",
+        "summary": "stream=\nTime: 14.175\nOK (1 test)\nINSTRUMENTATION_CODE: -1"
+      },
+      {
+        "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+        "process_exit": 0,
+        "duration_seconds": 54.183,
+        "expected_tests": 7,
+        "recorded_tests": 7,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+            "test": "cp8I02_mapperConstantsMatchAndroidMotionEventButtonValues",
+            "status": "passed",
+            "duration_seconds": 8.225,
+            "started_at_utc": "2026-12-22T07:56:45Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+            "test": "cp8I03_realKeyEventsDispatchWithShiftMetaState",
+            "status": "passed",
+            "duration_seconds": 6.89,
+            "started_at_utc": "2026-12-22T07:56:54Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+            "test": "cp8I07_immersiveLeavesFlagSecureOwnershipIntact",
+            "status": "passed",
+            "duration_seconds": 7.629,
+            "started_at_utc": "2026-12-22T07:57:01Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+            "test": "cp8I06_immersiveModeHidesAndRestoresSystemBars",
+            "status": "passed",
+            "duration_seconds": 7.275,
+            "started_at_utc": "2026-12-22T07:57:09Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+            "test": "cp8I04_dispatchIsNoOpWithoutSession",
+            "status": "passed",
+            "duration_seconds": 8.193,
+            "started_at_utc": "2026-12-22T07:57:16Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+            "test": "cp8I01_mapperConstantsMatchAndroidKeyEventValues",
+            "status": "passed",
+            "duration_seconds": 6.268,
+            "started_at_utc": "2026-12-22T07:57:24Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.InputInstrumentedTest",
+            "test": "cp8I05_mouseButtonsAndWheelReachSink",
+            "status": "passed",
+            "duration_seconds": 6.953,
+            "started_at_utc": "2026-12-22T07:57:31Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-InputInstrumentedTest.txt",
+        "summary": "stream=\nTime: 52.853\nOK (7 tests)\nINSTRUMENTATION_CODE: -1"
+      },
+      {
+        "class": "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+        "process_exit": 0,
+        "duration_seconds": 43.241,
+        "expected_tests": 6,
+        "recorded_tests": 6,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+            "test": "cp3I04_rotationRetainsProtection",
+            "status": "passed",
+            "duration_seconds": 10.44,
+            "started_at_utc": "2026-12-22T07:57:41Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+            "test": "cp3I03_nestedSecureScreensKeepProtectionUntilLastReleases",
+            "status": "passed",
+            "duration_seconds": 4.435,
+            "started_at_utc": "2026-12-22T07:57:52Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+            "test": "cp3I02_preexistingSecureFlagIsPreserved",
+            "status": "passed",
+            "duration_seconds": 6.986,
+            "started_at_utc": "2026-12-22T07:57:56Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+            "test": "cp3I06_secureDialogWindowReceivesFlag",
+            "status": "passed",
+            "duration_seconds": 7.954,
+            "started_at_utc": "2026-12-22T07:58:03Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+            "test": "cp3I01_secureScreenSetsFlagAndReleasesOnDispose",
+            "status": "passed",
+            "duration_seconds": 4.738,
+            "started_at_utc": "2026-12-22T07:58:12Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",
+            "test": "cp3I05_repeatedAcquireReleaseIsIdempotent",
+            "status": "passed",
+            "duration_seconds": 6.006,
+            "started_at_utc": "2026-12-22T07:58:17Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-ScreenPrivacyInstrumentedTest.txt",
+        "summary": "stream=\nTime: 41.75\nOK (6 tests)\nINSTRUMENTATION_CODE: -1"
+      },
+      {
+        "class": "com.vittix.drishtivnc.SessionAccessibilityInstrumentedTest",
+        "process_exit": 0,
+        "duration_seconds": 26.325,
+        "expected_tests": 4,
+        "recorded_tests": 4,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.SessionAccessibilityInstrumentedTest",
+            "test": "sharedControlExposesButtonRoleAndTouchTarget",
+            "status": "passed",
+            "duration_seconds": 6.783,
+            "started_at_utc": "2026-12-22T07:58:25Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.SessionAccessibilityInstrumentedTest",
+            "test": "sharedControlAnnouncesContentDescription",
+            "status": "passed",
+            "duration_seconds": 5.949,
+            "started_at_utc": "2026-12-22T07:58:32Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.SessionAccessibilityInstrumentedTest",
+            "test": "toggleControlExposesToggleStateAndAction",
+            "status": "passed",
+            "duration_seconds": 5.754,
+            "started_at_utc": "2026-12-22T07:58:38Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.SessionAccessibilityInstrumentedTest",
+            "test": "disabledControlDoesNotExposeClickAction",
+            "status": "passed",
+            "duration_seconds": 5.518,
+            "started_at_utc": "2026-12-22T07:58:44Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-SessionAccessibilityInstrumentedTest.txt",
+        "summary": "stream=\nTime: 24.712\nOK (4 tests)\nINSTRUMENTATION_CODE: -1"
+      },
+      {
+        "class": "com.vittix.drishtivnc.data.RoomMigrationInstrumentedTest",
+        "process_exit": 0,
+        "duration_seconds": 2.897,
+        "expected_tests": 3,
+        "recorded_tests": 3,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.data.RoomMigrationInstrumentedTest",
+            "test": "cp6r1S08_productionDefaultNameIsUnchanged",
+            "status": "passed",
+            "duration_seconds": 0.012,
+            "started_at_utc": "2026-12-22T07:58:52Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.data.RoomMigrationInstrumentedTest",
+            "test": "cp6r1S09_roomOpenMigratesV1ToV3PreservingRowsAndDefaults",
+            "status": "passed",
+            "duration_seconds": 0.538,
+            "started_at_utc": "2026-12-22T07:58:52Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.data.RoomMigrationInstrumentedTest",
+            "test": "cp6r1S10_roomOpenMigratesV2ToV3PreservingSecretsPinsAndNullableFields",
+            "status": "passed",
+            "duration_seconds": 0.514,
+            "started_at_utc": "2026-12-22T07:58:52Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-RoomMigrationInstrumentedTest.txt",
+        "summary": "stream=\nTime: 1.103\nOK (3 tests)\nINSTRUMENTATION_CODE: -1"
+      },
+      {
+        "class": "com.vittix.drishtivnc.data.DrishtiDatabaseMigrationTest",
+        "process_exit": 0,
+        "duration_seconds": 2.64,
+        "expected_tests": 3,
+        "recorded_tests": 3,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.data.DrishtiDatabaseMigrationTest",
+            "test": "cp6S03_migrate2to3MapsClipboardEnabledRows",
+            "status": "passed",
+            "duration_seconds": 0.42,
+            "started_at_utc": "2026-12-22T07:58:54Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.data.DrishtiDatabaseMigrationTest",
+            "test": "cp6S01_migrate1to3MatchesExportedSchema",
+            "status": "passed",
+            "duration_seconds": 0.213,
+            "started_at_utc": "2026-12-22T07:58:55Z",
+            "details": "."
+          },
+          {
+            "class": "com.vittix.drishtivnc.data.DrishtiDatabaseMigrationTest",
+            "test": "cp6S02_migrate1to2DefaultsPreserveExistingRow",
+            "status": "passed",
+            "duration_seconds": 0.195,
+            "started_at_utc": "2026-12-22T07:58:55Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-DrishtiDatabaseMigrationTest.txt",
+        "summary": "stream=\nTime: 0.955\nOK (3 tests)\nINSTRUMENTATION_CODE: -1"
+      },
+      {
+        "class": "com.vittix.drishtivnc.LocalNetworkPermissionUiTest",
+        "process_exit": 0,
+        "duration_seconds": 13.471,
+        "expected_tests": 1,
+        "recorded_tests": 1,
+        "reported_failures": 1,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": true,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.LocalNetworkPermissionUiTest",
+            "test": "denyingLocalNetworkPermissionShowsErrorAndOpenSettingsButton",
+            "status": "failed",
+            "duration_seconds": 11.741,
+            "started_at_utc": "2026-12-22T07:58:57Z",
+            "details": "java.lang.IllegalStateException: No compose hierarchies found in the app. Possible reasons include: (1) the Activity that calls setContent did not launch; (2) setContent was not called; (3) setContent was called before the ComposeTestRule ran. If setContent is called by the Activity, make sure the Activity is launched after the ComposeTestRule runs"
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-final/instrumentation/raw-LocalNetworkPermissionUiTest.txt",
+        "summary": "stream=\nTime: 12.043\nThere was 1 failure:\nFAILURES!!!\nTests run: 1,  Failures: 1\nINSTRUMENTATION_CODE: -1",
+        "permission_state_restored": true
+      }
+    ]
+  },
+  "instrumentation_retry_summary": {
+    "api_level": 37,
+    "totals": {
+      "classes": 1,
+      "tests": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "blocked_classes": 0,
+      "crashed_classes": 0,
+      "incomplete_classes": 0
+    },
+    "results": [
+      {
+        "class": "com.vittix.drishtivnc.LocalNetworkPermissionUiTest",
+        "process_exit": 0,
+        "duration_seconds": 14.183,
+        "expected_tests": 1,
+        "recorded_tests": 1,
+        "reported_failures": 0,
+        "completed": true,
+        "incomplete": false,
+        "crashed": false,
+        "failed": false,
+        "blocked_reason": "",
+        "tests": [
+          {
+            "class": "com.vittix.drishtivnc.LocalNetworkPermissionUiTest",
+            "test": "denyingLocalNetworkPermissionShowsErrorAndOpenSettingsButton",
+            "status": "passed",
+            "duration_seconds": 11.216,
+            "started_at_utc": "2026-12-22T07:59:55Z",
+            "details": "."
+          }
+        ],
+        "raw_log": "build/device-verification/cp17-ab-r1-netretry/instrumentation/raw-LocalNetworkPermissionUiTest.txt",
+        "summary": "stream=\nTime: 11.522\nOK (1 test)\nINSTRUMENTATION_CODE: -1",
+        "permission_state_restored": true
+      }
+    ]
+  },
+  "provenance_note": "New screenshots captured on emulator-5554 against the R1 debug APK built from the current working tree. Original before screenshots copied byte-identically from cp17-ab-screenshots/."
+}
