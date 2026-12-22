@@ -1,4 +1,163 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Drishti VNC</string>
+
+    <string name="session_error_auth_failed">Wrong password</string>
+    <string name="session_error_connection_refused">Connection refused</string>
+    <string name="session_error_unreachable">Server not reachable</string>
+    <string name="session_error_protocol">Not a compatible VNC server</string>
+    <string name="session_error_encryption_required">Encryption required</string>
+    <string name="session_error_tls_failed">Secure connection failed</string>
+    <string name="session_error_certificate_rejected">Certificate not trusted</string>
+    <string name="session_error_certificate_changed">Certificate changed</string>
+    <string name="session_error_ssh_auth_failed">SSH authentication failed</string>
+    <string name="session_error_ssh_host_key_changed">SSH host key changed</string>
+    <string name="session_error_ssh_forward_refused">SSH port forwarding refused</string>
+    <string name="session_error_ssh_connection_failed">SSH connection failed</string>
+    <string name="session_error_ssh_key_failed">SSH key problem</string>
+    <string name="session_error_generic">Connection failed</string>
+
+    <string name="session_action_back">Back</string>
+    <string name="session_action_cancel">Cancel</string>
+    <string name="session_action_connect">Connect</string>
+    <string name="session_action_reconnect">Reconnect</string>
+    <string name="session_action_retry">Retry</string>
+    <string name="session_action_try_again">Try again</string>
+    <string name="session_action_unlock">Unlock</string>
+    <string name="session_action_continue">Continue</string>
+    <string name="session_action_open_settings">Open settings</string>
+
+    <string name="session_address">%1$s:%2$d</string>
+    <string name="session_connecting_to">Connecting to %1$s</string>
+    <string name="session_preparing">Preparing %1$s</string>
+    <string name="session_connection_progress">Connection progress</string>
+    <string name="session_connection_lost">Connection lost</string>
+    <string name="session_disconnected_background">Disconnected while in background</string>
+
+    <string name="session_permission_denied_title">Local network permission denied</string>
+    <string name="session_permission_denied_message">Drishti VNC cannot reach servers on your local network without it. Allow local network access for Drishti VNC in the app settings.</string>
+    <string name="session_permission_rationale_title">Local network access</string>
+    <string name="session_permission_rationale_message">Drishti VNC needs local network access to reach your VNC server.</string>
+
+    <string name="session_clipboard_empty">Clipboard is empty</string>
+    <string name="session_clipboard_stopped">Clipboard sharing stopped for this session</string>
+    <string name="session_clipboard_paused_background">Clipboard sharing is paused while the app is in the background</string>
+    <string name="session_clipboard_upload_off">Phone-to-remote clipboard sharing is off for this session</string>
+    <string name="session_clipboard_badge">Clipboard: %1$s (tap to stop)</string>
+    <string name="session_clipboard_mode_disabled">Clipboard sharing off</string>
+    <string name="session_clipboard_mode_upload">Phone to remote only</string>
+    <string name="session_clipboard_mode_download">Remote to phone only</string>
+    <string name="session_clipboard_mode_both">Both directions</string>
+    <string name="session_clipboard_stop_description">Stop clipboard sharing for this session</string>
+
+    <string name="session_security_not_encrypted">Not encrypted</string>
+    <string name="session_security_encrypted_not_verified">Encrypted, server not verified</string>
+    <string name="session_security_encrypted_verified">Encrypted and verified</string>
+    <string name="session_ssh_tunnel_active">SSH tunnel active</string>
+    <string name="session_ard_notice">macOS Screen Sharing (ARD) authentication is not encrypted for third-party VNC clients. Use an SSH tunnel to protect the session.</string>
+
+    <string name="session_toolbar_keys">Keys</string>
+    <string name="session_toolbar_hide_keys">Hide keys</string>
+    <string name="session_toolbar_extra">Extra</string>
+    <string name="session_toolbar_scroll">Scroll</string>
+    <string name="session_toolbar_zoom_100_label">100%</string>
+    <string name="session_toolbar_zoom_fit_label">Fit</string>
+    <string name="session_toolbar_zoom_100_description">Zoom to 100%</string>
+    <string name="session_toolbar_fit_screen_description">Fit to screen</string>
+    <string name="session_toolbar_fullscreen_label">Full</string>
+    <string name="session_toolbar_exit_fullscreen_label">Exit full</string>
+    <string name="session_toolbar_enter_fullscreen_description">Enter fullscreen</string>
+    <string name="session_toolbar_exit_fullscreen_description">Exit fullscreen</string>
+    <string name="session_toolbar_ctrl_alt_del_label">Ctrl+Alt+Del</string>
+    <string name="session_toolbar_ctrl_alt_del_description">Send Ctrl+Alt+Del</string>
+    <string name="session_toolbar_send_clipboard_label">Send clipboard</string>
+    <string name="session_toolbar_send_clipboard_description">Send phone clipboard to remote</string>
+    <string name="session_toolbar_disconnect_label">Disconnect</string>
+    <string name="session_toolbar_disconnect_description">Disconnect session</string>
+
+    <string name="session_keyboard_visible">Keyboard shown</string>
+    <string name="session_keyboard_hidden">Keyboard hidden</string>
+    <string name="session_extra_keys_visible">Extra keys shown</string>
+    <string name="session_extra_keys_hidden">Extra keys hidden</string>
+    <string name="session_scroll_controls_visible">Scroll controls shown</string>
+    <string name="session_scroll_controls_hidden">Scroll controls hidden</string>
+    <string name="session_fullscreen_active">Fullscreen active</string>
+    <string name="session_fullscreen_inactive">Fullscreen inactive</string>
+    <string name="session_keyboard_input_description">Remote keyboard input</string>
+
+    <string name="session_scroll_left_symbol">←</string>
+    <string name="session_scroll_up_symbol">↑</string>
+    <string name="session_scroll_down_symbol">↓</string>
+    <string name="session_scroll_right_symbol">→</string>
+    <string name="session_scroll_left_description">Scroll left</string>
+    <string name="session_scroll_up_description">Scroll up</string>
+    <string name="session_scroll_down_description">Scroll down</string>
+    <string name="session_scroll_right_description">Scroll right</string>
+
+    <string name="session_modifier_ctrl_pressed">Ctrl pressed</string>
+    <string name="session_modifier_ctrl_released">Ctrl released</string>
+    <string name="session_modifier_alt_pressed">Alt pressed</string>
+    <string name="session_modifier_alt_released">Alt released</string>
+    <string name="session_modifier_super_pressed">Super pressed</string>
+    <string name="session_modifier_super_released">Super released</string>
+
+    <string name="session_password_required">Password required</string>
+    <string name="session_password_label">Password</string>
+    <string name="session_save_password_label">Save password for this profile</string>
+    <string name="session_password_storage_notice">Saved passwords are stored encrypted. Only send passwords to servers you trust.</string>
+
+    <string name="session_unlock_secrets_title">Unlock saved secrets</string>
+    <string name="session_unlock_secrets_message">Authenticate to use the saved password, SSH password, key or passphrase for this profile.</string>
+    <string name="session_biometric_subtitle">Confirm it is you before using the saved credentials</string>
+    <string name="session_enter_password_manually">Enter password manually</string>
+
+    <string name="session_transport_consent_title">Unencrypted connection</string>
+    <string name="session_transport_consent_message">The server did not offer an encrypted VNC connection. If you continue, your VNC password, screen contents and clipboard data can be read or changed by anyone on the network path. Cancel is the safe choice.</string>
+    <string name="session_transport_consent_continue">Continue unencrypted</string>
+
+    <string name="session_ssh_password_title">SSH password required</string>
+    <string name="session_ssh_password_save_label">Save SSH password</string>
+    <string name="session_ssh_password_field">SSH password</string>
+    <string name="session_ssh_passphrase_title">SSH key passphrase</string>
+    <string name="session_ssh_passphrase_save_label">Save key passphrase</string>
+    <string name="session_ssh_passphrase_field">Key passphrase</string>
+
+    <string name="session_certificate_changed_title">Certificate changed - connection blocked</string>
+    <string name="session_certificate_trust_title">Trust this server certificate?</string>
+    <string name="session_certificate_changed_message">The certificate presented by this server does not match the fingerprint saved for this profile. This can indicate a man-in-the-middle attack.</string>
+    <string name="session_certificate_known_sha256">Known SHA-256: %1$s</string>
+    <string name="session_certificate_first_connection_message">This is the first connection to this server. Check the certificate details before trusting it.</string>
+    <string name="session_certificate_subject">Subject: %1$s</string>
+    <string name="session_certificate_issuer">Issuer: %1$s</string>
+    <string name="session_certificate_validity">Valid: %1$s to %2$s</string>
+    <string name="session_certificate_sha256">SHA-256: %1$s</string>
+    <string name="session_certificate_trust_new">Trust new certificate</string>
+    <string name="session_certificate_trust_and_connect">Trust and connect</string>
+
+    <string name="session_key_ctrl">Ctrl</string>
+    <string name="session_key_alt">Alt</string>
+    <string name="session_key_super">Super</string>
+    <string name="session_key_esc">Esc</string>
+    <string name="session_key_left">←</string>
+    <string name="session_key_up">↑</string>
+    <string name="session_key_down">↓</string>
+    <string name="session_key_right">→</string>
+    <string name="session_key_tab">Tab</string>
+    <string name="session_key_home">Home</string>
+    <string name="session_key_end">End</string>
+    <string name="session_key_pgup">PgUp</string>
+    <string name="session_key_pgdn">PgDn</string>
+    <string name="session_key_del">Del</string>
+    <string name="session_key_f1">F1</string>
+    <string name="session_key_f2">F2</string>
+    <string name="session_key_f3">F3</string>
+    <string name="session_key_f4">F4</string>
+    <string name="session_key_f5">F5</string>
+    <string name="session_key_f6">F6</string>
+    <string name="session_key_f7">F7</string>
+    <string name="session_key_f8">F8</string>
+    <string name="session_key_f9">F9</string>
+    <string name="session_key_f10">F10</string>
+    <string name="session_key_f11">F11</string>
+    <string name="session_key_f12">F12</string>
 </resources>

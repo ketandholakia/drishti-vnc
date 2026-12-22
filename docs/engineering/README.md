@@ -89,6 +89,11 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | `evidence/DV06-CP8-native-tests.md` | CP-8 native C suite results |
 | `evidence/DV06-CP8-lint-results.md` | CP-8 Android lint totals |
 | `evidence/DV06-CP8-apk-verification.md` | CP-8 APK sizes, hashes, signatures and alignment |
+| [DV07_CP9_IMPLEMENTATION_REPORT.md](DV07_CP9_IMPLEMENTATION_REPORT.md) | DV-07 CP-9 implementation: accessible session controls, typography, string resources, tokens |
+| [DV07_CP9_TEST_MATRIX.md](DV07_CP9_TEST_MATRIX.md) | CP-9 JVM and instrumented test mapping |
+| [DV07_CP9_EXIT_REVIEW.md](DV07_CP9_EXIT_REVIEW.md) | DV-07 CP-9 checkpoint decision |
+| `evidence/DV07-CP9-verification.md` | CP-9 fresh host verification results |
+| `evidence/DV07-CP9-verify-host.log` | Raw `verify-host.sh --fresh` log |
 
 ## Supporting data
 

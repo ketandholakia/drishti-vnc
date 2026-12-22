@@ -14,10 +14,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,9 +33,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -64,11 +69,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -76,6 +89,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vittix.drishtivnc.R
 import com.vittix.drishtivnc.core.KeySyms
 import com.vittix.drishtivnc.core.VncErrorKind
 import com.vittix.drishtivnc.core.VncSecurityState
@@ -118,6 +132,7 @@ fun SessionScreen(
     val clipboardMode by viewModel.clipboardMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val colors = LocalDrishtiSessionColors.current
 
     // Connecting sheet, credential prompts and remote content share the session
     // window; protect it for the whole time this screen is displayed.
@@ -285,21 +300,23 @@ fun SessionScreen(
         s.sendKey(KeySyms.ALT_L, false)
         s.sendKey(KeySyms.CONTROL_L, false)
     }
+    val clipboardUploadBlockedText = stringResource(clipboardUploadBlockedMessageRes(clipboardMode.upload))
+    val clipboardEmptyText = stringResource(R.string.session_clipboard_empty)
+    val clipboardStoppedText = stringResource(R.string.session_clipboard_stopped)
     fun sendToolbarClipboard() {
         if (!viewModel.canUploadClipboard()) {
-            val message = clipboardUploadBlockedMessage(clipboardMode.upload)
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, clipboardUploadBlockedText, Toast.LENGTH_SHORT).show()
             return
         }
         val text = readPhoneClipboard(context)
         if (text == null) {
-            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, clipboardEmptyText, Toast.LENGTH_SHORT).show()
             return
         }
         viewModel.sendClipboard(text)
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black).imePadding()) {
+    Box(Modifier.fillMaxSize().background(Color(colors.sessionBackground)).imePadding()) {
         AndroidView(
             modifier = Modifier.fillMaxSize().testTag("sessionDesktop"),
             factory = { ctx ->
@@ -354,19 +371,25 @@ fun SessionScreen(
                 if (clipboardMode != ClipboardPolicy.DISABLED) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xAA1E1E1E),
-                        modifier = Modifier
-                            .testTag("clipboardBadge")
-                            .clickable {
-                                viewModel.revokeClipboardConsent()
-                                Toast.makeText(context, "Clipboard sharing stopped for this session", Toast.LENGTH_SHORT).show()
-                            },
+                        color = Color(colors.overlayScrim),
+                        modifier = Modifier.padding(top = 4.dp),
                     ) {
-                        Text(
-                            "Clipboard: ${clipboardMode.label} (tap to stop)",
-                            color = Color(0xFFE0E0E0),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        SessionControl(
+                            onClick = {
+                                viewModel.revokeClipboardConsent()
+                                Toast.makeText(
+                                    context,
+                                    clipboardStoppedText,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            label = stringResource(
+                                R.string.session_clipboard_badge,
+                                stringResource(clipboardModeLabelRes(clipboardMode)),
+                            ),
+                            contentDescription = stringResource(R.string.session_clipboard_stop_description),
+                            onOverlay = true,
+                            testTag = "clipboardBadge",
                         )
                     }
                 }
@@ -375,21 +398,21 @@ fun SessionScreen(
                 if (negotiated != null) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xAA1E1E1E),
+                        color = Color(colors.overlayScrim),
                         modifier = Modifier.testTag("securityBadge"),
                     ) {
                         Text(
-                            negotiated.label,
-                            color = when (negotiated) {
-                                VncSecurityState.NOT_ENCRYPTED -> Color(0xFFFFC107)
-                                VncSecurityState.ENCRYPTED_NOT_VERIFIED -> Color(0xFF80D8FF)
-                                VncSecurityState.ENCRYPTED_VERIFIED -> Color(0xFF69F0AE)
-                            },
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            softWrap = false,
+                            text = stringResource(securityStateLabelRes(negotiated)),
+                            color = Color(
+                                when (negotiated) {
+                                    VncSecurityState.NOT_ENCRYPTED -> colors.securityWarning
+                                    VncSecurityState.ENCRYPTED_NOT_VERIFIED -> colors.securityPending
+                                    VncSecurityState.ENCRYPTED_VERIFIED -> colors.securityIndicator
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .testTag(
                                     if (negotiated == VncSecurityState.NOT_ENCRYPTED) "unencryptedNotice"
                                     else "securityStateText",
@@ -398,25 +421,32 @@ fun SessionScreen(
                     }
                 }
                 if (profile.sshEnabled) {
-                    Text(
-                        "SSH tunnel active",
-                        color = Color(0xFFB0BEC5),
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(top = 2.dp).testTag("sshTunnelNotice"),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(colors.overlayScrim),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.session_ssh_tunnel_active),
+                            color = Color(colors.overlayContentMuted),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("sshTunnelNotice"),
+                        )
+                    }
                 }
                 if (ardSession) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xCC3E2723),
+                        color = Color(colors.overlayScrim),
                         modifier = Modifier.padding(top = 4.dp, start = 12.dp, end = 12.dp).testTag("ardNotice"),
                     ) {
                         Text(
-                            "macOS Screen Sharing (ARD) authentication is not encrypted for third-party VNC clients. " +
-                                "Use an SSH tunnel to protect the session.",
-                            color = Color(0xFFFFE0B2),
-                            fontSize = 10.sp,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            text = stringResource(R.string.session_ard_notice),
+                            color = Color(colors.overlayContent),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -520,26 +550,106 @@ private fun SessionToolbar(
     onSendClipboard: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
+    val colors = LocalDrishtiSessionColors.current
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = Color(0xCC1E1E1E),
+        color = Color(colors.toolbarSurface),
     ) {
-        // Two compact rows so all buttons fit a 320 dp wide screen.
         Column(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).testTag("sessionToolbar"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ToolbarButton(if (keyboardVisible) "Hide keys" else "Keys", "keyboardButton", onKeyboard)
-                ToolbarButton("Extra", "extraKeysButton", onExtraKeys, active = extraKeysVisible)
-                ToolbarButton("Scroll", "scrollButton", onScroll, active = scrollVisible)
-                ToolbarButton(if (fitMode) "100%" else "Fit", "zoomButton", onZoom)
-                ToolbarButton(if (immersive) "Exit full" else "Full", "immersiveButton", onImmersive, active = immersive)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                SessionControl(
+                    onClick = onKeyboard,
+                    label = stringResource(
+                        if (keyboardVisible) R.string.session_toolbar_hide_keys else R.string.session_toolbar_keys,
+                    ),
+                    selected = keyboardVisible,
+                    stateDescription = stringResource(
+                        if (keyboardVisible) R.string.session_keyboard_visible else R.string.session_keyboard_hidden,
+                    ),
+                    testTag = "keyboardButton",
+                )
+                SessionControl(
+                    onClick = onExtraKeys,
+                    label = stringResource(R.string.session_toolbar_extra),
+                    selected = extraKeysVisible,
+                    stateDescription = stringResource(
+                        if (extraKeysVisible) R.string.session_extra_keys_visible else R.string.session_extra_keys_hidden,
+                    ),
+                    testTag = "extraKeysButton",
+                )
+                SessionControl(
+                    onClick = onScroll,
+                    label = stringResource(R.string.session_toolbar_scroll),
+                    selected = scrollVisible,
+                    stateDescription = stringResource(
+                        if (scrollVisible) R.string.session_scroll_controls_visible else R.string.session_scroll_controls_hidden,
+                    ),
+                    testTag = "scrollButton",
+                )
+                SessionControl(
+                    onClick = onZoom,
+                    label = stringResource(
+                        if (fitMode) R.string.session_toolbar_zoom_100_label else R.string.session_toolbar_zoom_fit_label,
+                    ),
+                    contentDescription = stringResource(
+                        if (fitMode) R.string.session_toolbar_zoom_100_description else R.string.session_toolbar_fit_screen_description,
+                    ),
+                    testTag = "zoomButton",
+                )
+                SessionControl(
+                    onClick = onImmersive,
+                    label = stringResource(
+                        if (immersive) {
+                            R.string.session_toolbar_exit_fullscreen_label
+                        } else {
+                            R.string.session_toolbar_fullscreen_label
+                        },
+                    ),
+                    contentDescription = stringResource(
+                        if (immersive) {
+                            R.string.session_toolbar_exit_fullscreen_description
+                        } else {
+                            R.string.session_toolbar_enter_fullscreen_description
+                        },
+                    ),
+                    selected = immersive,
+                    stateDescription = stringResource(
+                        if (immersive) R.string.session_fullscreen_active else R.string.session_fullscreen_inactive,
+                    ),
+                    testTag = "immersiveButton",
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ToolbarButton("Ctrl+Alt+Del", "cadButton", onCtrlAltDel)
-                ToolbarButton("Send clipboard", "sendClipboardButton", onSendClipboard)
-                ToolbarButton("Disconnect", "disconnectButton", onDisconnect)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                SessionControl(
+                    onClick = onCtrlAltDel,
+                    label = stringResource(R.string.session_toolbar_ctrl_alt_del_label),
+                    contentDescription = stringResource(R.string.session_toolbar_ctrl_alt_del_description),
+                    testTag = "cadButton",
+                )
+                SessionControl(
+                    onClick = onSendClipboard,
+                    label = stringResource(R.string.session_toolbar_send_clipboard_label),
+                    contentDescription = stringResource(R.string.session_toolbar_send_clipboard_description),
+                    testTag = "sendClipboardButton",
+                )
+                SessionControl(
+                    onClick = onDisconnect,
+                    label = stringResource(R.string.session_toolbar_disconnect_label),
+                    contentDescription = stringResource(R.string.session_toolbar_disconnect_description),
+                    destructive = true,
+                    testTag = "disconnectButton",
+                )
             }
         }
     }
@@ -552,58 +662,75 @@ private fun ScrollStrip(
     onDown: () -> Unit,
     onRight: () -> Unit,
 ) {
+    val colors = LocalDrishtiSessionColors.current
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = Color(0xCC1E1E1E),
+        color = Color(colors.toolbarSurface),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).testTag("scrollStrip"),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("scrollStrip"),
         ) {
-            ToolbarButton("←", "scrollLeft", onLeft)
-            ToolbarButton("↑", "scrollUp", onUp)
-            ToolbarButton("↓", "scrollDown", onDown)
-            ToolbarButton("→", "scrollRight", onRight)
+            SessionControl(
+                onClick = onLeft,
+                label = stringResource(R.string.session_scroll_left_symbol),
+                contentDescription = stringResource(R.string.session_scroll_left_description),
+                testTag = "scrollLeft",
+            )
+            SessionControl(
+                onClick = onUp,
+                label = stringResource(R.string.session_scroll_up_symbol),
+                contentDescription = stringResource(R.string.session_scroll_up_description),
+                testTag = "scrollUp",
+            )
+            SessionControl(
+                onClick = onDown,
+                label = stringResource(R.string.session_scroll_down_symbol),
+                contentDescription = stringResource(R.string.session_scroll_down_description),
+                testTag = "scrollDown",
+            )
+            SessionControl(
+                onClick = onRight,
+                label = stringResource(R.string.session_scroll_right_symbol),
+                contentDescription = stringResource(R.string.session_scroll_right_description),
+                testTag = "scrollRight",
+            )
         }
     }
 }
 
-@Composable
-private fun ToolbarButton(
-    label: String,
-    tag: String,
-    onClick: () -> Unit,
-    active: Boolean = false,
-) {
-    // Plain clickable Text (not TextButton) keeps the toolbar compact.
-    Text(
-        label,
-        color = if (active) Color(0xFFFFC107) else Color.White,
-        fontSize = 11.sp,
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp)
-            .testTag(tag),
-    )
-}
+private data class ExtraKey(
+    @StringRes val labelRes: Int,
+    val keysym: Int,
+    @StringRes val descriptionRes: Int? = null,
+)
 
-private data class ExtraKey(val label: String, val keysym: Int)
+private val FUNCTION_KEY_LABEL_RES: List<Int> = listOf(
+    R.string.session_key_f1, R.string.session_key_f2, R.string.session_key_f3,
+    R.string.session_key_f4, R.string.session_key_f5, R.string.session_key_f6,
+    R.string.session_key_f7, R.string.session_key_f8, R.string.session_key_f9,
+    R.string.session_key_f10, R.string.session_key_f11, R.string.session_key_f12,
+)
 
 private val EXTRA_KEYS: List<ExtraKey> = listOf(
-    ExtraKey("Esc", KeySyms.ESCAPE),
-    ExtraKey("Tab", KeySyms.TAB),
-    ExtraKey("←", KeySyms.LEFT),
-    ExtraKey("↑", KeySyms.UP),
-    ExtraKey("↓", KeySyms.DOWN),
-    ExtraKey("→", KeySyms.RIGHT),
-    ExtraKey("Home", KeySyms.HOME),
-    ExtraKey("End", KeySyms.END),
-    ExtraKey("PgUp", KeySyms.PAGE_UP),
-    ExtraKey("PgDn", KeySyms.PAGE_DOWN),
-    ExtraKey("Del", KeySyms.DELETE),
-) + KeySyms.F_KEYS.mapIndexed { index, keysym -> ExtraKey("F${index + 1}", keysym) }
+    ExtraKey(R.string.session_key_esc, KeySyms.ESCAPE),
+    ExtraKey(R.string.session_key_tab, KeySyms.TAB),
+    ExtraKey(R.string.session_key_left, KeySyms.LEFT, R.string.session_scroll_left_description),
+    ExtraKey(R.string.session_key_up, KeySyms.UP, R.string.session_scroll_up_description),
+    ExtraKey(R.string.session_key_down, KeySyms.DOWN, R.string.session_scroll_down_description),
+    ExtraKey(R.string.session_key_right, KeySyms.RIGHT, R.string.session_scroll_right_description),
+    ExtraKey(R.string.session_key_home, KeySyms.HOME),
+    ExtraKey(R.string.session_key_end, KeySyms.END),
+    ExtraKey(R.string.session_key_pgup, KeySyms.PAGE_UP),
+    ExtraKey(R.string.session_key_pgdn, KeySyms.PAGE_DOWN),
+    ExtraKey(R.string.session_key_del, KeySyms.DELETE),
+) + KeySyms.F_KEYS.mapIndexed { index, keysym ->
+    ExtraKey(FUNCTION_KEY_LABEL_RES[index], keysym)
+}
 
 @Composable
 private fun ExtraKeysRow(
@@ -615,7 +742,8 @@ private fun ExtraKeysRow(
     onSuper: () -> Unit,
     onKey: (Int) -> Unit,
 ) {
-    Surface(color = Color(0xCC1E1E1E), modifier = Modifier.fillMaxWidth()) {
+    val colors = LocalDrishtiSessionColors.current
+    Surface(color = Color(colors.toolbarSurface), modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
@@ -624,54 +752,84 @@ private fun ExtraKeysRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StickyKey("Ctrl", ctrlHeld, "extraKey-Ctrl", onCtrl)
-            StickyKey("Alt", altHeld, "extraKey-Alt", onAlt)
-            StickyKey("Super", superHeld, "extraKey-Super", onSuper)
+            StickyKey(
+                labelRes = R.string.session_key_ctrl,
+                held = ctrlHeld,
+                tag = "extraKey-Ctrl",
+                pressedDescription = R.string.session_modifier_ctrl_pressed,
+                releasedDescription = R.string.session_modifier_ctrl_released,
+                onClick = onCtrl,
+            )
+            StickyKey(
+                labelRes = R.string.session_key_alt,
+                held = altHeld,
+                tag = "extraKey-Alt",
+                pressedDescription = R.string.session_modifier_alt_pressed,
+                releasedDescription = R.string.session_modifier_alt_released,
+                onClick = onAlt,
+            )
+            StickyKey(
+                labelRes = R.string.session_key_super,
+                held = superHeld,
+                tag = "extraKey-Super",
+                pressedDescription = R.string.session_modifier_super_pressed,
+                releasedDescription = R.string.session_modifier_super_released,
+                onClick = onSuper,
+            )
             EXTRA_KEYS.forEach { key ->
-                TextButton(
+                val label = stringResource(key.labelRes)
+                SessionControl(
                     onClick = { onKey(key.keysym) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                    modifier = Modifier.testTag("extraKey-${key.label}"),
-                ) { Text(key.label, fontSize = 12.sp) }
+                    label = label,
+                    contentDescription = key.descriptionRes?.let { stringResource(it) },
+                    testTag = "extraKey-$label",
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StickyKey(label: String, held: Boolean, tag: String, onClick: () -> Unit) {
-    TextButton(
+private fun StickyKey(
+    @StringRes labelRes: Int,
+    held: Boolean,
+    tag: String,
+    @StringRes pressedDescription: Int,
+    @StringRes releasedDescription: Int,
+    onClick: () -> Unit,
+) {
+    SessionControl(
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        colors = ButtonDefaults.textButtonColors(
-            contentColor = if (held) Color.Black else Color.White,
-            containerColor = if (held) Color(0xFFFFC107) else Color.Transparent,
-        ),
-        modifier = Modifier.testTag(tag),
-    ) { Text(label, fontSize = 12.sp) }
+        label = stringResource(labelRes),
+        selected = held,
+        stateDescription = stringResource(if (held) pressedDescription else releasedDescription),
+        testTag = tag,
+    )
 }
 
 @Composable
 private fun ImeInputField(value: String, onValueChange: (String) -> Unit) {
+    val colors = LocalDrishtiSessionColors.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val inputDescription = stringResource(R.string.session_keyboard_input_description)
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         keyboard?.show()
     }
-    Surface(color = Color(0xEE2A2A2A), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Color(colors.toolbarSurface), modifier = Modifier.fillMaxWidth()) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
-            cursorBrush = SolidColor(Color.White),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color(colors.toolbarContent)),
+            cursorBrush = SolidColor(Color(colors.primaryAction)),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
                 .focusRequester(focusRequester)
+                .semantics { contentDescription = inputDescription }
                 .testTag("imeField"),
         )
     }
@@ -708,13 +866,18 @@ private fun ConnectingSheet(
 ) {
     val pending = pendingPrompt
     val prompt = pending?.prompt
+    val colors = LocalDrishtiSessionColors.current
+    val progressDescription = stringResource(R.string.session_connection_progress)
     Surface(
         modifier = modifier.fillMaxWidth().padding(12.dp),
         shape = RoundedCornerShape(14.dp),
         tonalElevation = 6.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp).testTag("connectingSheet"),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+                .testTag("connectingSheet"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
@@ -731,20 +894,28 @@ private fun ConnectingSheet(
                     key(pending.id) {
                         var answered by remember { mutableStateOf(false) }
                         Text(
-                            SessionPrompt.UNENCRYPTED_TRANSPORT_TITLE,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("transportConsentPrompt"),
+                            text = stringResource(R.string.session_transport_consent_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color(colors.errorState),
+                            modifier = Modifier
+                                .semantics {
+                                    heading()
+                                    liveRegion = LiveRegionMode.Assertive
+                                }
+                                .testTag("transportConsentPrompt"),
                         )
                         Text(
-                            "${prompt.host}:${prompt.port}",
+                            text = stringResource(R.string.session_address, prompt.host, prompt.port),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
-                            SessionPrompt.UNENCRYPTED_TRANSPORT_MESSAGE,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(R.string.session_transport_consent_message),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                        Row {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             TextButton(
                                 enabled = !answered,
                                 onClick = {
@@ -753,7 +924,7 @@ private fun ConnectingSheet(
                                 },
                                 modifier = Modifier.testTag("transportConsentCancel"),
                             ) {
-                                Text("Cancel")
+                                Text(stringResource(R.string.session_action_cancel))
                             }
                             Spacer(Modifier.width(8.dp))
                             Button(
@@ -764,7 +935,7 @@ private fun ConnectingSheet(
                                 },
                                 modifier = Modifier.testTag("transportConsentContinue"),
                             ) {
-                                Text("Continue unencrypted")
+                                Text(stringResource(R.string.session_transport_consent_continue))
                             }
                         }
                     }
@@ -773,11 +944,11 @@ private fun ConnectingSheet(
                     key(pending.id) {
                         SecretPrompt(
                             promptId = pending.id,
-                            title = "SSH password required",
+                            title = stringResource(R.string.session_ssh_password_title),
                             notice = prompt.notice,
-                            saveLabel = "Save SSH password",
+                            saveLabel = stringResource(R.string.session_ssh_password_save_label),
                             defaultSave = prompt.defaultSave,
-                            fieldLabel = "SSH password",
+                            fieldLabel = stringResource(R.string.session_ssh_password_field),
                             fieldTag = "sshPasswordField",
                             saveTag = "sshPasswordSave",
                             submitTag = "sshPasswordSubmit",
@@ -791,11 +962,11 @@ private fun ConnectingSheet(
                     key(pending.id) {
                         SecretPrompt(
                             promptId = pending.id,
-                            title = "SSH key passphrase",
+                            title = stringResource(R.string.session_ssh_passphrase_title),
                             notice = prompt.notice,
-                            saveLabel = "Save key passphrase",
+                            saveLabel = stringResource(R.string.session_ssh_passphrase_save_label),
                             defaultSave = prompt.defaultSave,
-                            fieldLabel = "Key passphrase",
+                            fieldLabel = stringResource(R.string.session_ssh_passphrase_field),
                             fieldTag = "sshPassphraseField",
                             saveTag = "sshPassphraseSave",
                             submitTag = "sshPassphraseSubmit",
@@ -808,12 +979,19 @@ private fun ConnectingSheet(
                 pending != null && prompt is SessionPrompt.UnlockSecrets -> {
                     key(pending.id) {
                         var answered by remember { mutableStateOf(false) }
-                        Text("Unlock saved secrets", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            secretNotice ?: "Authenticate to use the saved password, SSH password, key or passphrase for this profile.",
+                            text = stringResource(R.string.session_unlock_secrets_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(
+                            text = secretNotice ?: stringResource(R.string.session_unlock_secrets_message),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Row {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Button(
                                 enabled = !answered,
                                 onClick = {
@@ -822,7 +1000,7 @@ private fun ConnectingSheet(
                                 },
                                 modifier = Modifier.testTag("unlockSecretsButton"),
                             ) {
-                                Text("Unlock")
+                                Text(stringResource(R.string.session_action_unlock))
                             }
                             Spacer(Modifier.width(8.dp))
                             TextButton(
@@ -833,46 +1011,84 @@ private fun ConnectingSheet(
                                 },
                                 modifier = Modifier.testTag("unlockSecretsSkip"),
                             ) {
-                                Text("Enter password manually")
+                                Text(stringResource(R.string.session_enter_password_manually))
                             }
                         }
                     }
                 }
                 permissionDenied -> {
-                    Text("Local network permission denied", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Drishti VNC cannot reach servers on your local network without it. " +
-                            "Allow local network access for Drishti VNC in the app settings.",
+                        text = stringResource(R.string.session_permission_denied_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics {
+                            heading()
+                            liveRegion = LiveRegionMode.Assertive
+                        },
+                    )
+                    Text(
+                        text = stringResource(R.string.session_permission_denied_message),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("permissionDeniedText"),
                     )
-                    Row {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Button(onClick = onOpenSettings, modifier = Modifier.testTag("openSettings")) {
-                            Text("Open settings")
+                            Text(stringResource(R.string.session_action_open_settings))
                         }
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onBack) { Text("Back") }
+                        TextButton(onClick = onBack) { Text(stringResource(R.string.session_action_back)) }
                     }
                 }
                 showRationale -> {
-                    Text("Local network access", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Drishti VNC needs local network access to reach your VNC server.",
+                        text = stringResource(R.string.session_permission_rationale_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = stringResource(R.string.session_permission_rationale_message),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Row {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Button(onClick = onRequestPermission, modifier = Modifier.testTag("allowLocalNetwork")) {
-                            Text("Continue")
+                            Text(stringResource(R.string.session_action_continue))
                         }
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onBack) { Text("Cancel") }
+                        TextButton(onClick = onBack) { Text(stringResource(R.string.session_action_cancel)) }
                     }
                 }
                 state is SessionState.Connecting -> {
-                    Text(status ?: "Connecting to ${profile.name}", style = MaterialTheme.typography.titleMedium)
-                    Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                    TextButton(onClick = onBack, modifier = Modifier.testTag("cancelConnect")) { Text("Cancel") }
+                    Text(
+                        text = status ?: stringResource(R.string.session_connecting_to, profile.name),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier
+                            .semantics {
+                                heading()
+                                liveRegion = LiveRegionMode.Polite
+                            }
+                            .testTag("connectingStatus"),
+                    )
+                    Text(
+                        text = stringResource(R.string.session_address, profile.host, profile.port),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .semantics {
+                                contentDescription = progressDescription
+                            }
+                            .testTag("connectionProgress"),
+                    )
+                    TextButton(onClick = onBack, modifier = Modifier.testTag("cancelConnect")) {
+                        Text(stringResource(R.string.session_action_cancel))
+                    }
                 }
                 state is SessionState.Authenticating -> {
                     PasswordPrompt(
@@ -890,45 +1106,107 @@ private fun ConnectingSheet(
                     when {
                         error != null -> {
                             Text(
-                                sessionErrorTitle(closed.errorKind),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.testTag("connectionError"),
+                                text = stringResource(sessionErrorTitleRes(closed.errorKind)),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color(colors.errorState),
+                                modifier = Modifier
+                                    .semantics {
+                                        heading()
+                                        liveRegion = LiveRegionMode.Assertive
+                                    }
+                                    .testTag("connectionError"),
                             )
-                            Text(error, style = MaterialTheme.typography.bodySmall)
-                            Row {
+                            Text(error, style = MaterialTheme.typography.bodyMedium)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Button(onClick = onRetry, modifier = Modifier.testTag("retryButton")) {
-                                    Text(if (closed.errorKind == VncErrorKind.AUTH_FAILED) "Try again" else "Retry")
+                                    Text(
+                                        stringResource(
+                                            if (closed.errorKind == VncErrorKind.AUTH_FAILED) {
+                                                R.string.session_action_try_again
+                                            } else {
+                                                R.string.session_action_retry
+                                            },
+                                        ),
+                                    )
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                TextButton(onClick = onBack) { Text("Back") }
+                                TextButton(onClick = onBack) { Text(stringResource(R.string.session_action_back)) }
                             }
                         }
                         closedInBackground -> {
-                            Text("Disconnected while in background", style = MaterialTheme.typography.titleMedium)
-                            Row {
+                            Text(
+                                text = stringResource(R.string.session_disconnected_background),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier
+                                    .semantics {
+                                        heading()
+                                        liveRegion = LiveRegionMode.Polite
+                                    }
+                                    .testTag("connectionClosedBackground"),
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Button(onClick = onRetry, modifier = Modifier.testTag("reconnectButton")) {
-                                    Text("Reconnect")
+                                    Text(stringResource(R.string.session_action_reconnect))
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                TextButton(onClick = onBack) { Text("Back") }
+                                TextButton(onClick = onBack) { Text(stringResource(R.string.session_action_back)) }
                             }
                         }
                         connectionLost -> {
-                            Text("Connection lost", style = MaterialTheme.typography.titleMedium)
-                            Row {
+                            Text(
+                                text = stringResource(R.string.session_connection_lost),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier
+                                    .semantics {
+                                        heading()
+                                        liveRegion = LiveRegionMode.Assertive
+                                    }
+                                    .testTag("connectionLost"),
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Button(onClick = onRetry, modifier = Modifier.testTag("reconnectButton")) {
-                                    Text("Reconnect")
+                                    Text(stringResource(R.string.session_action_reconnect))
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                TextButton(onClick = onBack) { Text("Back") }
+                                TextButton(onClick = onBack) { Text(stringResource(R.string.session_action_back)) }
                             }
                         }
                         else -> {
-                            Text("Preparing ${profile.name}", style = MaterialTheme.typography.titleMedium)
-                            Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                            TextButton(onClick = onBack) { Text("Cancel") }
+                            Text(
+                                text = stringResource(R.string.session_preparing, profile.name),
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier
+                                    .semantics {
+                                        heading()
+                                        liveRegion = LiveRegionMode.Polite
+                                    }
+                                    .testTag("preparingStatus"),
+                            )
+                            Text(
+                                text = stringResource(R.string.session_address, profile.host, profile.port),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .semantics {
+                                        contentDescription = progressDescription
+                                    }
+                                    .testTag("connectionProgress"),
+                            )
+                            TextButton(onClick = onBack) {
+                                Text(stringResource(R.string.session_action_cancel))
+                            }
                         }
                     }
                 }
@@ -946,43 +1224,74 @@ private fun CertificatePrompt(
     val cert = prompt.certificate
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     var answered by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(prompt) {
+        focusRequester.requestFocus()
+    }
     Text(
-        if (prompt.changed) "Certificate changed - connection blocked" else "Trust this server certificate?",
-        style = MaterialTheme.typography.titleMedium,
+        text = stringResource(
+            if (prompt.changed) {
+                R.string.session_certificate_changed_title
+            } else {
+                R.string.session_certificate_trust_title
+            },
+        ),
+        style = MaterialTheme.typography.titleLarge,
         color = if (prompt.changed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.testTag("certificatePrompt"),
+        modifier = Modifier
+            .focusRequester(focusRequester)
+            .focusable()
+            .semantics {
+                heading()
+                liveRegion = LiveRegionMode.Assertive
+            }
+            .testTag("certificatePrompt"),
     )
     if (prompt.changed) {
         Text(
-            "The certificate presented by this server does not match the fingerprint saved for this profile. " +
-                "This can indicate a man-in-the-middle attack.",
-            style = MaterialTheme.typography.bodySmall,
+            text = stringResource(R.string.session_certificate_changed_message),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
         Text(
-            "Known SHA-256: ${prompt.oldFingerprint}",
+            text = stringResource(R.string.session_certificate_known_sha256, prompt.oldFingerprint.orEmpty()),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.testTag("certificateOldFingerprint"),
         )
     } else {
         Text(
-            "This is the first connection to this server. Check the certificate details before trusting it.",
-            style = MaterialTheme.typography.bodySmall,
+            text = stringResource(R.string.session_certificate_first_connection_message),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
-    Text("Subject: ${cert.subject}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("certificateSubject"))
-    Text("Issuer: ${cert.issuer}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("certificateIssuer"))
     Text(
-        "Valid: ${dateFormat.format(Date(cert.notBefore))} to ${dateFormat.format(Date(cert.notAfter))}",
+        text = stringResource(R.string.session_certificate_subject, cert.subject),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("certificateSubject"),
+    )
+    Text(
+        text = stringResource(R.string.session_certificate_issuer, cert.issuer),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("certificateIssuer"),
+    )
+    Text(
+        text = stringResource(
+            R.string.session_certificate_validity,
+            dateFormat.format(Date(cert.notBefore)),
+            dateFormat.format(Date(cert.notAfter)),
+        ),
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.testTag("certificateValidity"),
     )
     Text(
-        "SHA-256: ${cert.sha256Fingerprint}",
+        text = stringResource(R.string.session_certificate_sha256, cert.sha256Fingerprint),
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.testTag("certificateFingerprint"),
     )
-    Row {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Button(
             enabled = !answered,
             onClick = {
@@ -991,7 +1300,15 @@ private fun CertificatePrompt(
             },
             modifier = Modifier.testTag(if (prompt.changed) "trustNewCertificate" else "trustCertificate"),
         ) {
-            Text(if (prompt.changed) "Trust new certificate" else "Trust and connect")
+            Text(
+                stringResource(
+                    if (prompt.changed) {
+                        R.string.session_certificate_trust_new
+                    } else {
+                        R.string.session_certificate_trust_and_connect
+                    },
+                ),
+            )
         }
         Spacer(Modifier.width(8.dp))
         TextButton(
@@ -1001,7 +1318,7 @@ private fun CertificatePrompt(
                 onReject()
             },
             modifier = Modifier.testTag("rejectCertificate"),
-        ) { Text("Cancel") }
+        ) { Text(stringResource(R.string.session_action_cancel)) }
     }
 }
 
@@ -1025,10 +1342,18 @@ private fun SecretPrompt(
     var value by remember(promptId) { mutableStateOf("") }
     var save by remember(promptId) { mutableStateOf(defaultSave) }
     var submitted by remember(promptId) { mutableStateOf(false) }
+    val focusRequester = remember(promptId) { FocusRequester() }
     DisposableEffect(promptId) {
         onDispose { value = "" }
     }
-    Text(title, style = MaterialTheme.typography.titleMedium)
+    LaunchedEffect(promptId) {
+        focusRequester.requestFocus()
+    }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.semantics { heading() },
+    )
     notice?.let {
         Text(
             it,
@@ -1044,16 +1369,36 @@ private fun SecretPrompt(
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth().testTag(fieldTag),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester)
+            .testTag(fieldTag),
     )
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clickable { save = !save },
+        modifier = Modifier
+            .fillMaxWidth()
+            .sizeIn(minHeight = 48.dp)
+            .toggleable(
+                value = save,
+                enabled = !submitted,
+                role = Role.Checkbox,
+                onValueChange = { save = it },
+            )
+            .testTag(saveTag),
     ) {
-        Checkbox(checked = save, onCheckedChange = { save = it }, modifier = Modifier.testTag(saveTag))
-        Text(saveLabel, style = MaterialTheme.typography.bodySmall)
+        Checkbox(
+            checked = save,
+            onCheckedChange = null,
+            enabled = !submitted,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        Text(saveLabel, style = MaterialTheme.typography.bodyMedium)
     }
-    Row {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Button(
             enabled = !submitted,
             onClick = {
@@ -1067,7 +1412,7 @@ private fun SecretPrompt(
                 }
             },
             modifier = Modifier.testTag(submitTag),
-        ) { Text("Connect") }
+        ) { Text(stringResource(R.string.session_action_connect)) }
         Spacer(Modifier.width(8.dp))
         TextButton(
             enabled = !submitted,
@@ -1076,7 +1421,7 @@ private fun SecretPrompt(
                 onCancel(promptId)
             },
             modifier = Modifier.testTag(cancelTag),
-        ) { Text("Cancel") }
+        ) { Text(stringResource(R.string.session_action_cancel)) }
     }
 }
 
@@ -1093,11 +1438,22 @@ private fun PasswordPrompt(
     var password by remember(promptId) { mutableStateOf("") }
     var save by remember(promptId) { mutableStateOf(profile.saveVncPassword) }
     var submitted by remember(promptId) { mutableStateOf(false) }
+    val focusRequester = remember(promptId) { FocusRequester() }
     DisposableEffect(promptId) {
         onDispose { password = "" }
     }
-    Text("Password required", style = MaterialTheme.typography.titleMedium)
-    Text("${profile.host}:${profile.port}", style = MaterialTheme.typography.bodyMedium)
+    LaunchedEffect(promptId) {
+        focusRequester.requestFocus()
+    }
+    Text(
+        text = stringResource(R.string.session_password_required),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.semantics { heading() },
+    )
+    Text(
+        text = stringResource(R.string.session_address, profile.host, profile.port),
+        style = MaterialTheme.typography.bodyMedium,
+    )
     secretNotice?.let {
         Text(
             it,
@@ -1109,20 +1465,43 @@ private fun PasswordPrompt(
     OutlinedTextField(
         value = password,
         onValueChange = { password = it },
-        label = { Text("Password") },
+        label = { Text(stringResource(R.string.session_password_label)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth().testTag("passwordField"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester)
+            .testTag("passwordField"),
     )
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clickable { save = !save },
+        modifier = Modifier
+            .fillMaxWidth()
+            .sizeIn(minHeight = 48.dp)
+            .toggleable(
+                value = save,
+                enabled = promptId != null && !submitted,
+                role = Role.Checkbox,
+                onValueChange = { save = it },
+            )
+            .testTag("savePasswordCheckbox"),
     ) {
-        Checkbox(checked = save, onCheckedChange = { save = it }, modifier = Modifier.testTag("savePasswordCheckbox"))
-        Text("Save password for this profile", style = MaterialTheme.typography.bodySmall)
+        Checkbox(
+            checked = save,
+            onCheckedChange = null,
+            enabled = promptId != null && !submitted,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        Text(
+            text = stringResource(R.string.session_save_password_label),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
-    Row {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Button(
             enabled = promptId != null && !submitted,
             onClick = {
@@ -1136,7 +1515,7 @@ private fun PasswordPrompt(
                 }
             },
             modifier = Modifier.testTag("passwordSubmit"),
-        ) { Text("Connect") }
+        ) { Text(stringResource(R.string.session_action_connect)) }
         Spacer(Modifier.width(8.dp))
         TextButton(
             onClick = {
@@ -1145,10 +1524,10 @@ private fun PasswordPrompt(
                 if (id != null) onCancel(id) else onBack()
             },
             modifier = Modifier.testTag("cancelPassword"),
-        ) { Text("Cancel") }
+        ) { Text(stringResource(R.string.session_action_cancel)) }
     }
     Text(
-        "Saved passwords are stored encrypted. Only send passwords to servers you trust.",
+        text = stringResource(R.string.session_password_storage_notice),
         style = MaterialTheme.typography.bodySmall,
     )
 }
@@ -1228,8 +1607,8 @@ private fun launchBiometricUnlock(
     try {
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock saved secrets")
-                .setSubtitle("Confirm it is you before using the saved credentials")
+                .setTitle(context.getString(R.string.session_unlock_secrets_title))
+                .setSubtitle(context.getString(R.string.session_biometric_subtitle))
                 .setAllowedAuthenticators(allowed)
                 .build(),
         )

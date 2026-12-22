@@ -107,7 +107,8 @@ No P0 defect was confirmed. Release readiness is nevertheless **not established*
 - **Impact:** Hard to tap and poor TalkBack/localisation experience; likely fails accessibility conformance.
 - **Remediation:** 48 dp minimum interactive components with role/description; move strings to `strings.xml`; TalkBack + contrast checks.
 - **Required tests:** Compose semantics test: session controls expose `Role.Button`, `contentDescription` and ≥48 dp touch target; literal strings replaced by string resources; TalkBack and 200% font manual check.
-- **Target:** DV-07 (CP-9, CP-10) · **Status:** Open
+- **Target:** DV-07 (CP-9, CP-10) · **Status:** Host mitigated (DV-07 CP-9, 2026-12-22) — device/TalkBack acceptance pending
+- **CP-9 evidence:** `SessionControl.kt` (≥48 dp, `Role.Button`, `contentDescription`, state semantics), `SessionColors.kt` + `DrishtiTypography` tokens, strings in `strings.xml`, error `LiveRegionMode.Assertive`; 21 JVM contract tests (`SessionColorsTest`, `SessionUiContractTest`) pass in 342/342; `SessionAccessibilityInstrumentedTest` (4) compiled. Open: DV-10 instrumented semantics run and manual TalkBack / 200 % font scale / landscape checks; CP-10 adaptive layouts.
 
 ### DV-RISK-010 — No lint or static analysis in CI; actions pinned to tags; no dependency verification
 - **Category:** Build/CI · **Severity:** P2 · **Likelihood:** Medium · **Confidence:** High · **Evidence:** CONFIRMED
