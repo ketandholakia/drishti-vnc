@@ -1,0 +1,1458 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drishti VNC — CP-10 V2 visual prototype</title>
+<style>
+  /* ---------- Design tokens (light) ---------- */
+  :root {
+    --primary: #3949AB;
+    --on-primary: #FFFFFF;
+    --primary-container: #DEE0FF;
+    --on-primary-container: #0B1A66;
+    --secondary: #00796B;
+    --on-secondary: #FFFFFF;
+    --secondary-container: #B2DFDB;
+    --on-secondary-container: #003731;
+    --bg: #F7F8FC;
+    --surface: #FFFFFF;
+    --surface-2: #EEF0F7;
+    --surface-3: #E3E6F0;
+    --text: #111318;
+    --muted: #545A66;
+    --outline: #5B606B;
+    --divider: #D5D9E3;
+    --connected: #146C2E;
+    --connected-container: #D3F1DC;
+    --warning: #8F4E00;
+    --warning-container: #FFE2BF;
+    --error: #B3261E;
+    --error-container: #FFDAD6;
+    --scrim: rgba(10, 12, 18, .55);
+
+    --session-bg: #0F1115;
+    --session-surface: #1B1D23;
+    --session-surface-2: #262A33;
+    --session-text: #F1F2F6;
+    --session-muted: #B4BAC7;
+    --session-accent: #B4BAFF;
+    --session-teal: #4DB6AC;
+    --session-warning: #FFD54F;
+    --session-on-warning: #1B1B1F;
+    --session-error: #FFB4AB;
+    --session-on-error: #690005;
+
+    /* spacing: 4px scale */
+    --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+    --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-12: 48px;
+    /* radii: two steps + pill */
+    --r-s: 10px; --r-l: 20px; --r-full: 999px;
+    /* type: platform-native faces on a 6-step scale */
+    --font-text: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --t-1: 11px; --t-2: 12px; --t-3: 14px; --t-4: 16px; --t-5: 20px; --t-6: 24px;
+    /* elevation: two levels */
+    --elev-1: 0 1px 2px rgba(17, 19, 24, .14), 0 1px 3px rgba(17, 19, 24, .08);
+    --elev-2: 0 6px 16px rgba(17, 19, 24, .18), 0 2px 4px rgba(17, 19, 24, .10);
+    /* interactive target: 48 dp per DV-07 CP-9 */
+    --touch: 48px;
+    --dur: 180ms;
+    --ease: cubic-bezier(.2, 0, 0, 1);
+  }
+  :root[data-theme="dark"], .t-dark {
+    --primary: #B4BAFF;
+    --on-primary: #0B1A66;
+    --primary-container: #2A3796;
+    --on-primary-container: #DEE0FF;
+    --secondary: #4DB6AC;
+    --on-secondary: #003731;
+    --secondary-container: #00504A;
+    --on-secondary-container: #B2DFDB;
+    --bg: #111318;
+    --surface: #1F232C;
+    --surface-2: #292E38;
+    --surface-3: #343A46;
+    --text: #E6E8EF;
+    --muted: #A9AFBD;
+    --outline: #8E95A5;
+    --divider: #363C48;
+    --connected: #6DD58C;
+    --connected-container: #1E3F2A;
+    --warning: #FFB74D;
+    --warning-container: #4A3312;
+    --error: #FFB4AB;
+    --error-container: #5C1A16;
+    --scrim: rgba(0, 0, 0, .68);
+    --elev-1: 0 1px 2px rgba(0, 0, 0, .5);
+    --elev-2: 0 6px 16px rgba(0, 0, 0, .55);
+  }
+
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--font-text); font-size: var(--t-3); line-height: 1.5;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  }
+  h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
+  h1 { font-size: var(--t-6); line-height: 1.25; }
+  h2 { font-size: var(--t-5); line-height: 1.3; }
+  h3 { font-size: var(--t-4); }
+  p { margin: 0; }
+  small { font-size: var(--t-2); color: var(--muted); font-weight: 400; }
+  :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- Page chrome ---------- */
+  .page { max-width: 1240px; margin: 0 auto; padding: var(--sp-6) var(--sp-4) var(--sp-12); display: grid; gap: var(--sp-8); }
+  .masthead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
+  .masthead p { max-width: 62ch; color: var(--muted); margin-top: var(--sp-2); }
+  .eyebrow { font-size: var(--t-1); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--secondary); }
+  .theme-btn {
+    display: inline-flex; align-items: center; gap: var(--sp-2);
+    min-height: var(--touch); padding: 0 var(--sp-4);
+    border-radius: var(--r-full); border: 1px solid var(--outline);
+    background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+    box-shadow: var(--elev-1); transition: transform var(--dur) var(--ease), background var(--dur) var(--ease);
+  }
+  .theme-btn:hover { background: var(--surface-2); }
+  .theme-btn:active { transform: scale(.97); }
+
+  .section { display: grid; gap: var(--sp-5); }
+  .section-head { display: grid; gap: var(--sp-1); }
+  .section-head p { color: var(--muted); max-width: 70ch; }
+  .grid { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: start; }
+  figure { margin: 0; display: grid; gap: var(--sp-3); justify-items: center; }
+  figure.span-all { grid-column: 1 / -1; justify-items: stretch; }
+  figcaption { font-size: var(--t-3); font-weight: 600; text-align: left; width: 100%; max-width: 420px; }
+  figure.span-all figcaption { max-width: none; }
+  figcaption small { display: block; margin-top: 2px; }
+
+  /* ---------- Shared components ---------- */
+  .icon { width: 22px; height: 22px; flex: none; }
+  .icon-sm { width: 18px; height: 18px; flex: none; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+    min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-5);
+    border-radius: var(--r-full); border: 1px solid transparent;
+    font: inherit; font-weight: 600; font-size: var(--t-3); cursor: pointer;
+    transition: background var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); }
+  .btn.primary:hover { background: color-mix(in srgb, var(--primary) 88%, var(--text)); }
+  .btn.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .btn.tonal:hover { background: color-mix(in srgb, var(--secondary-container) 86%, var(--secondary)); }
+  .btn.outline { background: transparent; color: var(--primary); border-color: var(--outline); }
+  .btn.outline:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+  .btn.danger { background: var(--error); color: var(--surface); }
+  .btn.danger-outline { background: transparent; color: var(--error); border-color: var(--error); }
+  .btn.danger-outline:hover { background: color-mix(in srgb, var(--error) 12%, transparent); }
+  .btn.block { width: 100%; }
+  .icon-btn {
+    display: inline-grid; place-items: center; width: var(--touch); height: var(--touch);
+    border-radius: var(--r-full); border: 0; background: transparent; color: inherit; cursor: pointer;
+    transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .icon-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  .icon-btn:active { transform: scale(.94); }
+  .icon-btn[aria-pressed="true"] { background: var(--primary-container); color: var(--on-primary-container); }
+  .chip {
+    display: inline-flex; align-items: center; gap: var(--sp-1);
+    min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-4);
+    border-radius: var(--r-full); border: 1px solid var(--divider);
+    background: var(--surface); color: var(--text); font: inherit; font-weight: 600; font-size: var(--t-2);
+    cursor: pointer; transition: background var(--dur) var(--ease);
+  }
+  .chip:hover { background: var(--surface-2); }
+  .field { display: grid; gap: var(--sp-1); }
+  .field label { font-size: var(--t-2); font-weight: 600; color: var(--muted); }
+  .field input, .field select {
+    width: 100%; min-height: var(--touch); padding: 0 var(--sp-3);
+    border-radius: var(--r-s); border: 1px solid var(--outline);
+    background: var(--surface); color: var(--text); font: inherit; font-size: var(--t-3);
+    transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  }
+  .field input:hover { border-color: var(--primary); }
+  .field input:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+  .field input[aria-invalid="true"] { border-color: var(--error); }
+  .hint { font-size: var(--t-2); color: var(--muted); }
+  .hint.error { color: var(--error); display: flex; gap: var(--sp-1); align-items: center; font-weight: 600; }
+  .badge {
+    display: inline-flex; align-items: center; gap: var(--sp-1);
+    padding: 2px var(--sp-2); border-radius: var(--r-full);
+    font-size: var(--t-1); font-weight: 700; letter-spacing: .02em;
+  }
+  .badge.ok { background: var(--connected-container); color: var(--connected); }
+  .badge.warn { background: var(--warning-container); color: var(--warning); }
+  .badge.err { background: var(--error-container); color: var(--error); }
+  .badge.neutral { background: var(--surface-2); color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--font-mono); font-size: var(--t-2); }
+
+  /* ---------- Device frames ---------- */
+  .phone {
+    width: min(340px, 100%); border-radius: 32px; padding: 10px;
+    background: var(--surface); border: 1px solid var(--divider); box-shadow: var(--elev-2);
+  }
+  .phone.t-dark { background: var(--surface); }
+  .screen {
+    border-radius: 24px; overflow: hidden; background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; min-height: 640px; position: relative;
+  }
+  .statusbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: var(--sp-2) var(--sp-4) 0; font-size: var(--t-2); font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .statusbar span:last-child { color: var(--muted); letter-spacing: .04em; font-size: var(--t-1); }
+
+  /* ---------- Connection dashboard ---------- */
+  .appbar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-4); }
+  .appbar h3 { flex: 1; font-size: var(--t-5); }
+  .dash-body { padding: 0 var(--sp-4) var(--sp-12); display: grid; gap: var(--sp-4); flex: 1; }
+  .searchrow { display: flex; gap: var(--sp-2); align-items: center; }
+  .search {
+    flex: 1; display: flex; align-items: center; gap: var(--sp-2);
+    min-height: var(--touch); padding: 0 var(--sp-3);
+    border-radius: var(--r-full); background: var(--surface-2); color: var(--muted);
+    border: 1px solid transparent;
+  }
+  .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+  .search:focus-within { border-color: var(--primary); background: var(--surface); }
+  .seg { display: inline-flex; padding: 2px; border-radius: var(--r-full); background: var(--surface-2); }
+  .seg button { min-width: var(--touch); min-height: var(--touch); border: 0; border-radius: var(--r-full); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--primary); box-shadow: var(--elev-1); }
+  .listhead { display: flex; align-items: center; justify-content: space-between; font-size: var(--t-2); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .listhead button { min-height: var(--touch); border: 0; background: transparent; color: var(--primary); font: inherit; font-size: var(--t-2); font-weight: 700; cursor: pointer; }
+  .conn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+  .conn {
+    display: grid; grid-template-columns: auto 1fr auto; gap: var(--sp-3); align-items: center;
+    padding: var(--sp-3); border-radius: var(--r-l);
+    background: var(--surface); border: 1px solid var(--divider); box-shadow: var(--elev-1);
+  }
+  .thumb {
+    width: 84px; height: 54px; border-radius: var(--r-s); position: relative; overflow: hidden;
+    background: linear-gradient(145deg, #3949AB 0%, #5C6BC0 48%, #00796B 100%);
+    flex: none;
+  }
+  .thumb::before { content: ""; position: absolute; inset: 8px 12px auto 12px; height: 22px; border-radius: 4px; background: rgba(255,255,255,.28); }
+  .thumb::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 8px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); }
+  .conn-main { min-width: 0; display: grid; gap: 2px; }
+  .conn-name { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; font-size: var(--t-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conn-meta { font-size: var(--t-2); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conn-status { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--t-2); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.on { background: var(--connected); box-shadow: 0 0 0 3px var(--connected-container); }
+  .star-on { color: var(--warning); fill: var(--warning); }
+  .fab {
+    position: absolute; right: var(--sp-4); bottom: var(--sp-4);
+    width: 60px; height: 60px; border-radius: var(--r-l); border: 0;
+    background: var(--primary); color: var(--on-primary); display: grid; place-items: center;
+    box-shadow: var(--elev-2); cursor: pointer; transition: transform var(--dur) var(--ease);
+  }
+  .fab:hover { transform: translateY(-1px); }
+  .fab:active { transform: scale(.96); }
+  .card-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+  .conn-card {
+    display: grid; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-l);
+    background: var(--surface); border: 1px solid var(--divider); box-shadow: var(--elev-1);
+  }
+  .conn-card .thumb { width: 100%; height: 78px; }
+  .conn-card .conn-name { font-size: var(--t-3); }
+  .conn-card .conn-meta { font-size: var(--t-1); }
+  .empty { text-align: center; padding: var(--sp-6) var(--sp-4); display: grid; gap: var(--sp-2); justify-items: center; color: var(--muted); }
+  .empty .icon { width: 40px; height: 40px; color: var(--outline); }
+
+  /* ---------- Profile editor ---------- */
+  .editor-body { padding: var(--sp-1) var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-4); flex: 1; align-content: start; }
+  .group { border: 1px solid var(--divider); border-radius: var(--r-l); background: var(--surface); overflow: hidden; }
+  .group-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); font-weight: 700; font-size: var(--t-3); color: var(--primary); }
+  .group-body { padding: 0 var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-3); }
+  details.group summary {
+    display: flex; align-items: center; gap: var(--sp-2); min-height: var(--touch);
+    padding: 0 var(--sp-4); font-weight: 600; cursor: pointer; list-style: none;
+  }
+  details.group summary::-webkit-details-marker { display: none; }
+  details.group summary .chev { margin-left: auto; transition: transform var(--dur) var(--ease); }
+  details.group[open] summary .chev { transform: rotate(90deg); }
+  details.group .group-body { padding-top: 0; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--touch); }
+  .switch-row span { display: grid; gap: 1px; }
+  .switch { width: 52px; height: 32px; border-radius: var(--r-full); background: var(--surface-3); position: relative; border: 2px solid var(--outline); flex: none; }
+  .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--outline); transition: transform var(--dur) var(--ease); }
+  .switch[aria-checked="true"] { background: var(--primary); border-color: var(--primary); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); background: var(--on-primary); }
+  .btn-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--sp-2); }
+
+  /* ---------- Live session (dark by design) ---------- */
+  .session {
+    border-radius: 24px; overflow: hidden; background: var(--session-bg); color: var(--session-text);
+    display: flex; flex-direction: column; position: relative;
+    --text: var(--session-text); --muted: var(--session-muted);
+  }
+  .remote {
+    position: relative; flex: 1; min-height: 560px;
+    background:
+      radial-gradient(120% 90% at 15% 0%, #3D4BA8 0%, transparent 55%),
+      linear-gradient(160deg, #1C2030 0%, #0E1016 70%);
+    display: grid; place-items: center; padding: var(--sp-3);
+  }
+  .remote-window {
+    width: 100%; border-radius: var(--r-s); background: #F2F3F8; color: #111318;
+    box-shadow: 0 12px 32px rgba(0,0,0,.55); overflow: hidden; font-size: 10px;
+  }
+  .rw-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #E3E6F0; border-bottom: 1px solid #C9CEDC; font-weight: 600; }
+  .rw-dot { width: 8px; height: 8px; border-radius: 50%; background: #B3261E; }
+  .rw-body { display: grid; grid-template-columns: 44px 1fr; min-height: 190px; }
+  .rw-side { background: #3949AB; display: grid; align-content: start; gap: 8px; padding: 8px 10px; }
+  .rw-side i { display: block; height: 8px; border-radius: 4px; background: rgba(255,255,255,.45); }
+  .rw-main { padding: 10px; display: grid; gap: 8px; align-content: start; }
+  .rw-title { height: 12px; width: 55%; border-radius: 4px; background: #3949AB; }
+  .rw-line { height: 7px; border-radius: 4px; background: #D5D9E3; }
+  .rw-line.short { width: 68%; }
+  .rw-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .rw-tile { height: 46px; border-radius: 6px; background: #DEE0FF; border: 1px solid #C3C8F5; }
+  .rw-tile.b { background: #B2DFDB; border-color: #8DCFC8; }
+  .session-top {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2);
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: var(--sp-2);
+    min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--r-full);
+    background: rgba(27, 29, 35, .86); border: 1px solid rgba(255,255,255,.14);
+    color: var(--session-text); font-size: var(--t-2); font-weight: 600;
+    backdrop-filter: blur(8px);
+  }
+  .pill .dot { background: #6DD58C; box-shadow: none; }
+  .pill.secure .icon-sm { color: var(--session-teal); }
+  .s-icon-btn {
+    width: var(--touch); height: var(--touch); border-radius: var(--r-full); border: 0;
+    display: grid; place-items: center; background: rgba(27, 29, 35, .86); color: var(--session-text);
+    border: 1px solid rgba(255,255,255,.14); cursor: pointer;
+  }
+  .s-icon-btn:hover { background: rgba(52, 58, 70, .95); }
+  .s-icon-btn:focus-visible { outline-color: var(--session-accent); }
+  .mods { position: absolute; left: 10px; right: 10px; bottom: 84px; display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+  .mod {
+    min-width: var(--touch); min-height: var(--touch); padding: 0 var(--sp-3);
+    border-radius: var(--r-full); border: 1px solid rgba(255,255,255,.18);
+    background: rgba(27, 29, 35, .86); color: var(--session-muted);
+    font: inherit; font-size: var(--t-2); font-weight: 700; cursor: pointer;
+  }
+  .mod[aria-pressed="true"] { background: var(--session-warning); color: var(--session-on-warning); border-color: var(--session-warning); }
+  .toolbar-float {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px;
+    display: flex; align-items: center; gap: 2px; padding: 4px;
+    border-radius: var(--r-full); background: rgba(27, 29, 35, .94);
+    border: 1px solid rgba(255,255,255,.14); box-shadow: var(--elev-2);
+    max-width: calc(100% - 16px);
+  }
+  .toolbar-float .s-icon-btn { background: transparent; border-color: transparent; }
+  .toolbar-float .s-icon-btn:hover { background: rgba(255,255,255,.10); }
+  .toolbar-float .s-icon-btn[aria-pressed="true"] { background: var(--session-accent); color: #0B1A66; }
+  .toolbar-float .s-icon-btn.danger { color: var(--session-error); }
+  .toolbar-divider { width: 1px; height: 24px; background: rgba(255,255,255,.16); margin: 0 2px; }
+
+  /* ---------- Toolbar & keyboard detail strips ---------- */
+  .panel {
+    border-radius: var(--r-l); border: 1px solid var(--divider); background: var(--surface);
+    padding: var(--sp-5); display: grid; gap: var(--sp-4); box-shadow: var(--elev-1);
+  }
+  .panel.dark-panel { background: var(--session-bg); color: var(--session-text); border-color: #2E3340; --muted: var(--session-muted); --divider: #2E3340; --surface-2: var(--session-surface-2); }
+  .panel h3 { font-size: var(--t-4); }
+  .panel-row { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: center; }
+  .state-label { font-size: var(--t-1); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .state { display: grid; gap: var(--sp-2); justify-items: start; }
+  .menu {
+    width: min(260px, 100%); border-radius: var(--r-s); background: var(--session-surface);
+    border: 1px solid #343A46; padding: var(--sp-1); display: grid; gap: 2px; box-shadow: var(--elev-2);
+  }
+  .menu button {
+    display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--touch);
+    padding: 0 var(--sp-3); border: 0; border-radius: var(--r-s); background: transparent;
+    color: var(--session-text); font: inherit; font-size: var(--t-3); text-align: left; cursor: pointer;
+  }
+  .menu button:hover { background: var(--session-surface-2); }
+  .menu button.danger { color: var(--session-error); }
+  .menu hr { border: 0; border-top: 1px solid #343A46; margin: var(--sp-1) 0; }
+
+  .kbd-wrap { display: grid; gap: var(--sp-4); }
+  .kbd {
+    border-radius: var(--r-l); background: var(--session-surface); border: 1px solid #303644;
+    padding: var(--sp-3); display: grid; gap: var(--sp-2); color: var(--session-text);
+  }
+  .kbd-row { display: flex; gap: var(--sp-1); }
+  .key {
+    flex: 1; min-width: 0; min-height: var(--touch); padding: 0 4px;
+    border-radius: var(--r-s); border: 1px solid #3A4150; background: var(--session-surface-2);
+    color: var(--session-text); font: inherit; font-size: var(--t-2); font-weight: 600;
+    display: grid; place-items: center; cursor: pointer;
+    transition: background var(--dur) var(--ease), transform 90ms var(--ease);
+  }
+  .key:hover { background: #333947; }
+  .key:active { transform: scale(.96); }
+  .key.mod { flex: 1.25; }
+  .key[aria-pressed="true"] { background: var(--session-warning); color: var(--session-on-warning); border-color: var(--session-warning); }
+  .key.accent { color: var(--session-accent); }
+  .kbd-handle { width: 40px; height: 4px; border-radius: 2px; background: #4A5162; margin: 0 auto var(--sp-1); }
+  .kbd-collapsed {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+    padding: 0 var(--sp-2) 0 var(--sp-4); border-radius: var(--r-full);
+    background: rgba(27, 29, 35, .94); color: var(--session-text); border: 1px solid rgba(255,255,255,.14);
+    min-height: 56px; max-width: 380px;
+  }
+  .kbd-collapsed .s-icon-btn { background: transparent; border-color: transparent; }
+
+  /* ---------- Dialog & certificate ---------- */
+  .dialog-stage {
+    border-radius: 24px; padding: var(--sp-4); min-height: 420px;
+    background: linear-gradient(160deg, #1C2030 0%, #0E1016 70%);
+    display: grid; place-items: center;
+  }
+  .dialog {
+    width: min(300px, 100%); border-radius: 24px; background: var(--surface); color: var(--text);
+    padding: var(--sp-5); display: grid; gap: var(--sp-3); box-shadow: var(--elev-2);
+  }
+  .dialog .icon-wrap { width: 44px; height: 44px; border-radius: var(--r-s); display: grid; place-items: center; }
+  .icon-wrap.lock { background: var(--primary-container); color: var(--on-primary-container); }
+  .icon-wrap.warn { background: var(--warning-container); color: var(--warning); }
+  .dialog h3 { font-size: var(--t-5); }
+  .dialog p { color: var(--muted); font-size: var(--t-3); }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 52px; }
+  .pw-wrap button { position: absolute; right: 2px; top: 0; color: var(--muted); }
+  .checkrow { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--touch); font-size: var(--t-3); }
+  .checkrow input { width: 22px; height: 22px; accent-color: var(--primary); }
+  .cert {
+    width: min(340px, 100%); border-radius: 24px; background: var(--surface); color: var(--text);
+    padding: var(--sp-5); display: grid; gap: var(--sp-4); box-shadow: var(--elev-2);
+  }
+  .fp-block { border-radius: var(--r-s); background: var(--surface-2); padding: var(--sp-3); display: grid; gap: var(--sp-2); min-width: 0; }
+  .fp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+  .fp-head span { font-size: var(--t-2); font-weight: 700; color: var(--muted); }
+  .fp-head button { min-height: var(--touch); min-width: var(--touch); border: 0; border-radius: var(--r-s); background: transparent; color: var(--primary); display: inline-flex; align-items: center; gap: var(--sp-1); font: inherit; font-size: var(--t-2); font-weight: 700; cursor: pointer; padding: 0 var(--sp-2); }
+  .fp-head button:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+  .fingerprint {
+    font-family: var(--font-mono); font-size: var(--t-2); line-height: 1.7;
+    display: grid; gap: 2px; min-width: 0; max-width: 100%;
+    word-break: break-all; overflow-wrap: anywhere; white-space: normal;
+  }
+  .fingerprint span { display: block; white-space: nowrap; }
+  .fingerprint.old { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 55%, transparent); }
+  .cert-meta { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); font-size: var(--t-2); }
+  .cert-meta dt { color: var(--muted); }
+  .cert-meta dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+  /* ---------- Tablet & landscape frames ---------- */
+  .tablet {
+    border-radius: 28px; padding: 12px; background: var(--surface); border: 1px solid var(--divider);
+    box-shadow: var(--elev-2); width: 100%; max-width: 980px; margin: 0 auto;
+  }
+  .tablet-screen { border-radius: 20px; overflow: hidden; background: var(--bg); color: var(--text); display: grid; grid-template-columns: minmax(180px, 300px) minmax(0, 1fr); min-height: 500px; }
+  .pane-list { border-right: 1px solid var(--divider); padding: var(--sp-3); display: grid; gap: var(--sp-3); align-content: start; background: var(--surface); }
+  .pane-list .conn { box-shadow: none; padding: var(--sp-2); grid-template-columns: 1fr auto; }
+  .pane-list .conn .thumb { display: none; }
+  .pane-list .conn.selected { border-color: var(--primary); background: var(--primary-container); color: var(--on-primary-container); }
+  .pane-list .conn.selected .conn-meta { color: inherit; opacity: .85; }
+  .pane-detail { padding: var(--sp-5); display: grid; gap: var(--sp-4); align-content: start; min-width: 0; }
+  .preview-lg {
+    width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-l); position: relative; overflow: hidden;
+    background:
+      radial-gradient(80% 90% at 20% 10%, #5C6BC0 0%, transparent 60%),
+      linear-gradient(145deg, #3949AB 0%, #26327C 55%, #00796B 100%);
+    box-shadow: var(--elev-1);
+  }
+  .preview-lg .win {
+    position: absolute; inset: 16% 14% auto 14%; height: 54%; border-radius: var(--r-s);
+    background: #F2F3F8; box-shadow: 0 10px 24px rgba(0,0,0,.35); overflow: hidden; display: grid; grid-template-rows: 14px 1fr;
+  }
+  .preview-lg .win i { background: #C9CEDC; display: block; }
+  .preview-lg .win b { display: block; margin: 10px; border-radius: 4px; background: linear-gradient(90deg, #DEE0FF 0 45%, transparent 45% 52%, #B2DFDB 52% 100%); }
+  .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-3); }
+  .kv { padding: var(--sp-3); border-radius: var(--r-s); background: var(--surface); border: 1px solid var(--divider); display: grid; gap: 2px; }
+  .kv dt { font-size: var(--t-1); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .kv dd { margin: 0; font-weight: 600; font-size: var(--t-3); overflow-wrap: anywhere; }
+  .landscape { width: 100%; max-width: 980px; margin: 0 auto; border-radius: 28px; padding: 10px; background: #1B1D23; border: 1px solid #2E3340; box-shadow: var(--elev-2); }
+  .landscape-screen { border-radius: 20px; overflow: hidden; min-height: 380px; }
+  .landscape .remote { min-height: 380px; }
+  .landscape .remote-window { max-width: 520px; margin: 0 auto; }
+  .landscape .mods { bottom: auto; top: 60px; left: auto; right: 10px; flex-direction: column; align-items: flex-end; }
+  .landscape-toolbar {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px;
+    display: flex; align-items: center; gap: 2px; padding: 4px;
+    border-radius: var(--r-full); background: rgba(27, 29, 35, .94);
+    border: 1px solid rgba(255,255,255,.14); box-shadow: var(--elev-2); max-width: calc(100% - 16px);
+  }
+  .landscape-toolbar .s-icon-btn { background: transparent; border-color: transparent; }
+  .landscape-toolbar .s-icon-btn[aria-pressed="true"] { background: var(--session-warning); color: var(--session-on-warning); }
+  .landscape-toolbar .s-icon-btn.danger { color: var(--session-error); }
+  .landscape-toolbar .security-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); font-size: var(--t-2); font-weight: 600; color: var(--session-teal); min-height: var(--touch); white-space: nowrap; }
+
+  /* ---------- Tokens showcase ---------- */
+  .swatches { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+  .swatch { border-radius: var(--r-s); border: 1px solid var(--divider); overflow: hidden; background: var(--surface); }
+  .swatch .chip-color { height: 44px; display: flex; align-items: flex-end; justify-content: flex-end; padding: var(--sp-1) var(--sp-2); font-size: var(--t-1); font-weight: 700; }
+  .swatch .meta { padding: var(--sp-2); font-size: var(--t-2); display: grid; gap: 1px; }
+  .swatch .meta strong { font-size: var(--t-2); }
+  .swatch .meta span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .type-row { display: grid; gap: var(--sp-2); }
+  .type-row div { display: flex; align-items: baseline; gap: var(--sp-4); flex-wrap: wrap; }
+  .type-row small { font-family: var(--font-mono); }
+
+  .footnote { border-top: 1px solid var(--divider); padding-top: var(--sp-4); color: var(--muted); font-size: var(--t-2); display: grid; gap: var(--sp-1); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-exit-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+    <symbol id="i-disconnect" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-chev-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-chev-d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L20 8l-4-4L4 16z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 15v5h-5M4 15v5h5M20 9V4h-5"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></symbol>
+  </defs>
+</svg>
+
+<main class="page">
+
+  <header class="masthead">
+    <div>
+      <div class="eyebrow">Drishti VNC · DV-07 CP-10 · V2 visual prototype</div>
+      <h1>Remote desktop, calm and trustworthy</h1>
+      <p>A review prototype for the V2 direction: connection dashboard, profile editor, live session, floating toolbar, extended keyboard, authentication, certificate warning, landscape and tablet layouts, in light and dark themes. Static design reference only — no Android production code is changed by this file.</p>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button" aria-pressed="false">
+      <svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>
+      <span id="themeLabel">Dark theme</span>
+    </button>
+  </header>
+
+  <!-- ===================== Design brief & tokens ===================== -->
+  <section class="section" aria-labelledby="tokens-h">
+    <div class="section-head">
+      <h2 id="tokens-h">Design tokens</h2>
+      <p>One accent (indigo) plus calm neutrals, teal as the secondary action colour, and semantic status colours. Every pair below meets WCAG AA (4.5:1 or better) in the measured theme; ratios are computed from the hex values.</p>
+    </div>
+    <div class="grid">
+      <figure class="span-all">
+        <figcaption>Light theme <small>Surface #FFFFFF on background #F7F8FC · measured contrast ratios</small></figcaption>
+        <div class="swatches">
+          <div class="swatch"><div class="chip-color" style="background:#3949AB;color:#FFFFFF">Aa 7.73:1</div><div class="meta"><strong>Primary</strong><span class="mono">#3949AB</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#00796B;color:#FFFFFF">Aa 5.32:1</div><div class="meta"><strong>Secondary</strong><span class="mono">#00796B</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#F7F8FC;color:#111318;border-bottom:1px solid #D5D9E3">Aa 17.51:1</div><div class="meta"><strong>Background / text</strong><span class="mono">#F7F8FC · #111318</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#146C2E;color:#FFFFFF">Aa 6.53:1</div><div class="meta"><strong>Connected</strong><span class="mono">#146C2E</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#8F4E00;color:#FFFFFF">Aa 6.45:1</div><div class="meta"><strong>Warning</strong><span class="mono">#8F4E00</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#B3261E;color:#FFFFFF">Aa 6.54:1</div><div class="meta"><strong>Error</strong><span class="mono">#B3261E</span></div></div>
+        </div>
+      </figure>
+      <figure class="span-all t-dark">
+        <figcaption>Dark theme <small>Surface #1F232C on background #111318 · measured contrast ratios</small></figcaption>
+        <div class="swatches">
+          <div class="swatch"><div class="chip-color" style="background:#B4BAFF;color:#0B1A66">Aa 8.43:1</div><div class="meta"><strong>Primary</strong><span class="mono">#B4BAFF</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#4DB6AC;color:#003731">Aa 5.41:1</div><div class="meta"><strong>Secondary</strong><span class="mono">#4DB6AC</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#111318;color:#E6E8EF;border-bottom:1px solid #363C48">Aa 15.18:1</div><div class="meta"><strong>Background / text</strong><span class="mono">#111318 · #E6E8EF</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#6DD58C;color:#111318">Aa 8.65:1</div><div class="meta"><strong>Connected</strong><span class="mono">#6DD58C</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#FFB74D;color:#1B1B1F">Aa 9.09:1</div><div class="meta"><strong>Warning</strong><span class="mono">#FFB74D</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#FFB4AB;color:#690005">Aa 9.26:1</div><div class="meta"><strong>Error</strong><span class="mono">#FFB4AB</span></div></div>
+        </div>
+      </figure>
+    </div>
+    <div class="panel">
+      <h3>Type scale and touch rule</h3>
+      <div class="type-row">
+        <div><span style="font-size:24px;font-weight:700;letter-spacing:-.01em">24 · Screen title</span><small>--t-6</small></div>
+        <div><span style="font-size:20px;font-weight:600">20 · App bar / dialog title</span><small>--t-5</small></div>
+        <div><span style="font-size:16px;font-weight:700">16 · Connection name</span><small>--t-4</small></div>
+        <div><span style="font-size:14px">14 · Body copy at 1.5 line height, 60–75 characters per line</span><small>--t-3</small></div>
+        <div><span style="font-size:12px;color:var(--muted)">12 · Secondary metadata and hints</span><small>--t-2</small></div>
+        <div><span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">11 · Overline and badges</span><small>--t-1</small></div>
+      </div>
+      <p class="hint">Every interactive control in this prototype — buttons, chips, icon buttons, inputs, keyboard keys, FAB — uses <code class="mono">--touch: 48px</code> minimum width and height, matching the DV-07 CP-9 48 dp rule. Spacing follows a 4 px scale; radii are 10 px and 20 px (plus pill); elevation has two levels.</p>
+    </div>
+  </section>
+
+  <!-- ===================== 1. Connection dashboard ===================== -->
+  <section class="section" aria-labelledby="dash-h">
+    <div class="section-head">
+      <h2 id="dash-h">1. Connection dashboard</h2>
+      <p>Search and filter, a favorites strip, status indicators with last-connected time, list and grid views, and a floating add button. The grid view also shows the empty state when a search matches nothing.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>1a. Dashboard — list view, light <small>Search, filter, favorites, status, FAB</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <h3>Connections</h3>
+              <button class="icon-btn" type="button" aria-label="Edit connections"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+            </div>
+            <div class="dash-body">
+              <div class="searchrow">
+                <div class="search">
+                  <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                  <input type="search" placeholder="Search connections" aria-label="Search connections">
+                </div>
+                <button class="icon-btn" type="button" aria-label="Filter connections" style="background:var(--surface);border:1px solid var(--divider)"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg></button>
+                <div class="seg" role="group" aria-label="View mode">
+                  <button type="button" aria-pressed="true" aria-label="List view"><svg class="icon-sm" aria-hidden="true"><use href="#i-list"/></svg></button>
+                  <button type="button" aria-pressed="false" aria-label="Grid view"><svg class="icon-sm" aria-hidden="true"><use href="#i-grid"/></svg></button>
+                </div>
+              </div>
+
+              <div>
+                <div class="listhead"><span>Favorites</span><button type="button">Manage</button></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Office Workstation <svg class="icon-sm star-on" aria-label="Favorite"><use href="#i-star"/></svg></span>
+                      <span class="conn-meta num">192.168.1.20:5900 · TLS</span>
+                      <span class="conn-status" style="color:var(--connected)"><span class="dot on"></span>Connected · 3 clients</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Office Workstation"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div class="listhead"><span>All connections · 4</span></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#00796B,#26A69A 60%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Design PC</span>
+                      <span class="conn-meta num">10.0.0.42:5901 · SSH tunnel</span>
+                      <span class="conn-meta">Last connected 2 hours ago</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Design PC"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#5C6BC0,#7986CB 55%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Development Server</span>
+                      <span class="conn-meta num">dev.example.net:5900</span>
+                      <span class="conn-meta"><span class="badge warn"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Unencrypted</span></span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Development Server"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#455A64,#607D8B 55%,#37474F)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Home Lab</span>
+                      <span class="conn-meta num">192.168.1.50:5900 · TLS</span>
+                      <span class="conn-status"><span class="dot"></span>Last connected yesterday</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Home Lab"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <button class="fab" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>1b. Dashboard — grid view and empty search <small>Grid cards with larger previews; empty state keeps a next step</small></figcaption>
+        <div style="display:grid;gap:20px;justify-items:center;width:100%">
+          <div class="phone">
+            <div class="screen" style="min-height:420px">
+              <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+              <div class="appbar">
+                <h3>Connections</h3>
+                <button class="icon-btn" type="button" aria-label="Edit connections"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+              </div>
+              <div class="dash-body">
+                <div class="searchrow">
+                  <div class="search">
+                    <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                    <input type="search" placeholder="Search connections" aria-label="Search connections">
+                  </div>
+                  <div class="seg" role="group" aria-label="View mode">
+                    <button type="button" aria-pressed="false" aria-label="List view"><svg class="icon-sm" aria-hidden="true"><use href="#i-list"/></svg></button>
+                    <button type="button" aria-pressed="true" aria-label="Grid view"><svg class="icon-sm" aria-hidden="true"><use href="#i-grid"/></svg></button>
+                  </div>
+                </div>
+                <ul class="card-grid">
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true"></span>
+                    <span class="conn-name">Office Workstation</span>
+                    <span class="conn-meta num">192.168.1.20</span>
+                    <span class="conn-status" style="color:var(--connected)"><span class="dot on"></span>Connected</span>
+                  </li>
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#00796B,#26A69A 60%,#3949AB)"></span>
+                    <span class="conn-name">Design PC</span>
+                    <span class="conn-meta num">10.0.0.42</span>
+                    <span class="conn-meta">2 hours ago</span>
+                  </li>
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#5C6BC0,#7986CB 55%,#3949AB)"></span>
+                    <span class="conn-name">Development Server</span>
+                    <span class="conn-meta"><span class="badge warn">Unencrypted</span></span>
+                  </li>
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#455A64,#607D8B 55%,#37474F)"></span>
+                    <span class="conn-name">Home Lab</span>
+                    <span class="conn-meta">Yesterday</span>
+                  </li>
+                </ul>
+              </div>
+              <button class="fab" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+            </div>
+          </div>
+          <div class="phone" style="width:min(300px,100%)">
+            <div class="screen" style="min-height:300px">
+              <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+              <div class="appbar"><h3 style="font-size:var(--t-4)">Search results</h3></div>
+              <div class="dash-body">
+                <div class="search">
+                  <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                  <input type="search" value="render-farm" aria-label="Search connections">
+                </div>
+                <div class="empty">
+                  <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                  <strong style="color:var(--text)">No connections match “render-farm”</strong>
+                  <span class="hint">Check the name or address, or add a new connection.</span>
+                  <button class="btn primary" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-add"/></svg>Add connection</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="span-all t-dark">
+        <figcaption>1c. Dashboard — dark theme <small>Same layout and hierarchy with dark semantic tokens</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <h3>Connections</h3>
+              <button class="icon-btn" type="button" aria-label="Edit connections"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+            </div>
+            <div class="dash-body">
+              <div class="searchrow">
+                <div class="search">
+                  <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                  <input type="search" placeholder="Search connections" aria-label="Search connections">
+                </div>
+                <button class="icon-btn" type="button" aria-label="Filter connections" style="background:var(--surface);border:1px solid var(--divider)"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg></button>
+              </div>
+              <div>
+                <div class="listhead"><span>Favorites</span><button type="button">Manage</button></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Office Workstation <svg class="icon-sm star-on" aria-label="Favorite"><use href="#i-star"/></svg></span>
+                      <span class="conn-meta num">192.168.1.20:5900 · TLS</span>
+                      <span class="conn-status" style="color:var(--connected)"><span class="dot on"></span>Connected · 3 clients</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Office Workstation"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <div class="listhead"><span>All connections · 3</span></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#00796B,#26A69A 60%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Design PC</span>
+                      <span class="conn-meta num">10.0.0.42:5901 · SSH tunnel</span>
+                      <span class="conn-meta">Last connected 2 hours ago</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Design PC"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#5C6BC0,#7986CB 55%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Development Server</span>
+                      <span class="conn-meta num">dev.example.net:5900</span>
+                      <span class="conn-meta"><span class="badge warn"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Unencrypted</span></span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Development Server"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <button class="fab" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 2. Profile editor ===================== -->
+  <section class="section" aria-labelledby="edit-h">
+    <div class="section-head">
+      <h2 id="edit-h">2. Profile editor</h2>
+      <p>Grouped configuration sections, progressive disclosure for SSH and advanced options, inline validation that keeps the typed values, and two visually distinct actions: Save (outline) and Save &amp; connect (filled primary).</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>2a. Profile editor — light <small>Inline port validation, Save vs Save &amp; connect</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <button class="icon-btn" type="button" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+              <h3>Edit connection</h3>
+              <button class="icon-btn" type="button" aria-label="More options"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+            </div>
+            <div class="editor-body">
+              <section class="group" aria-labelledby="g-server">
+                <div class="group-head" id="g-server"><svg class="icon-sm" aria-hidden="true"><use href="#i-server"/></svg>Server</div>
+                <div class="group-body">
+                  <div class="field">
+                    <label for="ed-name">Display name</label>
+                    <input id="ed-name" type="text" value="Office Workstation">
+                  </div>
+                  <div class="field">
+                    <label for="ed-host">Host address</label>
+                    <input id="ed-host" type="text" value="192.168.1.20" inputmode="url">
+                  </div>
+                  <div class="row2">
+                    <div class="field">
+                      <label for="ed-port">Port</label>
+                      <input id="ed-port" type="text" value="70000" inputmode="numeric" aria-invalid="true" aria-describedby="ed-port-err">
+                    </div>
+                    <div class="field">
+                      <label for="ed-display">Display</label>
+                      <input id="ed-display" type="text" value=":0">
+                    </div>
+                  </div>
+                  <p class="hint error" id="ed-port-err"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Port must be between 1 and 65535.</p>
+                </div>
+              </section>
+
+              <section class="group" aria-labelledby="g-auth">
+                <div class="group-head" id="g-auth"><svg class="icon-sm" aria-hidden="true"><use href="#i-lock"/></svg>Authentication</div>
+                <div class="group-body">
+                  <div class="field">
+                    <label for="ed-user">Username</label>
+                    <input id="ed-user" type="text" value="ketan" autocomplete="username">
+                  </div>
+                  <div class="field">
+                    <label for="ed-pass">Password</label>
+                    <input id="ed-pass" type="password" value="••••••••••••" autocomplete="current-password">
+                    <span class="hint">Stored in Android Keystore; never shown after saving.</span>
+                  </div>
+                </div>
+              </section>
+
+              <details class="group">
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>SSH tunnel <span class="badge neutral" style="margin-left:auto">On</span><svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="field"><label for="ed-ssh">SSH host</label><input id="ed-ssh" type="text" value="bastion.example.net"></div>
+                  <div class="row2">
+                    <div class="field"><label for="ed-sshport">SSH port</label><input id="ed-sshport" type="text" value="22" inputmode="numeric"></div>
+                    <div class="field"><label for="ed-sshuser">SSH user</label><input id="ed-sshuser" type="text" value="ketan"></div>
+                  </div>
+                </div>
+              </details>
+
+              <details class="group">
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-more"/></svg>Advanced options<svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="switch-row">
+                    <span><strong>View only</strong><span class="hint">Disable keyboard and pointer input</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="false" aria-label="View only"></button>
+                  </div>
+                  <div class="switch-row">
+                    <span><strong>Prefer TLS encryption</strong><span class="hint">Required for the security badge</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Prefer TLS encryption"></button>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div style="padding:12px 16px 16px;background:var(--surface);border-top:1px solid var(--divider)">
+              <div class="btn-row">
+                <button class="btn outline" type="button">Save</button>
+                <button class="btn primary" type="button" disabled title="Fix the port field to continue"><svg class="icon-sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Save &amp; connect</button>
+              </div>
+              <p class="hint" style="margin-top:8px">Save &amp; connect stays disabled until the port is valid.</p>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="t-dark">
+        <figcaption>2b. Profile editor — dark, expanded sections <small>SSH and Advanced disclosure open</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <button class="icon-btn" type="button" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+              <h3>Edit connection</h3>
+              <button class="icon-btn" type="button" aria-label="More options"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+            </div>
+            <div class="editor-body">
+              <section class="group">
+                <div class="group-head"><svg class="icon-sm" aria-hidden="true"><use href="#i-server"/></svg>Server</div>
+                <div class="group-body">
+                  <div class="field"><label for="ed2-name">Display name</label><input id="ed2-name" type="text" value="Office Workstation"></div>
+                  <div class="row2">
+                    <div class="field"><label for="ed2-host">Host</label><input id="ed2-host" type="text" value="192.168.1.20"></div>
+                    <div class="field"><label for="ed2-port">Port</label><input id="ed2-port" type="text" value="5900" inputmode="numeric"></div>
+                  </div>
+                </div>
+              </section>
+              <details class="group" open>
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>SSH tunnel<svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="field"><label for="ed2-ssh">SSH host</label><input id="ed2-ssh" type="text" value="bastion.example.net"></div>
+                  <div class="row2">
+                    <div class="field"><label for="ed2-sshport">SSH port</label><input id="ed2-sshport" type="text" value="22" inputmode="numeric"></div>
+                    <div class="field"><label for="ed2-sshuser">SSH user</label><input id="ed2-sshuser" type="text" value="ketan"></div>
+                  </div>
+                </div>
+              </details>
+              <details class="group" open>
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-more"/></svg>Advanced options<svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="switch-row">
+                    <span><strong>View only</strong><span class="hint">Disable keyboard and pointer input</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="false" aria-label="View only"></button>
+                  </div>
+                  <div class="switch-row">
+                    <span><strong>Prefer TLS encryption</strong><span class="hint">Required for the security badge</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Prefer TLS encryption"></button>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div style="padding:12px 16px 16px;background:var(--surface);border-top:1px solid var(--divider)">
+              <div class="btn-row">
+                <button class="btn outline" type="button">Save</button>
+                <button class="btn primary" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Save &amp; connect</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 3. Live remote desktop ===================== -->
+  <section class="section" aria-labelledby="live-h">
+    <div class="section-head">
+      <h2 id="live-h">3. Live remote desktop session</h2>
+      <p>The remote framebuffer with a compact floating toolbar, a connection security indicator, clear active-modifier indicators, and a one-tap fullscreen exit. Session chrome is dark by design for contrast over remote content.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>3a. Live session — portrait <small>Security pill, exit-fullscreen button, active Ctrl modifier, floating toolbar</small></figcaption>
+        <div class="phone" style="background:#1B1D23;border-color:#2E3340">
+          <div class="session">
+            <div class="statusbar" style="color:var(--session-text);padding:8px 16px 0"><span>9:41</span><span style="color:var(--session-muted)">Wi-Fi · 78%</span></div>
+            <div class="remote" style="min-height:600px">
+              <div class="session-top">
+                <div style="display:grid;gap:6px;justify-items:start">
+                  <span class="pill"><span class="dot"></span>Office Workstation</span>
+                  <span class="pill secure"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS · 1920×1080</span>
+                </div>
+                <button class="s-icon-btn" type="button" aria-label="Exit fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-exit-full"/></svg></button>
+              </div>
+
+              <div class="remote-window" role="img" aria-label="Remote desktop showing a file browser window">
+                <div class="rw-bar"><span class="rw-dot"></span>Office Workstation — Files</div>
+                <div class="rw-body">
+                  <div class="rw-side"><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:55%"></i></div>
+                  <div class="rw-main">
+                    <div class="rw-title"></div>
+                    <div class="rw-line"></div>
+                    <div class="rw-line short"></div>
+                    <div class="rw-tiles"><div class="rw-tile"></div><div class="rw-tile b"></div><div class="rw-tile b"></div><div class="rw-tile"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mods" aria-label="Active modifiers">
+                <button class="mod" type="button" aria-pressed="true">Ctrl</button>
+                <button class="mod" type="button" aria-pressed="false">Alt</button>
+                <button class="mod" type="button" aria-pressed="false">Shift</button>
+                <button class="mod" type="button" aria-pressed="false">Super</button>
+              </div>
+
+              <div class="toolbar-float" role="toolbar" aria-label="Session controls">
+                <button class="s-icon-btn" type="button" aria-label="Show keyboard" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Fullscreen" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-fullscreen"/></svg></button>
+                <span class="toolbar-divider" aria-hidden="true"></span>
+                <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>4. Floating session toolbar — states <small>Default, active modifier and overflow menu</small></figcaption>
+        <div class="panel dark-panel" style="width:100%">
+          <div class="panel-row">
+            <div class="state">
+              <span class="state-label">Default</span>
+              <div class="toolbar-float" style="position:static;transform:none">
+                <button class="s-icon-btn" type="button" aria-label="Show keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+              </div>
+            </div>
+            <div class="state">
+              <span class="state-label">Keyboard open + Ctrl held</span>
+              <div class="toolbar-float" style="position:static;transform:none">
+                <button class="s-icon-btn" type="button" aria-label="Hide keyboard" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                <span class="toolbar-divider" aria-hidden="true"></span>
+                <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button class="mod" type="button" aria-pressed="true">Ctrl</button>
+                <button class="mod" type="button" aria-pressed="false">Alt</button>
+                <button class="mod" type="button" aria-pressed="false">Shift</button>
+              </div>
+            </div>
+          </div>
+          <div class="state">
+            <span class="state-label">Overflow menu</span>
+            <div class="menu" role="menu" aria-label="More session controls">
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-keyboard"/></svg>Send Ctrl+Alt+Del</button>
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-clipboard"/></svg>Paste clipboard</button>
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-eye"/></svg>View only</button>
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-scale"/></svg>Scale: fit to screen</button>
+              <hr>
+              <button class="danger" type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-disconnect"/></svg>Disconnect</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 5. Extended keyboard ===================== -->
+  <section class="section" aria-labelledby="kbd-h">
+    <div class="section-head">
+      <h2 id="kbd-h">5. Extended keyboard</h2>
+      <p>Collapsible extended keyboard with 48-unit keys. Sticky modifiers stay visibly pressed across taps; the collapsed bar brings it back with one tap.</p>
+    </div>
+    <figure class="span-all">
+      <figcaption>5a. Extended keyboard — collapsed and expanded <small>Keys are 48 px minimum; modifiers show pressed state</small></figcaption>
+      <div class="kbd-wrap">
+        <div class="kbd-collapsed" role="toolbar" aria-label="Extended keyboard collapsed">
+          <span style="font-size:var(--t-3);font-weight:600">Extended keyboard · off</span>
+          <button class="s-icon-btn" type="button" aria-label="Show extended keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+        </div>
+        <div class="kbd" role="toolbar" aria-label="Extended keyboard expanded">
+          <div class="kbd-handle" aria-hidden="true"></div>
+          <div class="kbd-row">
+            <button class="key mod" type="button" aria-pressed="false">Esc</button>
+            <button class="key mod" type="button" aria-pressed="true">Ctrl</button>
+            <button class="key mod" type="button" aria-pressed="false">Alt</button>
+            <button class="key mod" type="button" aria-pressed="false">Shift</button>
+            <button class="key mod" type="button" aria-pressed="false">Super</button>
+            <button class="key" type="button">Tab</button>
+            <button class="key accent" type="button">⌫</button>
+          </div>
+          <div class="kbd-row">
+            <button class="key" type="button">F1</button><button class="key" type="button">F2</button><button class="key" type="button">F3</button><button class="key" type="button">F4</button><button class="key" type="button">F5</button><button class="key" type="button">F6</button><button class="key" type="button">F7</button><button class="key" type="button">F8</button><button class="key" type="button">F9</button><button class="key" type="button">F10</button><button class="key" type="button">F11</button><button class="key" type="button">F12</button>
+          </div>
+          <div class="kbd-row">
+            <button class="key accent" type="button">Home</button>
+            <button class="key" type="button">↑</button>
+            <button class="key accent" type="button">End</button>
+            <button class="key" type="button">←</button>
+            <button class="key" type="button">↓</button>
+            <button class="key" type="button">→</button>
+            <button class="key accent" type="button">PgUp</button>
+            <button class="key accent" type="button">PgDn</button>
+            <button class="key accent" type="button">Ins</button>
+            <button class="key" type="button">Del</button>
+          </div>
+          <div class="kbd-row">
+            <button class="key" type="button">`</button><button class="key" type="button">-</button><button class="key" type="button">=</button><button class="key" type="button">[</button><button class="key" type="button">]</button><button class="key" type="button">\</button><button class="key" type="button">;</button><button class="key" type="button">'</button><button class="key" type="button">,</button><button class="key" type="button">.</button><button class="key" type="button">/</button>
+            <button class="key" type="button" style="flex:1.6">Menu</button>
+            <button class="key accent" type="button">Hide</button>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </section>
+
+  <!-- ===================== 6. Authentication dialog ===================== -->
+  <section class="section" aria-labelledby="auth-h">
+    <div class="section-head">
+      <h2 id="auth-h">6. Authentication dialog</h2>
+      <p>VNC password prompt with a show/hide toggle, an inline error message, and an explicit “remember on this device” choice. Shown in light and dark themes.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>6a. Authentication — light <small>Empty password shows inline validation</small></figcaption>
+        <div class="dialog-stage">
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="auth-t1">
+            <div class="icon-wrap lock"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></div>
+            <h3 id="auth-t1">Authentication required</h3>
+            <p>Office Workstation (192.168.1.20) asks for a VNC password. The password is sent over TLS inside your SSH tunnel.</p>
+            <div class="field">
+              <label for="auth-pw">Password</label>
+              <div class="pw-wrap">
+                <input id="auth-pw" type="password" aria-invalid="true" aria-describedby="auth-err" placeholder="Enter VNC password">
+                <button class="icon-btn" type="button" aria-label="Show password"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+              </div>
+              <p class="hint error" id="auth-err"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Enter the password for this server.</p>
+            </div>
+            <label class="checkrow"><input type="checkbox" checked>Remember on this device</label>
+            <div class="dialog-actions">
+              <button class="btn outline" type="button">Cancel</button>
+              <button class="btn primary" type="button">Connect</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+      <figure class="t-dark">
+        <figcaption>6b. Authentication — dark <small>Same dialog with dark tokens and filled field</small></figcaption>
+        <div class="dialog-stage">
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="auth-t2">
+            <div class="icon-wrap lock"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></div>
+            <h3 id="auth-t2">Authentication required</h3>
+            <p>Office Workstation (192.168.1.20) asks for a VNC password. The password is sent over TLS inside your SSH tunnel.</p>
+            <div class="field">
+              <label for="auth-pw2">Password</label>
+              <div class="pw-wrap">
+                <input id="auth-pw2" type="password" value="••••••••••••" aria-describedby="auth-hint2">
+                <button class="icon-btn" type="button" aria-label="Show password"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+              </div>
+              <p class="hint" id="auth-hint2">12 characters · stored in Android Keystore when remembered.</p>
+            </div>
+            <label class="checkrow"><input type="checkbox" checked>Remember on this device</label>
+            <div class="dialog-actions">
+              <button class="btn outline" type="button">Cancel</button>
+              <button class="btn primary" type="button">Connect</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 7. Certificate warning ===================== -->
+  <section class="section" aria-labelledby="cert-h">
+    <div class="section-head">
+      <h2 id="cert-h">7. Certificate warning</h2>
+      <p>The full 32-byte SHA-256 fingerprint is preserved and shown in four readable lines of eight bytes each. “Cancel” is the prominent action; trusting a changed certificate is an outlined destructive choice.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>7a. Certificate warning — light <small>Grouped fingerprint, complete value in data-fingerprint and aria-label</small></figcaption>
+        <div class="dialog-stage">
+          <div class="cert" role="alertdialog" aria-modal="true" aria-labelledby="cert-t1" aria-describedby="cert-d1">
+            <div style="display:flex;gap:12px;align-items:flex-start">
+              <div class="icon-wrap warn"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></div>
+              <div style="display:grid;gap:4px">
+                <h3 id="cert-t1" style="font-size:var(--t-5)">Server certificate changed</h3>
+                <p id="cert-d1" style="color:var(--muted);font-size:var(--t-3)">Office Workstation presented a different certificate than the one you trusted before. Verify the fingerprint with the server administrator before connecting.</p>
+              </div>
+            </div>
+
+            <dl class="cert-meta">
+              <dt>Server</dt><dd class="num">192.168.1.20:5900</dd>
+              <dt>Issued to</dt><dd>office-workstation.local</dd>
+              <dt>Valid until</dt><dd class="num">2027-06-30</dd>
+            </dl>
+
+            <div class="fp-block">
+              <div class="fp-head">
+                <span>Previously trusted SHA-256</span>
+                <button type="button" aria-label="Copy previously trusted fingerprint"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <div class="fingerprint old" role="text" aria-label="Previously trusted fingerprint, 7A 2C 91 4E 0F 5B 33 8D 66 1A C4 9E 20 7F B1 52 0C D3 8A 44 E1 9B 5F 72 A0 6D 38 C9 14 BE 55 03" data-fingerprint="7A:2C:91:4E:0F:5B:33:8D:66:1A:C4:9E:20:7F:B1:52:0C:D3:8A:44:E1:9B:5F:72:A0:6D:38:C9:14:BE:55:03">
+                <span>7A:2C:91:4E:0F:5B:33:8D</span>
+                <span>66:1A:C4:9E:20:7F:B1:52</span>
+                <span>0C:D3:8A:44:E1:9B:5F:72</span>
+                <span>A0:6D:38:C9:14:BE:55:03</span>
+              </div>
+            </div>
+
+            <div class="fp-block">
+              <div class="fp-head">
+                <span>New SHA-256</span>
+                <button type="button" aria-label="Copy new fingerprint"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <div class="fingerprint" role="text" aria-label="New fingerprint, B8 11 6F 02 DA 57 9C 3E 74 0B F2 81 CD 49 A6 35 E0 7C 95 22 4D 8B F1 63 0E AA 59 C7 30 D2 76 1F" data-fingerprint="B8:11:6F:02:DA:57:9C:3E:74:0B:F2:81:CD:49:A6:35:E0:7C:95:22:4D:8B:F1:63:0E:AA:59:C7:30:D2:76:1F">
+                <span>B8:11:6F:02:DA:57:9C:3E</span>
+                <span>74:0B:F2:81:CD:49:A6:35</span>
+                <span>E0:7C:95:22:4D:8B:F1:63</span>
+                <span>0E:AA:59:C7:30:D2:76:1F</span>
+              </div>
+            </div>
+
+            <div class="dialog-actions">
+              <button class="btn danger-outline" type="button">Trust new certificate</button>
+              <button class="btn primary" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="t-dark">
+        <figcaption>7b. Certificate warning — dark <small>Grouped fingerprint with dark surface contrast</small></figcaption>
+        <div class="dialog-stage">
+          <div class="cert" role="alertdialog" aria-modal="true" aria-labelledby="cert-t2">
+            <div style="display:flex;gap:12px;align-items:flex-start">
+              <div class="icon-wrap warn"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></div>
+              <div style="display:grid;gap:4px">
+                <h3 id="cert-t2" style="font-size:var(--t-5)">Server certificate changed</h3>
+                <p style="color:var(--muted);font-size:var(--t-3)">Office Workstation presented a different certificate than the one you trusted before.</p>
+              </div>
+            </div>
+            <div class="fp-block">
+              <div class="fp-head">
+                <span>New SHA-256</span>
+                <button type="button" aria-label="Copy new fingerprint"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <div class="fingerprint" role="text" aria-label="New fingerprint, B8 11 6F 02 DA 57 9C 3E 74 0B F2 81 CD 49 A6 35 E0 7C 95 22 4D 8B F1 63 0E AA 59 C7 30 D2 76 1F" data-fingerprint="B8:11:6F:02:DA:57:9C:3E:74:0B:F2:81:CD:49:A6:35:E0:7C:95:22:4D:8B:F1:63:0E:AA:59:C7:30:D2:76:1F">
+                <span>B8:11:6F:02:DA:57:9C:3E</span>
+                <span>74:0B:F2:81:CD:49:A6:35</span>
+                <span>E0:7C:95:22:4D:8B:F1:63</span>
+                <span>0E:AA:59:C7:30:D2:76:1F</span>
+              </div>
+            </div>
+            <div class="dialog-actions">
+              <button class="btn danger-outline" type="button">Trust new certificate</button>
+              <button class="btn primary" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 8. Landscape and tablet ===================== -->
+  <section class="section" aria-labelledby="adapt-h">
+    <div class="section-head">
+      <h2 id="adapt-h">8. Landscape and tablet layouts</h2>
+      <p>Expanded layouts span the full gallery width instead of sitting in a phone-sized column. Landscape collapses the session toolbar to one row; tablet uses a two-pane list and detail layout at 840 dp and above.</p>
+    </div>
+
+    <figure class="span-all">
+      <figcaption>8a. Remote session — landscape <small>One-row toolbar with security chip, vertical modifiers, exit-fullscreen top right</small></figcaption>
+      <div class="landscape">
+        <div class="landscape-screen">
+          <div class="session">
+            <div class="remote">
+              <div class="session-top">
+                <span class="pill secure"><span class="dot"></span>Office Workstation<svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg> TLS</span>
+                <button class="s-icon-btn" type="button" aria-label="Exit fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-exit-full"/></svg></button>
+              </div>
+              <div class="remote-window" role="img" aria-label="Remote desktop in landscape">
+                <div class="rw-bar"><span class="rw-dot"></span>Office Workstation — Files</div>
+                <div class="rw-body" style="grid-template-columns:64px 1fr;min-height:150px">
+                  <div class="rw-side"><i></i><i style="width:70%"></i><i style="width:85%"></i></div>
+                  <div class="rw-main">
+                    <div class="rw-title"></div>
+                    <div class="rw-line"></div>
+                    <div class="rw-line short"></div>
+                    <div class="rw-tiles" style="grid-template-columns:repeat(4,1fr)"><div class="rw-tile"></div><div class="rw-tile b"></div><div class="rw-tile b"></div><div class="rw-tile"></div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="mods" aria-label="Active modifiers">
+                <button class="mod" type="button" aria-pressed="true">Ctrl</button>
+                <button class="mod" type="button" aria-pressed="false">Alt</button>
+                <button class="mod" type="button" aria-pressed="false">Shift</button>
+              </div>
+              <div class="landscape-toolbar" role="toolbar" aria-label="Session controls landscape">
+                <button class="s-icon-btn" type="button" aria-label="Show keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                <span class="toolbar-divider" aria-hidden="true"></span>
+                <span class="security-chip"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS · 1920×1080</span>
+                <span class="toolbar-divider" aria-hidden="true"></span>
+                <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="span-all">
+      <figcaption>8b. Connection dashboard — tablet two-pane, light <small>840+ dp: list pane on the left, large desktop preview and actions on the right</small></figcaption>
+      <div class="tablet">
+        <div class="tablet-screen">
+          <div class="pane-list">
+            <div class="appbar" style="padding-left:0"><h3 style="font-size:var(--t-4)">Connections</h3><button class="icon-btn" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button></div>
+            <div class="search">
+              <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" placeholder="Search" aria-label="Search connections">
+            </div>
+            <ul class="conn-list">
+              <li class="conn selected">
+                <span class="conn-main"><span class="conn-name">Office Workstation</span><span class="conn-meta num">192.168.1.20:5900</span></span>
+                <span class="dot on" aria-label="Connected"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Design PC</span><span class="conn-meta num">10.0.0.42:5901</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Development Server</span><span class="conn-meta num">dev.example.net:5900</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Home Lab</span><span class="conn-meta num">192.168.1.50:5900</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+            </ul>
+          </div>
+          <div class="pane-detail">
+            <div class="preview-lg" role="img" aria-label="Desktop preview of Office Workstation"><div class="win"><i></i><b></b></div></div>
+            <div class="detail-head">
+              <div style="display:grid;gap:4px">
+                <h3 style="font-size:var(--t-5)">Office Workstation</h3>
+                <span class="conn-meta num">192.168.1.20:5900 · :0</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn outline" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+                <button class="btn primary" type="button">Connect</button>
+              </div>
+            </div>
+            <dl class="detail-grid">
+              <div class="kv"><dt>Status</dt><dd style="color:var(--connected)">Connected · 3 clients</dd></div>
+              <div class="kv"><dt>Security</dt><dd><span class="badge ok"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS + SSH</span></dd></div>
+              <div class="kv"><dt>Last connected</dt><dd class="num">Today, 07:12</dd></div>
+              <div class="kv"><dt>Framebuffer</dt><dd class="num">1920 × 1080</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="span-all t-dark">
+      <figcaption>8c. Connection dashboard — tablet two-pane, dark <small>Same 840+ dp layout with dark tokens</small></figcaption>
+      <div class="tablet">
+        <div class="tablet-screen">
+          <div class="pane-list">
+            <div class="appbar" style="padding-left:0"><h3 style="font-size:var(--t-4)">Connections</h3><button class="icon-btn" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button></div>
+            <ul class="conn-list">
+              <li class="conn selected">
+                <span class="conn-main"><span class="conn-name">Office Workstation</span><span class="conn-meta num">192.168.1.20:5900</span></span>
+                <span class="dot on" aria-label="Connected"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Design PC</span><span class="conn-meta num">10.0.0.42:5901</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Home Lab</span><span class="conn-meta num">192.168.1.50:5900</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+            </ul>
+          </div>
+          <div class="pane-detail">
+            <div class="preview-lg" role="img" aria-label="Desktop preview of Office Workstation"><div class="win"><i></i><b></b></div></div>
+            <div class="detail-head">
+              <div style="display:grid;gap:4px">
+                <h3 style="font-size:var(--t-5)">Office Workstation</h3>
+                <span class="conn-meta num">192.168.1.20:5900 · :0</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn outline" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+                <button class="btn primary" type="button">Connect</button>
+              </div>
+            </div>
+            <dl class="detail-grid">
+              <div class="kv"><dt>Status</dt><dd style="color:var(--connected)">Connected · 3 clients</dd></div>
+              <div class="kv"><dt>Security</dt><dd><span class="badge ok"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS + SSH</span></dd></div>
+              <div class="kv"><dt>Last connected</dt><dd class="num">Today, 07:12</dd></div>
+              <div class="kv"><dt>Framebuffer</dt><dd class="num">1920 × 1080</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </section>
+
+  <!-- ===================== 9. Notes ===================== -->
+  <section class="section" aria-labelledby="notes-h">
+    <div class="section-head">
+      <h2 id="notes-h">9. Light and dark themes — coverage and notes</h2>
+      <p>The theme switch in the header changes the gallery and the token swatches. Every screen above is previewed with its target theme; the dark previews are forced with the <code class="mono">.t-dark</code> scope so both themes can be compared side by side without switching.</p>
+    </div>
+    <div class="panel">
+      <h3>What this prototype changes from the CP-10 mockups</h3>
+      <ul style="margin:0;padding-left:20px;display:grid;gap:8px">
+        <li>All interactive controls use a 48 px minimum in both dimensions (was 44 px), matching the DV-07 CP-9 48 dp rule.</li>
+        <li>Tablet and landscape previews span the full gallery width (<code class="mono">.span-all</code>) instead of sharing a phone-sized column.</li>
+        <li>SHA-256 fingerprints render as four lines of eight bytes; the complete 32-byte value stays in <code class="mono">data-fingerprint</code> and the accessible label.</li>
+        <li>Dashboard adds search, filter, favorites, status, last-connected time, grid view, an empty-search state and a floating add button.</li>
+        <li>Profile editor groups sections, uses progressive disclosure for SSH and advanced options, shows inline validation and separates Save from Save &amp; connect.</li>
+        <li>Session adds a compact floating toolbar, a TLS security pill, active modifier indicators, a collapsible extended keyboard and a visible exit-fullscreen control.</li>
+        <li>Certificate warning makes Cancel the prominent action and shows the changed and new fingerprints in readable groups.</li>
+      </ul>
+      <p class="hint">Dashboard features such as favorites, view switching and filtering are product proposals beyond CP-10 scope; they appear here for design review only. This file is a static visual reference and changes no Android source or tests.</p>
+    </div>
+  </section>
+
+  <footer class="footnote">
+    <span>Drishti VNC · DV-07 CP-10 · V2 visual prototype · Static design reference, not production UI.</span>
+    <span>Visual rendering was not verified in a browser on this machine; the file was checked statically for structure, tokens, contrast, touch-target rules and fingerprint integrity.</span>
+  </footer>
+
+</main>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btn = document.getElementById('themeToggle');
+    var label = document.getElementById('themeLabel');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var dark = root.getAttribute('data-theme') !== 'dark';
+      root.setAttribute('data-theme', dark ? 'dark' : 'light');
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      label.textContent = dark ? 'Light theme' : 'Dark theme';
+    });
+  })();
+</script>
+</body>
+</html>

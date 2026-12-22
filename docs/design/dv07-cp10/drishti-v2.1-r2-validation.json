@@ -1,0 +1,1411 @@
+{
+  "tool": "Drishti VNC V2.1 mockup validator",
+  "executedAt": "2026-12-22T04:51:00.486Z",
+  "file": "mockups-v2.1.html",
+  "browserChecksExecuted": true,
+  "viewports": [
+    320,
+    360,
+    375,
+    390,
+    411,
+    600,
+    840,
+    1280,
+    1920
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "toolbarContainerBoundaries": [
+    239,
+    240,
+    241,
+    242,
+    243,
+    244,
+    245,
+    256,
+    258,
+    260,
+    297,
+    298,
+    299,
+    300,
+    301,
+    302,
+    315,
+    320,
+    343,
+    344,
+    345,
+    346
+  ],
+  "tabletContainerBoundaries": [
+    759,
+    760,
+    761
+  ],
+  "thresholds": {
+    "toolbarFullMin": 315,
+    "toolbarCompactMax": 314,
+    "toolbarSingleRowMin": 258,
+    "tabletTwoPaneMin": 760
+  },
+  "total": 225,
+  "failed": 0,
+  "passed": 225,
+  "results": [
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: valid unique 32-byte value",
+      "pass": true,
+      "detail": "accepted"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: valid repeated byte (all 00)",
+      "pass": true,
+      "detail": "accepted"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: valid repeated bytes (AB:CD pattern)",
+      "pass": true,
+      "detail": "accepted"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject 31 bytes",
+      "pass": true,
+      "detail": "rejected: expected 32 colon-separated bytes, found 31"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject 33 bytes",
+      "pass": true,
+      "detail": "rejected: expected 32 colon-separated bytes, found 33"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject malformed hex byte",
+      "pass": true,
+      "detail": "rejected: byte 1 is not exactly two hex digits: \"GG\""
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject single-digit byte",
+      "pass": true,
+      "detail": "rejected: byte 1 is not exactly two hex digits: \"B\""
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject value without colons",
+      "pass": true,
+      "detail": "rejected: expected 32 colon-separated bytes, found 1"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject 3 display groups",
+      "pass": true,
+      "detail": "rejected: expected 4 display groups, found 3"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject 5 display groups",
+      "pass": true,
+      "detail": "rejected: expected 4 display groups, found 5"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject group with 7 bytes",
+      "pass": true,
+      "detail": "rejected: display group 1 has 7 bytes, expected 8"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject group with 9 bytes",
+      "pass": true,
+      "detail": "rejected: display group 1 has 9 bytes, expected 8"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject display/value mismatch",
+      "pass": true,
+      "detail": "rejected: display groups do not reconstruct the original value"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject accessible label missing value",
+      "pass": true,
+      "detail": "rejected: accessible label does not preserve the complete spaced value"
+    },
+    {
+      "group": "Fingerprint fixtures",
+      "name": "Fixture: reject missing value",
+      "pass": true,
+      "detail": "rejected: missing fingerprint value"
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "305 px"
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "305 px"
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "320 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "345 px"
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "345 px"
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "360 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "360 px"
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "360 px"
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "375 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "375 px"
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "375 px"
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "390 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "396 px"
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "396 px"
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "411 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "585 px"
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "585 px"
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "600 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "825 px"
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "825 px"
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "840 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "1265 px"
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "1265 px"
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1280 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "1905 px"
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · light",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "No document-level horizontal overflow",
+      "pass": true,
+      "detail": "1905 px"
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Interactive targets >= 48 x 48 px (167 visible checked)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Visible toolbar controls >= 48 x 48 px, contained, expected counts (6 toolbars)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Keyboard keys >= 48 x 48 px (42 keys)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Keyboard rows scroll inside the panel; panel has no horizontal overflow",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (4 blocks)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (24 cards)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Tablet/landscape previews contained; breakpoint matches container width (3 frames)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Visible dialogs fit their stage without horizontal clipping (4 dialogs)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "No clipped control text or off-screen controls",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "1920 px viewport · dark",
+      "name": "Floating toolbar does not overlap top pill, modifiers or add button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Demo toolbar follows breakpoints at 280/420/314/315/257/258 px container content width (280px=compact, 420px=full, 314px=compact, 315px=full, 257px=compact-wrapped, 258px=compact)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Search filters synthetic profiles and empty state offers a reset",
+      "pass": true,
+      "detail": "design -> 2 (Matching · 2 of 5), nomatch empty=true, restored=5"
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "List/grid view switch updates layout and pressed state",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Favorite selection toggles and re-renders",
+      "pass": true,
+      "detail": "before=false, after=true"
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Extended keyboard toggles and modifier selected state persists",
+      "pass": true,
+      "detail": "open=true, altHeld=true, closed=true"
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Toolbar overflow opens and closes (Escape restores button state)",
+      "pass": true,
+      "detail": "opened=true, closed=true"
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Dialogs open and dismiss with Cancel and Escape",
+      "pass": true,
+      "detail": "auth true/true, cert true/true"
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Light/dark theme toggle switches and restores",
+      "pass": true,
+      "detail": "light -> dark -> light"
+    },
+    {
+      "group": "Interactive demo (390 px · light)",
+      "name": "Demo dialogs fit at 320 and 390 px viewports (no clipping, buttons >= 48 px, fingerprints visible)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "Container boundaries (explicit widths)",
+      "name": "Container boundary: tablet 759 px compact (1 col), 760/761 px expanded (2 cols)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "Container boundaries (explicit widths)",
+      "name": "Container boundary: toolbar 239-245/256 px wrapped compact, 258-314 px compact single row, 315 px+ full — 22 widths (239px=compact-wrapped, 240px=compact-wrapped, 241px=compact-wrapped, 242px=compact-wrapped, 243px=compact-wrapped, 244px=compact-wrapped, 245px=compact-wrapped, 256px=compact-wrapped, 258px=compact, 260px=compact, 297px=compact, 298px=compact, 299px=compact, 300px=compact, 301px=compact, 302px=compact, 315px=full, 320px=full, 343px=full, 344px=full, 345px=full, 346px=full)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "Container boundaries (explicit widths)",
+      "name": "Automated toolbar geometry sweep 230-360 px container content width (131 widths: counts, 48 px targets, containment, wrap, modifiers, fullscreen)",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

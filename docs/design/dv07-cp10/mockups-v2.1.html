@@ -1,0 +1,2102 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drishti VNC — CP-10 V2.1 visual prototype</title>
+<style>
+  /* ---------- Design tokens (light) ---------- */
+  :root {
+    --primary: #3949AB;
+    --on-primary: #FFFFFF;
+    --primary-container: #DEE0FF;
+    --on-primary-container: #0B1A66;
+    --secondary: #00796B;
+    --on-secondary: #FFFFFF;
+    --secondary-container: #B2DFDB;
+    --on-secondary-container: #003731;
+    --bg: #F7F8FC;
+    --surface: #FFFFFF;
+    --surface-2: #EEF0F7;
+    --surface-3: #E3E6F0;
+    --text: #111318;
+    --muted: #545A66;
+    --outline: #5B606B;
+    --divider: #D5D9E3;
+    --connected: #146C2E;
+    --connected-container: #D3F1DC;
+    --warning: #8F4E00;
+    --warning-container: #FFE2BF;
+    --error: #B3261E;
+    --error-container: #FFDAD6;
+    --scrim: rgba(10, 12, 18, .55);
+
+    --session-bg: #0F1115;
+    --session-surface: #1B1D23;
+    --session-surface-2: #262A33;
+    --session-text: #F1F2F6;
+    --session-muted: #B4BAC7;
+    --session-accent: #B4BAFF;
+    --session-teal: #4DB6AC;
+    --session-warning: #FFD54F;
+    --session-on-warning: #1B1B1F;
+    --session-error: #FFB4AB;
+    --session-on-error: #690005;
+
+    /* spacing: 4px scale */
+    --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+    --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-12: 48px;
+    /* radii: two steps + pill */
+    --r-s: 10px; --r-l: 20px; --r-full: 999px;
+    /* type: platform-native faces on a 6-step scale */
+    --font-text: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --t-1: 11px; --t-2: 12px; --t-3: 14px; --t-4: 16px; --t-5: 20px; --t-6: 24px;
+    /* elevation: two levels */
+    --elev-1: 0 1px 2px rgba(17, 19, 24, .14), 0 1px 3px rgba(17, 19, 24, .08);
+    --elev-2: 0 6px 16px rgba(17, 19, 24, .18), 0 2px 4px rgba(17, 19, 24, .10);
+    /* interactive target: 48 dp per DV-07 CP-9 */
+    --touch: 48px;
+    --dur: 180ms;
+    --ease: cubic-bezier(.2, 0, 0, 1);
+  }
+  :root[data-theme="dark"], .t-dark {
+    --primary: #B4BAFF;
+    --on-primary: #0B1A66;
+    --primary-container: #2A3796;
+    --on-primary-container: #DEE0FF;
+    --secondary: #4DB6AC;
+    --on-secondary: #003731;
+    --secondary-container: #00504A;
+    --on-secondary-container: #B2DFDB;
+    --bg: #111318;
+    --surface: #1F232C;
+    --surface-2: #292E38;
+    --surface-3: #343A46;
+    --text: #E6E8EF;
+    --muted: #A9AFBD;
+    --outline: #8E95A5;
+    --divider: #363C48;
+    --connected: #6DD58C;
+    --connected-container: #1E3F2A;
+    --warning: #FFB74D;
+    --warning-container: #4A3312;
+    --error: #FFB4AB;
+    --error-container: #5C1A16;
+    --scrim: rgba(0, 0, 0, .68);
+    --elev-1: 0 1px 2px rgba(0, 0, 0, .5);
+    --elev-2: 0 6px 16px rgba(0, 0, 0, .55);
+  }
+
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--font-text); font-size: var(--t-3); line-height: 1.5;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  }
+  h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
+  h1 { font-size: var(--t-6); line-height: 1.25; }
+  h2 { font-size: var(--t-5); line-height: 1.3; }
+  h3 { font-size: var(--t-4); }
+  p { margin: 0; }
+  small { font-size: var(--t-2); color: var(--muted); font-weight: 400; }
+  :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- Page chrome ---------- */
+  .page { max-width: 1240px; width: 100%; margin: 0 auto; padding: var(--sp-6) var(--sp-4) var(--sp-12); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
+  .page > * { min-width: 0; max-width: 100%; }
+  @media (max-width: 400px) {
+    .page { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  }
+  .masthead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
+  .masthead p { max-width: 62ch; color: var(--muted); margin-top: var(--sp-2); }
+  .eyebrow { font-size: var(--t-1); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--secondary); }
+  .theme-btn {
+    display: inline-flex; align-items: center; gap: var(--sp-2);
+    min-height: var(--touch); padding: 0 var(--sp-4);
+    border-radius: var(--r-full); border: 1px solid var(--outline);
+    background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+    box-shadow: var(--elev-1); transition: transform var(--dur) var(--ease), background var(--dur) var(--ease);
+  }
+  .theme-btn:hover { background: var(--surface-2); }
+  .theme-btn:active { transform: scale(.97); }
+
+  .section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); min-width: 0; }
+  .section > * { min-width: 0; max-width: 100%; }
+  .section-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .section-head p { color: var(--muted); max-width: 70ch; }
+  .grid { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-items: start; min-width: 0; }
+  .grid > * { min-width: 0; max-width: 100%; }
+  figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); justify-items: center; min-width: 0; max-width: 100%; }
+  figure > * { min-width: 0; max-width: 100%; }
+  figure.span-all { grid-column: 1 / -1; justify-items: stretch; }
+  figcaption { font-size: var(--t-3); font-weight: 600; text-align: left; width: 100%; max-width: 420px; }
+  figure.span-all figcaption { max-width: none; }
+  figcaption small { display: block; margin-top: 2px; }
+
+  /* ---------- Shared components ---------- */
+  .icon { width: 22px; height: 22px; flex: none; }
+  .icon-sm { width: 18px; height: 18px; flex: none; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+    min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-5);
+    border-radius: var(--r-full); border: 1px solid transparent;
+    font: inherit; font-weight: 600; font-size: var(--t-3); cursor: pointer;
+    transition: background var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); }
+  .btn.primary:hover { background: color-mix(in srgb, var(--primary) 88%, var(--text)); }
+  .btn.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .btn.tonal:hover { background: color-mix(in srgb, var(--secondary-container) 86%, var(--secondary)); }
+  .btn.outline { background: transparent; color: var(--primary); border-color: var(--outline); }
+  .btn.outline:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+  .btn.danger { background: var(--error); color: var(--surface); }
+  .btn.danger-outline { background: transparent; color: var(--error); border-color: var(--error); }
+  .btn.danger-outline:hover { background: color-mix(in srgb, var(--error) 12%, transparent); }
+  .btn.block { width: 100%; }
+  .icon-btn {
+    display: inline-grid; place-items: center;
+    width: var(--touch); height: var(--touch); min-width: var(--touch); min-height: var(--touch);
+    flex: 0 0 var(--touch); box-sizing: border-box;
+    border-radius: var(--r-full); border: 0; background: transparent; color: inherit; cursor: pointer;
+    transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .icon-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  .icon-btn:active { transform: scale(.94); }
+  .icon-btn[aria-pressed="true"] { background: var(--primary-container); color: var(--on-primary-container); }
+  .chip {
+    display: inline-flex; align-items: center; gap: var(--sp-1);
+    min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-4);
+    border-radius: var(--r-full); border: 1px solid var(--divider);
+    background: var(--surface); color: var(--text); font: inherit; font-weight: 600; font-size: var(--t-2);
+    cursor: pointer; transition: background var(--dur) var(--ease);
+  }
+  .chip:hover { background: var(--surface-2); }
+  .field { display: grid; gap: var(--sp-1); }
+  .field label { font-size: var(--t-2); font-weight: 600; color: var(--muted); }
+  .field input, .field select {
+    width: 100%; min-height: var(--touch); padding: 0 var(--sp-3);
+    border-radius: var(--r-s); border: 1px solid var(--outline);
+    background: var(--surface); color: var(--text); font: inherit; font-size: var(--t-3);
+    transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  }
+  .field input:hover { border-color: var(--primary); }
+  .field input:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+  .field input[aria-invalid="true"] { border-color: var(--error); }
+  .hint { font-size: var(--t-2); color: var(--muted); }
+  .hint.error { color: var(--error); display: flex; gap: var(--sp-1); align-items: center; font-weight: 600; }
+  .badge {
+    display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1);
+    padding: 2px var(--sp-2); border-radius: var(--r-full);
+    font-size: var(--t-1); font-weight: 700; letter-spacing: .02em;
+    max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere;
+  }
+  .badge.ok { background: var(--connected-container); color: var(--connected); }
+  .badge.warn { background: var(--warning-container); color: var(--warning); }
+  .badge.err { background: var(--error-container); color: var(--error); }
+  .badge.neutral { background: var(--surface-2); color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--font-mono); font-size: var(--t-2); }
+
+  /* ---------- Device frames ---------- */
+  .phone {
+    width: min(340px, 100%); border-radius: 32px; padding: 10px;
+    background: var(--surface); border: 1px solid var(--divider); box-shadow: var(--elev-2);
+  }
+  .phone.t-dark { background: var(--surface); }
+  .screen {
+    border-radius: 24px; overflow: hidden; background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; min-height: 640px; position: relative;
+    container-type: inline-size; container-name: screen;
+  }
+  .statusbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: var(--sp-2) var(--sp-4) 0; font-size: var(--t-2); font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .statusbar span:last-child { color: var(--muted); letter-spacing: .04em; font-size: var(--t-1); }
+
+  /* ---------- Connection dashboard ---------- */
+  .appbar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-4); }
+  .appbar h3 { flex: 1; font-size: var(--t-5); }
+  .dash-body { padding: 0 var(--sp-4) var(--sp-12); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); flex: 1; min-width: 0; }
+  .searchrow { display: flex; gap: var(--sp-2); align-items: center; min-width: 0; max-width: 100%; }
+  .searchrow > .icon-btn, .searchrow > .seg { flex: 0 0 auto; }
+  .search {
+    flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--sp-2);
+    min-height: var(--touch); padding: 0 var(--sp-3);
+    border-radius: var(--r-full); background: var(--surface-2); color: var(--muted);
+    border: 1px solid transparent;
+  }
+  .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+  .search:focus-within { border-color: var(--primary); background: var(--surface); }
+  .seg { display: inline-flex; padding: 2px; border-radius: var(--r-full); background: var(--surface-2); }
+  .seg button { min-width: var(--touch); min-height: var(--touch); border: 0; border-radius: var(--r-full); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--primary); box-shadow: var(--elev-1); }
+  .listhead { display: flex; align-items: center; justify-content: space-between; font-size: var(--t-2); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .listhead button { min-height: var(--touch); min-width: var(--touch); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--primary); font: inherit; font-size: var(--t-2); font-weight: 700; cursor: pointer; }
+  .conn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+  .conn {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center;
+    padding: var(--sp-3); border-radius: var(--r-l); min-width: 0;
+    background: var(--surface); border: 1px solid var(--divider); box-shadow: var(--elev-1);
+  }
+  .conn > .icon-btn { flex: none; }
+  .thumb {
+    width: 84px; height: 54px; border-radius: var(--r-s); position: relative; overflow: hidden;
+    background: linear-gradient(145deg, #3949AB 0%, #5C6BC0 48%, #00796B 100%);
+    flex: none;
+  }
+  .thumb::before { content: ""; position: absolute; inset: 8px 12px auto 12px; height: 22px; border-radius: 4px; background: rgba(255,255,255,.28); }
+  .thumb::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 8px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); }
+  .conn-main { min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .conn-name { display: flex; align-items: flex-start; gap: var(--sp-2); font-weight: 700; font-size: var(--t-4); line-height: 1.3; min-width: 0; max-width: 100%; }
+  .conn-name-text { flex: 1 1 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .conn-name .star-on, .conn-name .star-off { flex: none; margin-top: 3px; }
+  .star-off { color: var(--outline); }
+  .conn-meta { font-size: var(--t-2); color: var(--muted); min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; white-space: normal; text-overflow: clip; }
+  .conn-status { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--t-2); font-weight: 600; flex-wrap: wrap; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .conn-card .conn-name, .pane-list .conn-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  @container screen (max-width: 380px) {
+    .conn .thumb { width: 60px; height: 56px; }
+    .conn { gap: var(--sp-2); }
+    .conn-card .thumb { height: 64px; }
+  }
+  /* Narrow phone previews: tighter rail spacing below 300 px keeps the text column
+     wide enough for status badges and hostnames; nothing is hidden or shortened. */
+  @container screen (max-width: 300px) {
+    .dash-body { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+    .conn { padding: var(--sp-2); gap: var(--sp-2); row-gap: 4px; align-items: start; }
+    .conn > .thumb { grid-column: 1; grid-row: 1; width: 56px; height: 56px; }
+    /* Very narrow cards: the text column dissolves so metadata and status get their
+       own full-width rows while the name shares the top row with thumbnail and action. */
+    .conn > .conn-main { display: contents; }
+    .conn > .conn-main > .conn-name { grid-column: 2 / -1; grid-row: 1; align-self: center; }
+    .conn > .conn-main > .conn-meta,
+    .conn > .conn-main > .conn-status { grid-column: 1 / 3; min-width: 0; max-width: 100%; }
+    .conn > .icon-btn { grid-column: 3; grid-row: 2 / span 3; align-self: center; justify-self: end; }
+    .conn .badge, .conn-card .badge { padding: 2px var(--sp-1); }
+    .conn .badge .icon-sm, .conn-card .badge .icon-sm { display: none; }
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.on { background: var(--connected); box-shadow: 0 0 0 3px var(--connected-container); }
+  .star-on { color: var(--warning); fill: var(--warning); }
+  .fab {
+    position: absolute; right: var(--sp-4); bottom: var(--sp-4);
+    width: 60px; height: 60px; border-radius: var(--r-l); border: 0;
+    background: var(--primary); color: var(--on-primary); display: grid; place-items: center;
+    box-shadow: var(--elev-2); cursor: pointer; transition: transform var(--dur) var(--ease);
+  }
+  .fab:hover { transform: translateY(-1px); }
+  .fab:active { transform: scale(.96); }
+  .card-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+  .conn-card {
+    display: grid; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-l);
+    background: var(--surface); border: 1px solid var(--divider); box-shadow: var(--elev-1);
+  }
+  .conn-card .thumb { width: 100%; height: 78px; }
+  .conn-card .conn-name { font-size: var(--t-3); }
+  .conn-card .conn-meta { font-size: var(--t-1); }
+  .empty { text-align: center; padding: var(--sp-6) var(--sp-4); display: grid; gap: var(--sp-2); justify-items: center; color: var(--muted); }
+  .empty .icon { width: 40px; height: 40px; color: var(--outline); }
+
+  /* ---------- Profile editor ---------- */
+  .editor-body { padding: var(--sp-1) var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-4); flex: 1; align-content: start; }
+  .group { border: 1px solid var(--divider); border-radius: var(--r-l); background: var(--surface); overflow: hidden; }
+  .group-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); font-weight: 700; font-size: var(--t-3); color: var(--primary); }
+  .group-body { padding: 0 var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-3); }
+  details.group summary {
+    display: flex; align-items: center; gap: var(--sp-2); min-height: var(--touch);
+    padding: 0 var(--sp-4); font-weight: 600; cursor: pointer; list-style: none;
+  }
+  details.group summary::-webkit-details-marker { display: none; }
+  details.group summary .chev { margin-left: auto; transition: transform var(--dur) var(--ease); }
+  details.group[open] summary .chev { transform: rotate(90deg); }
+  details.group .group-body { padding-top: 0; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--touch); }
+  .switch-row span { display: grid; gap: 1px; }
+  .switch {
+    appearance: none; -webkit-appearance: none;
+    width: 60px; height: 48px; border-radius: 24px; background: transparent; border: 0; padding: 0;
+    position: relative; flex: none; cursor: pointer;
+  }
+  .switch::before {
+    content: ""; position: absolute; top: 50%; left: 4px; transform: translateY(-50%);
+    width: 52px; height: 32px; border-radius: var(--r-full);
+    background: var(--surface-3); border: 2px solid var(--outline); transition: background var(--dur) var(--ease);
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 50%; left: 8px; transform: translateY(-50%);
+    width: 20px; height: 20px; border-radius: 50%; background: var(--outline);
+    transition: transform var(--dur) var(--ease), background var(--dur) var(--ease);
+  }
+  .switch:hover::before { background: color-mix(in srgb, var(--outline) 60%, var(--surface-3)); }
+  .switch[aria-checked="true"]::before { background: var(--primary); border-color: var(--primary); }
+  .switch[aria-checked="true"]::after { transform: translate(20px, -50%); background: var(--on-primary); }
+  .btn-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--sp-2); }
+
+  /* ---------- Live session (dark by design) ---------- */
+  .session {
+    border-radius: 24px; overflow: hidden; background: var(--session-bg); color: var(--session-text);
+    display: flex; flex-direction: column; position: relative;
+    --text: var(--session-text); --muted: var(--session-muted);
+  }
+  .remote {
+    position: relative; flex: 1; min-height: 560px; min-width: 0;
+    background:
+      radial-gradient(120% 90% at 15% 0%, #3D4BA8 0%, transparent 55%),
+      linear-gradient(160deg, #1C2030 0%, #0E1016 70%);
+    display: grid; place-items: center; padding: var(--sp-3);
+    container-type: inline-size; container-name: remote;
+  }
+  .remote-window {
+    width: 100%; border-radius: var(--r-s); background: #F2F3F8; color: #111318;
+    box-shadow: 0 12px 32px rgba(0,0,0,.55); overflow: hidden; font-size: 10px;
+  }
+  .rw-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #E3E6F0; border-bottom: 1px solid #C9CEDC; font-weight: 600; }
+  .rw-dot { width: 8px; height: 8px; border-radius: 50%; background: #B3261E; }
+  .rw-body { display: grid; grid-template-columns: 44px 1fr; min-height: 190px; }
+  .rw-side { background: #3949AB; display: grid; align-content: start; gap: 8px; padding: 8px 10px; }
+  .rw-side i { display: block; height: 8px; border-radius: 4px; background: rgba(255,255,255,.45); }
+  .rw-main { padding: 10px; display: grid; gap: 8px; align-content: start; }
+  .rw-title { height: 12px; width: 55%; border-radius: 4px; background: #3949AB; }
+  .rw-line { height: 7px; border-radius: 4px; background: #D5D9E3; }
+  .rw-line.short { width: 68%; }
+  .rw-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .rw-tile { height: 46px; border-radius: 6px; background: #DEE0FF; border: 1px solid #C3C8F5; }
+  .rw-tile.b { background: #B2DFDB; border-color: #8DCFC8; }
+  .session-top {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2);
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: var(--sp-2);
+    min-height: 36px; padding: 0 var(--sp-3); border-radius: var(--r-full);
+    background: rgba(27, 29, 35, .86); border: 1px solid rgba(255,255,255,.14);
+    color: var(--session-text); font-size: var(--t-2); font-weight: 600;
+    backdrop-filter: blur(8px);
+  }
+  .pill .dot { background: #6DD58C; box-shadow: none; }
+  .pill.secure .icon-sm { color: var(--session-teal); }
+  .s-icon-btn {
+    width: var(--touch); height: var(--touch); min-width: var(--touch); min-height: var(--touch);
+    flex: 0 0 var(--touch); padding: 0; border-radius: var(--r-full); border: 0;
+    display: grid; place-items: center; background: rgba(27, 29, 35, .86); color: var(--session-text);
+    border: 1px solid rgba(255,255,255,.14); cursor: pointer;
+  }
+  .s-icon-btn:hover { background: rgba(52, 58, 70, .95); }
+  .s-icon-btn:focus-visible { outline-color: var(--session-accent); }
+  .mods { position: absolute; left: 10px; right: 10px; bottom: 84px; display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+  .mod {
+    min-width: var(--touch); min-height: var(--touch); padding: 0 var(--sp-3);
+    border-radius: var(--r-full); border: 1px solid rgba(255,255,255,.18);
+    background: rgba(27, 29, 35, .86); color: var(--session-muted);
+    font: inherit; font-size: var(--t-2); font-weight: 700; cursor: pointer;
+  }
+  .mod[aria-pressed="true"] { background: var(--session-warning); color: var(--session-on-warning); border-color: var(--session-warning); }
+  /* ---------- Toolbar geometry (authoritative, border-box) ----------
+     Buttons: 6 × 48 px = 288 px; gaps 6 × 2 px = 12 px; divider 1 px + 2 × 2 px margin = 5 px;
+     padding 2 × 4 px = 8 px; border 2 × 1 px = 2 px.
+     Full toolbar outer width = 288 + 12 + 5 + 8 + 2 = 315 px.
+     Compact toolbar (5 buttons, no divider) = 240 + 8 gaps + 8 padding + 2 border = 258 px.
+     Inside .remote-bottom the toolbar's max-width is 100% of that sizing container, whose
+     content box equals the .remote content box (query container content width), so it fits when
+     content width >= toolbar width:
+       full:    content >= 315 px
+       compact: content 258-314 px
+       below 258 px: compact wraps to centred rows. */
+  .toolbar-float {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px;
+    display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; padding: 4px;
+    border-radius: var(--r-full); background: rgba(27, 29, 35, .94);
+    border: 1px solid rgba(255,255,255,.14); box-shadow: var(--elev-2);
+    max-width: calc(100% - 8px); width: max-content;
+  }
+  .toolbar-float .s-icon-btn { background: transparent; border-color: transparent; }
+  .toolbar-float .s-icon-btn:hover { background: rgba(255,255,255,.10); }
+  .toolbar-float .s-icon-btn[aria-pressed="true"] { background: var(--session-accent); color: #0B1A66; }
+  .toolbar-float .s-icon-btn.danger { color: var(--session-error); }
+  .toolbar-divider { width: 1px; height: 24px; background: rgba(255,255,255,.16); margin: 0 2px; flex: none; }
+  /* Container-aware toolbar, measured on the .remote content box, which is also the
+     available width of the .remote-bottom sizing container (its 12 px side padding
+     mirrors .remote's own padding, so its content box equals the query container's
+     content box and the toolbar's max-width: 100% resolves to that exact width):
+     - 315 px and wider: full six-control toolbar (intrinsic 315 px wide).
+     - 258-314 px: compact five-control toolbar (intrinsic 258 px wide); fullscreen moves to the overflow menu.
+     - Below 258 px: the five 48 px controls cannot fit on one row, so the compact toolbar wraps
+       to centred rows instead of shrinking, clipping or dropping controls. */
+  @container remote (max-width: 314px) {
+    .toolbar-float .toolbar-full, .toolbar-float .toolbar-divider { display: none; }
+  }
+  @container remote (width < 258px) {
+    .toolbar-float, .landscape-toolbar {
+      flex-wrap: wrap; justify-content: center; row-gap: 2px;
+      width: auto; max-width: 100%; border-radius: 24px;
+    }
+  }
+  .toolbar-float.toolbar-compact .toolbar-full,
+  .toolbar-float.toolbar-compact .toolbar-divider { display: none; }
+  .toolbar-demo { width: 100%; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; overflow-x: auto; padding-bottom: 4px; }
+  /* Standalone demonstration toolbars keep their intrinsic width and scroll locally
+     inside .toolbar-demo instead of shrinking below their 48 px targets. */
+  .toolbar-demo .toolbar-float { max-width: none; width: max-content; position: static; transform: none; }
+  /* Shared bottom stack for modifiers + floating toolbar: the toolbar height can grow
+     (two-row wrap), so modifiers are laid out in flow above it and can never overlap. */
+  /* Sizing container: absolute against .remote's padding box, then inset by the same
+     12 px .remote padding, so its content width == .remote's content width (the
+     @container remote query width). Children therefore get exactly that available width. */
+  .remote-bottom {
+    position: absolute; left: 0; right: 0; bottom: 12px; z-index: 4;
+    display: flex; flex-direction: column; align-items: center; gap: var(--sp-2);
+    padding: 0 var(--sp-3); pointer-events: none;
+  }
+  .remote-bottom > * { pointer-events: auto; }
+  .remote-bottom .mods { position: static; left: auto; right: auto; bottom: auto; justify-content: center; max-width: 100%; }
+  .remote-bottom .toolbar-float { position: static; left: auto; bottom: auto; transform: none; max-width: 100%; }
+
+  /* ---------- Toolbar & keyboard detail strips ---------- */
+  .panel {
+    border-radius: var(--r-l); border: 1px solid var(--divider); background: var(--surface);
+    padding: var(--sp-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4);
+    box-shadow: var(--elev-1); min-width: 0; max-width: 100%;
+  }
+  .panel.dark-panel { background: var(--session-bg); color: var(--session-text); border-color: #2E3340; --muted: var(--session-muted); --divider: #2E3340; --surface-2: var(--session-surface-2); }
+  .panel h3 { font-size: var(--t-4); }
+  .panel-row { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: center; }
+  .panel-row > * { min-width: 0; max-width: 100%; }
+  .state-label { font-size: var(--t-1); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .state { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); justify-items: start; min-width: 0; max-width: 100%; }
+  .state .toolbar-float { position: static; transform: none; }
+  .menu {
+    width: min(260px, 100%); border-radius: var(--r-s); background: var(--session-surface);
+    border: 1px solid #343A46; padding: var(--sp-1); display: grid; gap: 2px; box-shadow: var(--elev-2);
+  }
+  .menu button {
+    display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--touch);
+    padding: 0 var(--sp-3); border: 0; border-radius: var(--r-s); background: transparent;
+    color: var(--session-text); font: inherit; font-size: var(--t-3); text-align: left; cursor: pointer;
+  }
+  .menu button:hover { background: var(--session-surface-2); }
+  .menu button.danger { color: var(--session-error); }
+  .menu hr { border: 0; border-top: 1px solid #343A46; margin: var(--sp-1) 0; }
+
+  .kbd-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; max-width: 100%; }
+  .kbd {
+    border-radius: var(--r-l); background: var(--session-surface); border: 1px solid #303644;
+    padding: var(--sp-3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); color: var(--session-text);
+    min-width: 0; max-width: 100%;
+  }
+  /* Keys never shrink below 48 x 48. Rows scroll horizontally inside the keyboard panel,
+     so a wide row (for example the 12-key function row) never widens the page. */
+  .kbd-row {
+    display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; max-width: 100%;
+    overflow-x: auto; overflow-y: hidden; padding: 2px 2px 6px;
+    scrollbar-width: thin; overscroll-behavior-x: contain;
+  }
+  .key {
+    flex: 1 0 48px; min-width: 48px; min-height: 48px; padding: 0 6px; white-space: nowrap;
+    border-radius: var(--r-s); border: 1px solid #3A4150; background: var(--session-surface-2);
+    color: var(--session-text); font: inherit; font-size: var(--t-2); font-weight: 600;
+    display: grid; place-items: center; cursor: pointer;
+    transition: background var(--dur) var(--ease), transform 90ms var(--ease);
+  }
+  .key:hover { background: #333947; }
+  .key:active { transform: scale(.96); }
+  .key:focus-visible { outline: 3px solid var(--session-accent); outline-offset: 2px; }
+  .key.mod { flex: 1.25 0 48px; }
+  .key.wide { flex: 1.6 0 48px; }
+  .key[aria-pressed="true"] { background: var(--session-warning); color: var(--session-on-warning); border-color: var(--session-warning); box-shadow: inset 0 0 0 2px rgba(0,0,0,.18); }
+  .key.accent { color: var(--session-accent); }
+  .kbd-hint { font-size: var(--t-1); color: var(--session-muted); display: flex; align-items: center; gap: var(--sp-1); }
+  .kbd-handle { width: 40px; height: 4px; border-radius: 2px; background: #4A5162; margin: 0 auto var(--sp-1); }
+  .kbd-collapsed {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+    padding: 0 var(--sp-2) 0 var(--sp-4); border-radius: var(--r-full);
+    background: rgba(27, 29, 35, .94); color: var(--session-text); border: 1px solid rgba(255,255,255,.14);
+    min-height: 56px; max-width: 380px;
+  }
+  .kbd-collapsed .s-icon-btn { background: transparent; border-color: transparent; }
+
+  /* ---------- Dialog & certificate ---------- */
+  .dialog-stage {
+    border-radius: 24px; padding: var(--sp-4); min-height: 420px;
+    background: linear-gradient(160deg, #1C2030 0%, #0E1016 70%);
+    display: grid; place-items: center;
+  }
+  .dialog {
+    width: min(300px, 100%); border-radius: 24px; background: var(--surface); color: var(--text);
+    padding: var(--sp-5); display: grid; gap: var(--sp-3); box-shadow: var(--elev-2);
+  }
+  .dialog .icon-wrap { width: 44px; height: 44px; border-radius: var(--r-s); display: grid; place-items: center; }
+  .icon-wrap.lock { background: var(--primary-container); color: var(--on-primary-container); }
+  .icon-wrap.warn { background: var(--warning-container); color: var(--warning); }
+  .dialog h3 { font-size: var(--t-5); }
+  .dialog p { color: var(--muted); font-size: var(--t-3); }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 52px; }
+  .pw-wrap button { position: absolute; right: 2px; top: 0; color: var(--muted); }
+  .checkrow { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--touch); font-size: var(--t-3); }
+  .checkrow input { width: 22px; height: 22px; accent-color: var(--primary); }
+  .cert {
+    width: min(340px, 100%); border-radius: 24px; background: var(--surface); color: var(--text);
+    padding: var(--sp-5); display: grid; gap: var(--sp-4); box-shadow: var(--elev-2);
+  }
+  .fp-block { border-radius: var(--r-s); background: var(--surface-2); padding: var(--sp-3); display: grid; gap: var(--sp-2); min-width: 0; border: 1px solid transparent; }
+  .fp-block.previous { background: var(--surface-2); border-color: var(--divider); }
+  .fp-block.current {
+    background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+    border-color: color-mix(in srgb, var(--primary) 55%, var(--divider));
+  }
+  .fp-block.current .fp-head span { color: var(--primary); }
+  .fp-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-1); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; }
+  .fp-tag.now { background: var(--primary-container); color: var(--on-primary-container); }
+  .fp-tag.prev { background: var(--surface-3); color: var(--muted); }
+  .fp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+  .fp-head span { font-size: var(--t-2); font-weight: 700; color: var(--muted); }
+  .fp-head button { min-height: var(--touch); min-width: var(--touch); border: 0; border-radius: var(--r-s); background: transparent; color: var(--primary); display: inline-flex; align-items: center; gap: var(--sp-1); font: inherit; font-size: var(--t-2); font-weight: 700; cursor: pointer; padding: 0 var(--sp-2); }
+  .fp-head button:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+  .fingerprint {
+    font-family: var(--font-mono); font-size: var(--t-2); line-height: 1.7; font-variant-numeric: tabular-nums;
+    display: grid; gap: 2px; min-width: 0; max-width: 100%;
+    white-space: normal; text-overflow: clip;
+  }
+  .fingerprint span { display: block; white-space: nowrap; text-overflow: clip; }
+  .fingerprint.old { color: var(--muted); text-decoration: none; }
+  .cert-meta { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); font-size: var(--t-2); }
+  .cert-meta dt { color: var(--muted); }
+  .cert-meta dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+  /* ---------- Tablet & landscape frames ---------- */
+  .tablet-stage { container-type: inline-size; container-name: tablet; width: 100%; min-width: 0; }
+  .tablet {
+    border-radius: 28px; padding: 12px; background: var(--surface); border: 1px solid var(--divider);
+    box-shadow: var(--elev-2); width: 100%; max-width: 980px; margin: 0 auto;
+  }
+  .tablet-screen { border-radius: 20px; overflow: hidden; background: var(--bg); color: var(--text); display: grid; grid-template-columns: minmax(180px, 300px) minmax(0, 1fr); min-height: 500px; }
+  /* Breakpoint, measured on the .tablet-stage content box:
+     below 760 px (0–759.98 px) the preview is a compact single-pane layout;
+     760 px and above it is the expanded two-pane layout. The same boundary is asserted by validate-v2.1.html. */
+  @container tablet (max-width: 759.98px) {
+    .tablet { padding: 8px; border-radius: 20px; }
+    .tablet-screen { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .pane-list { border-right: 0; border-bottom: 1px solid var(--divider); }
+    .pane-detail { padding: var(--sp-4); }
+  }
+  .tablet-note { margin-top: var(--sp-2); font-size: var(--t-1); color: var(--muted); display: none; }
+  @container tablet (max-width: 759.98px) {
+    .tablet-note { display: block; }
+  }
+  .pane-list { border-right: 1px solid var(--divider); padding: var(--sp-3); display: grid; gap: var(--sp-3); align-content: start; background: var(--surface); min-width: 0; }
+  .pane-list .conn { box-shadow: none; padding: var(--sp-2); grid-template-columns: minmax(0, 1fr) auto; }
+  .pane-list .conn .thumb { display: none; }
+  .pane-list .conn.selected { border-color: var(--primary); background: var(--primary-container); color: var(--on-primary-container); }
+  .pane-list .conn.selected .conn-meta { color: inherit; opacity: .85; }
+  .pane-detail { padding: var(--sp-5); display: grid; gap: var(--sp-4); align-content: start; min-width: 0; }
+  .preview-lg {
+    width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-l); position: relative; overflow: hidden;
+    background:
+      radial-gradient(80% 90% at 20% 10%, #5C6BC0 0%, transparent 60%),
+      linear-gradient(145deg, #3949AB 0%, #26327C 55%, #00796B 100%);
+    box-shadow: var(--elev-1);
+  }
+  .preview-lg .win {
+    position: absolute; inset: 16% 14% auto 14%; height: 54%; border-radius: var(--r-s);
+    background: #F2F3F8; box-shadow: 0 10px 24px rgba(0,0,0,.35); overflow: hidden; display: grid; grid-template-rows: 14px 1fr;
+  }
+  .preview-lg .win i { background: #C9CEDC; display: block; }
+  .preview-lg .win b { display: block; margin: 10px; border-radius: 4px; background: linear-gradient(90deg, #DEE0FF 0 45%, transparent 45% 52%, #B2DFDB 52% 100%); }
+  .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-3); }
+  .kv { padding: var(--sp-3); border-radius: var(--r-s); background: var(--surface); border: 1px solid var(--divider); display: grid; gap: 2px; }
+  .kv dt { font-size: var(--t-1); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .kv dd { margin: 0; font-weight: 600; font-size: var(--t-3); overflow-wrap: anywhere; }
+  .landscape { width: 100%; max-width: 980px; margin: 0 auto; border-radius: 28px; padding: 10px; background: #1B1D23; border: 1px solid #2E3340; box-shadow: var(--elev-2); }
+  .landscape-screen { border-radius: 20px; overflow: hidden; min-height: 380px; }
+  .landscape .remote { min-height: 380px; }
+  .landscape .remote-window { max-width: 520px; margin: 0 auto; }
+  .landscape .mods { bottom: auto; top: 60px; left: auto; right: 10px; flex-direction: column; align-items: flex-end; }
+  .landscape-toolbar {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px;
+    display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; padding: 4px;
+    border-radius: var(--r-full); background: rgba(27, 29, 35, .94);
+    border: 1px solid rgba(255,255,255,.14); box-shadow: var(--elev-2);
+    max-width: calc(100% - 8px); width: max-content;
+  }
+  .landscape-toolbar .s-icon-btn { background: transparent; border-color: transparent; }
+  .landscape-toolbar .s-icon-btn[aria-pressed="true"] { background: var(--session-warning); color: var(--session-on-warning); }
+  .landscape-toolbar .s-icon-btn.danger { color: var(--session-error); }
+  .landscape-toolbar .security-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); font-size: var(--t-2); font-weight: 600; color: var(--session-teal); min-height: var(--touch); white-space: nowrap; }
+  .landscape-toolbar .toolbar-divider { width: 1px; height: 24px; background: rgba(255,255,255,.16); margin: 0 2px; flex: none; }
+  @container remote (max-width: 460px) {
+    .landscape-toolbar .security-chip, .landscape-toolbar .toolbar-divider { display: none; }
+  }
+
+  /* ---------- Tokens showcase ---------- */
+  .swatches { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+  .swatch { border-radius: var(--r-s); border: 1px solid var(--divider); overflow: hidden; background: var(--surface); }
+  .swatch .chip-color { height: 44px; display: flex; align-items: flex-end; justify-content: flex-end; padding: var(--sp-1) var(--sp-2); font-size: var(--t-1); font-weight: 700; }
+  .swatch .meta { padding: var(--sp-2); font-size: var(--t-2); display: grid; gap: 1px; }
+  .swatch .meta strong { font-size: var(--t-2); }
+  .swatch .meta span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .type-row { display: grid; gap: var(--sp-2); }
+  .type-row div { display: flex; align-items: baseline; gap: var(--sp-4); flex-wrap: wrap; }
+  .type-row small { font-family: var(--font-mono); }
+
+  .footnote { border-top: 1px solid var(--divider); padding-top: var(--sp-4); color: var(--muted); font-size: var(--t-2); display: grid; gap: var(--sp-1); }
+
+  /* ---------- Interactive prototype (synthetic data, browser only) ---------- */
+  [hidden] { display: none !important; }
+  .demo-grid { display: grid; gap: var(--sp-5); grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); align-items: start; }
+  .demo-card { border: 1px solid var(--divider); border-radius: var(--r-l); background: var(--surface); padding: var(--sp-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; max-width: 100%; }
+  .demo-card > * { min-width: 0; max-width: 100%; }
+  .demo-card > h3 { font-size: var(--t-4); }
+  .demo-controls { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; min-width: 0; }
+  .demo-slider { display: grid; gap: 2px; font-size: var(--t-2); font-weight: 600; color: var(--muted); width: 100%; }
+  .demo-slider input[type="range"] { width: 100%; min-height: 48px; accent-color: var(--primary); }
+  .demo-phone { width: min(340px, 100%); margin: 0 auto; }
+  .demo-phone .screen { min-height: 0; }
+  .demo-phone .fab { display: none; }
+  .demo-session-shell { --demo-w: 320px; width: var(--demo-w, 320px); max-width: 100%; margin: 0 auto; }
+  .demo-session-shell .remote { min-height: 420px; }
+  .demo-session-shell .session { min-height: 0; }
+  .demo-session-shell .remote-bottom { bottom: 10px; }
+  .demo-session-shell .toolbar-float { bottom: auto; }
+  .demo-menu { position: absolute; right: 10px; top: 60px; bottom: auto; z-index: 6; }
+  .demo-status { font-size: var(--t-2); color: var(--muted); min-height: 1.4em; }
+  .demo-banner { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 4px 10px; border-radius: var(--r-full); background: var(--primary-container); color: var(--on-primary-container); font-size: var(--t-1); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; width: fit-content; }
+  .demo-empty { border: 1px dashed var(--outline); border-radius: var(--r-l); padding: var(--sp-5) var(--sp-4); text-align: center; color: var(--muted); display: grid; gap: var(--sp-2); justify-items: center; }
+  .demo-empty .btn { margin-top: var(--sp-1); }
+  .demo-dialog-wrap { min-height: 0; padding: var(--sp-4) 0; }
+  .conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr)); gap: var(--sp-3); list-style: none; margin: 0; padding: 0; }
+  .conn-grid .conn-card { min-width: 0; }
+  .conn-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .conn-card .conn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; min-width: 0; }
+  .conn-card .conn-head .conn-name { flex: 1; min-width: 0; }
+  .fav-btn, .conn-card .icon-btn { min-width: 48px; min-height: 48px; width: 48px; height: 48px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--r-full); background: transparent; color: var(--muted); cursor: pointer; }
+  .fav-btn:hover, .conn-card .icon-btn:hover { background: var(--surface-2); }
+  .fav-btn[aria-pressed="true"] { color: var(--warning); }
+  .fav-btn:focus-visible, .conn-card .icon-btn:focus-visible, .btn:focus-visible, .icon-btn:focus-visible, .s-icon-btn:focus-visible, .mod:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .demo-session-shell .kbd { margin: 0 var(--sp-3) var(--sp-3); }
+  .demo-dialog-stage { display: grid; place-items: center; padding: var(--sp-2) 0; }
+  .demo-dialog-stage .cert { width: min(340px, 100%); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-exit-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+    <symbol id="i-disconnect" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-chev-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-chev-d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L20 8l-4-4L4 16z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 15v5h-5M4 15v5h5M20 9V4h-5"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></symbol>
+  </defs>
+</svg>
+
+<main class="page">
+
+  <header class="masthead">
+    <div>
+      <div class="eyebrow">Drishti VNC · DV-07 CP-10 · V2.1 visual refinement</div>
+      <h1>Remote desktop, calm and trustworthy</h1>
+      <p>A refinement of the V2 direction (indigo/teal palette, typography, SVG icons and light/dark themes preserved): responsive container-aware floating toolbar, 48 px keyboard key minimums, compact connection cards, neutral previous-certificate block, contained tablet/landscape previews and an interactive browser demonstration using synthetic data. Standalone design reference only — no Android production code is changed by this file, and <span class="mono">mockups-v2.html</span> is kept unchanged for comparison.</p>
+    </div>
+    <button class="theme-btn" id="themeToggle" type="button" aria-pressed="false">
+      <svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>
+      <span id="themeLabel">Dark theme</span>
+    </button>
+  </header>
+
+  <!-- ===================== Design brief & tokens ===================== -->
+  <section class="section" aria-labelledby="tokens-h">
+    <div class="section-head">
+      <h2 id="tokens-h">Design tokens</h2>
+      <p>One accent (indigo) plus calm neutrals, teal as the secondary action colour, and semantic status colours. Every pair below meets WCAG AA (4.5:1 or better) in the measured theme; ratios are computed from the hex values.</p>
+    </div>
+    <div class="grid">
+      <figure class="span-all">
+        <figcaption>Light theme <small>Surface #FFFFFF on background #F7F8FC · measured contrast ratios</small></figcaption>
+        <div class="swatches">
+          <div class="swatch"><div class="chip-color" style="background:#3949AB;color:#FFFFFF">Aa 7.73:1</div><div class="meta"><strong>Primary</strong><span class="mono">#3949AB</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#00796B;color:#FFFFFF">Aa 5.32:1</div><div class="meta"><strong>Secondary</strong><span class="mono">#00796B</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#F7F8FC;color:#111318;border-bottom:1px solid #D5D9E3">Aa 17.51:1</div><div class="meta"><strong>Background / text</strong><span class="mono">#F7F8FC · #111318</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#146C2E;color:#FFFFFF">Aa 6.53:1</div><div class="meta"><strong>Connected</strong><span class="mono">#146C2E</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#8F4E00;color:#FFFFFF">Aa 6.45:1</div><div class="meta"><strong>Warning</strong><span class="mono">#8F4E00</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#B3261E;color:#FFFFFF">Aa 6.54:1</div><div class="meta"><strong>Error</strong><span class="mono">#B3261E</span></div></div>
+        </div>
+      </figure>
+      <figure class="span-all t-dark">
+        <figcaption>Dark theme <small>Surface #1F232C on background #111318 · measured contrast ratios</small></figcaption>
+        <div class="swatches">
+          <div class="swatch"><div class="chip-color" style="background:#B4BAFF;color:#0B1A66">Aa 8.43:1</div><div class="meta"><strong>Primary</strong><span class="mono">#B4BAFF</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#4DB6AC;color:#003731">Aa 5.41:1</div><div class="meta"><strong>Secondary</strong><span class="mono">#4DB6AC</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#111318;color:#E6E8EF;border-bottom:1px solid #363C48">Aa 15.18:1</div><div class="meta"><strong>Background / text</strong><span class="mono">#111318 · #E6E8EF</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#6DD58C;color:#111318">Aa 8.65:1</div><div class="meta"><strong>Connected</strong><span class="mono">#6DD58C</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#FFB74D;color:#1B1B1F">Aa 9.09:1</div><div class="meta"><strong>Warning</strong><span class="mono">#FFB74D</span></div></div>
+          <div class="swatch"><div class="chip-color" style="background:#FFB4AB;color:#690005">Aa 9.26:1</div><div class="meta"><strong>Error</strong><span class="mono">#FFB4AB</span></div></div>
+        </div>
+      </figure>
+    </div>
+    <div class="panel">
+      <h3>Type scale and touch rule</h3>
+      <div class="type-row">
+        <div><span style="font-size:24px;font-weight:700;letter-spacing:-.01em">24 · Screen title</span><small>--t-6</small></div>
+        <div><span style="font-size:20px;font-weight:600">20 · App bar / dialog title</span><small>--t-5</small></div>
+        <div><span style="font-size:16px;font-weight:700">16 · Connection name</span><small>--t-4</small></div>
+        <div><span style="font-size:14px">14 · Body copy at 1.5 line height, 60–75 characters per line</span><small>--t-3</small></div>
+        <div><span style="font-size:12px;color:var(--muted)">12 · Secondary metadata and hints</span><small>--t-2</small></div>
+        <div><span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">11 · Overline and badges</span><small>--t-1</small></div>
+      </div>
+      <p class="hint">Every interactive control in this prototype — buttons, chips, icon buttons, inputs, keyboard keys, FAB — uses <code class="mono">--touch: 48px</code> minimum width and height, matching the DV-07 CP-9 48 dp rule. Spacing follows a 4 px scale; radii are 10 px and 20 px (plus pill); elevation has two levels.</p>
+    </div>
+  </section>
+
+  <!-- ===================== 1. Connection dashboard ===================== -->
+  <section class="section" aria-labelledby="dash-h">
+    <div class="section-head">
+      <h2 id="dash-h">1. Connection dashboard</h2>
+      <p>Search and filter, a favorites strip, status indicators with last-connected time, list and grid views, and a floating add button. The grid view also shows the empty state when a search matches nothing.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>1a. Dashboard — list view, light <small>Search, filter, favorites, status, FAB</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <h3>Connections</h3>
+              <button class="icon-btn" type="button" aria-label="Edit connections"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+            </div>
+            <div class="dash-body">
+              <div class="searchrow">
+                <div class="search">
+                  <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                  <input type="search" placeholder="Search connections" aria-label="Search connections">
+                </div>
+                <button class="icon-btn" type="button" aria-label="Filter connections" style="background:var(--surface);border:1px solid var(--divider)"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg></button>
+                <div class="seg" role="group" aria-label="View mode">
+                  <button type="button" aria-pressed="true" aria-label="List view"><svg class="icon-sm" aria-hidden="true"><use href="#i-list"/></svg></button>
+                  <button type="button" aria-pressed="false" aria-label="Grid view"><svg class="icon-sm" aria-hidden="true"><use href="#i-grid"/></svg></button>
+                </div>
+              </div>
+
+              <div>
+                <div class="listhead"><span>Favorites</span><button type="button">Manage</button></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true"></span>
+                    <span class="conn-main">
+                      <span class="conn-name"><span class="conn-name-text">Office Workstation</span><svg class="icon-sm star-on" role="img" aria-label="Favorite"><use href="#i-star"/></svg></span>
+                      <span class="conn-meta num">192.168.1.20:5900 · TLS</span>
+                      <span class="conn-status" style="color:var(--connected)"><span class="dot on"></span>Connected · 3 clients</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Office Workstation"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div class="listhead"><span>All connections · 5</span></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#00796B,#26A69A 60%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name"><span class="conn-name-text">Design PC</span></span>
+                      <span class="conn-meta num">10.0.0.42:5901 · SSH tunnel</span>
+                      <span class="conn-meta">Last connected 2 hours ago</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Design PC"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#5C6BC0,#7986CB 55%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name"><span class="conn-name-text">Development Server</span></span>
+                      <span class="conn-meta num">dev.example.net:5900</span>
+                      <span class="conn-meta"><span class="badge warn"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Unencrypted</span></span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Development Server"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#455A64,#607D8B 55%,#37474F)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name"><span class="conn-name-text">Production Design Workstation 01</span></span>
+                      <span class="conn-meta num">10.20.4.18:5900 · TLS</span>
+                      <span class="conn-status"><span class="dot"></span>Last connected yesterday</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Production Design Workstation 01"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#3949AB,#5C6BC0 55%,#00796B)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name"><span class="conn-name-text">workstation.department.example.net:5901</span></span>
+                      <span class="conn-meta num">workstation.department.example.net:5901</span>
+                      <span class="conn-meta"><span class="badge warn"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Unencrypted</span></span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to workstation.department.example.net port 5901"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <button class="fab" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>1b. Dashboard — grid view and empty search <small>Grid cards with larger previews; empty state keeps a next step</small></figcaption>
+        <div style="display:grid;gap:20px;justify-items:center;width:100%">
+          <div class="phone">
+            <div class="screen" style="min-height:420px">
+              <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+              <div class="appbar">
+                <h3>Connections</h3>
+                <button class="icon-btn" type="button" aria-label="Edit connections"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+              </div>
+              <div class="dash-body">
+                <div class="searchrow">
+                  <div class="search">
+                    <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                    <input type="search" placeholder="Search connections" aria-label="Search connections">
+                  </div>
+                  <div class="seg" role="group" aria-label="View mode">
+                    <button type="button" aria-pressed="false" aria-label="List view"><svg class="icon-sm" aria-hidden="true"><use href="#i-list"/></svg></button>
+                    <button type="button" aria-pressed="true" aria-label="Grid view"><svg class="icon-sm" aria-hidden="true"><use href="#i-grid"/></svg></button>
+                  </div>
+                </div>
+                <ul class="card-grid">
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true"></span>
+                    <span class="conn-name">Office Workstation</span>
+                    <span class="conn-meta num">192.168.1.20</span>
+                    <span class="conn-status" style="color:var(--connected)"><span class="dot on"></span>Connected</span>
+                  </li>
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#00796B,#26A69A 60%,#3949AB)"></span>
+                    <span class="conn-name">Design PC</span>
+                    <span class="conn-meta num">10.0.0.42</span>
+                    <span class="conn-meta">2 hours ago</span>
+                  </li>
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#5C6BC0,#7986CB 55%,#3949AB)"></span>
+                    <span class="conn-name">Development Server</span>
+                    <span class="conn-meta"><span class="badge warn">Unencrypted</span></span>
+                  </li>
+                  <li class="conn-card">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#455A64,#607D8B 55%,#37474F)"></span>
+                    <span class="conn-name">Home Lab</span>
+                    <span class="conn-meta">Yesterday</span>
+                  </li>
+                </ul>
+              </div>
+              <button class="fab" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+            </div>
+          </div>
+          <div class="phone" style="width:min(300px,100%)">
+            <div class="screen" style="min-height:300px">
+              <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+              <div class="appbar"><h3 style="font-size:var(--t-4)">Search results</h3></div>
+              <div class="dash-body">
+                <div class="search">
+                  <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                  <input type="search" value="render-farm" aria-label="Search connections">
+                </div>
+                <div class="empty">
+                  <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                  <strong style="color:var(--text)">No connections match “render-farm”</strong>
+                  <span class="hint">Check the name or address, or add a new connection.</span>
+                  <button class="btn primary" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-add"/></svg>Add connection</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="span-all t-dark">
+        <figcaption>1c. Dashboard — dark theme <small>Same layout and hierarchy with dark semantic tokens</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <h3>Connections</h3>
+              <button class="icon-btn" type="button" aria-label="Edit connections"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+            </div>
+            <div class="dash-body">
+              <div class="searchrow">
+                <div class="search">
+                  <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                  <input type="search" placeholder="Search connections" aria-label="Search connections">
+                </div>
+                <button class="icon-btn" type="button" aria-label="Filter connections" style="background:var(--surface);border:1px solid var(--divider)"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg></button>
+              </div>
+              <div>
+                <div class="listhead"><span>Favorites</span><button type="button">Manage</button></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Office Workstation <svg class="icon-sm star-on" aria-label="Favorite"><use href="#i-star"/></svg></span>
+                      <span class="conn-meta num">192.168.1.20:5900 · TLS</span>
+                      <span class="conn-status" style="color:var(--connected)"><span class="dot on"></span>Connected · 3 clients</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Office Workstation"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <div class="listhead"><span>All connections · 3</span></div>
+                <ul class="conn-list">
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#00796B,#26A69A 60%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Design PC</span>
+                      <span class="conn-meta num">10.0.0.42:5901 · SSH tunnel</span>
+                      <span class="conn-meta">Last connected 2 hours ago</span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Design PC"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                  <li class="conn">
+                    <span class="thumb" aria-hidden="true" style="background:linear-gradient(145deg,#5C6BC0,#7986CB 55%,#3949AB)"></span>
+                    <span class="conn-main">
+                      <span class="conn-name">Development Server</span>
+                      <span class="conn-meta num">dev.example.net:5900</span>
+                      <span class="conn-meta"><span class="badge warn"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Unencrypted</span></span>
+                    </span>
+                    <button class="icon-btn" type="button" aria-label="Connect to Development Server"><svg class="icon" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <button class="fab" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 2. Profile editor ===================== -->
+  <section class="section" aria-labelledby="edit-h">
+    <div class="section-head">
+      <h2 id="edit-h">2. Profile editor</h2>
+      <p>Grouped configuration sections, progressive disclosure for SSH and advanced options, inline validation that keeps the typed values, and two visually distinct actions: Save (outline) and Save &amp; connect (filled primary).</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>2a. Profile editor — light <small>Inline port validation, Save vs Save &amp; connect</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <button class="icon-btn" type="button" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+              <h3>Edit connection</h3>
+              <button class="icon-btn" type="button" aria-label="More options"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+            </div>
+            <div class="editor-body">
+              <section class="group" aria-labelledby="g-server">
+                <div class="group-head" id="g-server"><svg class="icon-sm" aria-hidden="true"><use href="#i-server"/></svg>Server</div>
+                <div class="group-body">
+                  <div class="field">
+                    <label for="ed-name">Display name</label>
+                    <input id="ed-name" type="text" value="Office Workstation">
+                  </div>
+                  <div class="field">
+                    <label for="ed-host">Host address</label>
+                    <input id="ed-host" type="text" value="192.168.1.20" inputmode="url">
+                  </div>
+                  <div class="row2">
+                    <div class="field">
+                      <label for="ed-port">Port</label>
+                      <input id="ed-port" type="text" value="70000" inputmode="numeric" aria-invalid="true" aria-describedby="ed-port-err">
+                    </div>
+                    <div class="field">
+                      <label for="ed-display">Display</label>
+                      <input id="ed-display" type="text" value=":0">
+                    </div>
+                  </div>
+                  <p class="hint error" id="ed-port-err"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Port must be between 1 and 65535.</p>
+                </div>
+              </section>
+
+              <section class="group" aria-labelledby="g-auth">
+                <div class="group-head" id="g-auth"><svg class="icon-sm" aria-hidden="true"><use href="#i-lock"/></svg>Authentication</div>
+                <div class="group-body">
+                  <div class="field">
+                    <label for="ed-user">Username</label>
+                    <input id="ed-user" type="text" value="ketan" autocomplete="username">
+                  </div>
+                  <div class="field">
+                    <label for="ed-pass">Password</label>
+                    <input id="ed-pass" type="password" value="••••••••••••" autocomplete="current-password">
+                    <span class="hint">Stored in Android Keystore; never shown after saving.</span>
+                  </div>
+                </div>
+              </section>
+
+              <details class="group">
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>SSH tunnel <span class="badge neutral" style="margin-left:auto">On</span><svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="field"><label for="ed-ssh">SSH host</label><input id="ed-ssh" type="text" value="bastion.example.net"></div>
+                  <div class="row2">
+                    <div class="field"><label for="ed-sshport">SSH port</label><input id="ed-sshport" type="text" value="22" inputmode="numeric"></div>
+                    <div class="field"><label for="ed-sshuser">SSH user</label><input id="ed-sshuser" type="text" value="ketan"></div>
+                  </div>
+                </div>
+              </details>
+
+              <details class="group">
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-more"/></svg>Advanced options<svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="switch-row">
+                    <span><strong>View only</strong><span class="hint">Disable keyboard and pointer input</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="false" aria-label="View only"></button>
+                  </div>
+                  <div class="switch-row">
+                    <span><strong>Prefer TLS encryption</strong><span class="hint">Required for the security badge</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Prefer TLS encryption"></button>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div style="padding:12px 16px 16px;background:var(--surface);border-top:1px solid var(--divider)">
+              <div class="btn-row">
+                <button class="btn outline" type="button">Save</button>
+                <button class="btn primary" type="button" disabled title="Fix the port field to continue"><svg class="icon-sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Save &amp; connect</button>
+              </div>
+              <p class="hint" style="margin-top:8px">Save &amp; connect stays disabled until the port is valid.</p>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="t-dark">
+        <figcaption>2b. Profile editor — dark, expanded sections <small>SSH and Advanced disclosure open</small></figcaption>
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span>Wi-Fi · 78%</span></div>
+            <div class="appbar">
+              <button class="icon-btn" type="button" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+              <h3>Edit connection</h3>
+              <button class="icon-btn" type="button" aria-label="More options"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+            </div>
+            <div class="editor-body">
+              <section class="group">
+                <div class="group-head"><svg class="icon-sm" aria-hidden="true"><use href="#i-server"/></svg>Server</div>
+                <div class="group-body">
+                  <div class="field"><label for="ed2-name">Display name</label><input id="ed2-name" type="text" value="Office Workstation"></div>
+                  <div class="row2">
+                    <div class="field"><label for="ed2-host">Host</label><input id="ed2-host" type="text" value="192.168.1.20"></div>
+                    <div class="field"><label for="ed2-port">Port</label><input id="ed2-port" type="text" value="5900" inputmode="numeric"></div>
+                  </div>
+                </div>
+              </section>
+              <details class="group" open>
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>SSH tunnel<svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="field"><label for="ed2-ssh">SSH host</label><input id="ed2-ssh" type="text" value="bastion.example.net"></div>
+                  <div class="row2">
+                    <div class="field"><label for="ed2-sshport">SSH port</label><input id="ed2-sshport" type="text" value="22" inputmode="numeric"></div>
+                    <div class="field"><label for="ed2-sshuser">SSH user</label><input id="ed2-sshuser" type="text" value="ketan"></div>
+                  </div>
+                </div>
+              </details>
+              <details class="group" open>
+                <summary><svg class="icon-sm" aria-hidden="true"><use href="#i-more"/></svg>Advanced options<svg class="icon-sm chev" aria-hidden="true"><use href="#i-chev-r"/></svg></summary>
+                <div class="group-body">
+                  <div class="switch-row">
+                    <span><strong>View only</strong><span class="hint">Disable keyboard and pointer input</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="false" aria-label="View only"></button>
+                  </div>
+                  <div class="switch-row">
+                    <span><strong>Prefer TLS encryption</strong><span class="hint">Required for the security badge</span></span>
+                    <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Prefer TLS encryption"></button>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div style="padding:12px 16px 16px;background:var(--surface);border-top:1px solid var(--divider)">
+              <div class="btn-row">
+                <button class="btn outline" type="button">Save</button>
+                <button class="btn primary" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-chev-r"/></svg>Save &amp; connect</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 3. Live remote desktop ===================== -->
+  <section class="section" aria-labelledby="live-h">
+    <div class="section-head">
+      <h2 id="live-h">3. Live remote desktop session</h2>
+      <p>The remote framebuffer with a compact floating toolbar, a connection security indicator, clear active-modifier indicators, and a one-tap fullscreen exit. Session chrome is dark by design for contrast over remote content.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>3a. Live session — portrait <small>Security pill, exit-fullscreen button, active Ctrl modifier, floating toolbar</small></figcaption>
+        <div class="phone" style="background:#1B1D23;border-color:#2E3340">
+          <div class="session">
+            <div class="statusbar" style="color:var(--session-text);padding:8px 16px 0"><span>9:41</span><span style="color:var(--session-muted)">Wi-Fi · 78%</span></div>
+            <div class="remote" style="min-height:600px">
+              <div class="session-top">
+                <div style="display:grid;gap:6px;justify-items:start">
+                  <span class="pill"><span class="dot"></span>Office Workstation</span>
+                  <span class="pill secure"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS · 1920×1080</span>
+                </div>
+                <button class="s-icon-btn" type="button" aria-label="Exit fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-exit-full"/></svg></button>
+              </div>
+
+              <div class="remote-window" role="img" aria-label="Remote desktop showing a file browser window">
+                <div class="rw-bar"><span class="rw-dot"></span>Office Workstation — Files</div>
+                <div class="rw-body">
+                  <div class="rw-side"><i></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:55%"></i></div>
+                  <div class="rw-main">
+                    <div class="rw-title"></div>
+                    <div class="rw-line"></div>
+                    <div class="rw-line short"></div>
+                    <div class="rw-tiles"><div class="rw-tile"></div><div class="rw-tile b"></div><div class="rw-tile b"></div><div class="rw-tile"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="remote-bottom">
+                <div class="mods" aria-label="Active modifiers">
+                  <button class="mod" type="button" aria-pressed="true">Ctrl</button>
+                  <button class="mod" type="button" aria-pressed="false">Alt</button>
+                  <button class="mod" type="button" aria-pressed="false">Shift</button>
+                  <button class="mod" type="button" aria-pressed="false">Super</button>
+                </div>
+                <div class="toolbar-float" role="toolbar" aria-label="Session controls">
+                  <button class="s-icon-btn" type="button" aria-label="Show keyboard" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                  <button class="s-icon-btn toolbar-full" type="button" aria-label="Fullscreen" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-fullscreen"/></svg></button>
+                  <span class="toolbar-divider" aria-hidden="true"></span>
+                  <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                  <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>4. Floating session toolbar — states <small>Full six-control variant, compact five-control variant, keyboard open with Ctrl held, and overflow menu</small></figcaption>
+        <div class="panel dark-panel" style="width:100%">
+          <div class="panel-row">
+            <div class="state">
+              <span class="state-label">Full toolbar · container ≥ 315 px · six direct controls</span>
+              <div class="toolbar-demo">
+                <div class="toolbar-float" role="toolbar" aria-label="Session controls, full">
+                  <button class="s-icon-btn" type="button" aria-label="Show keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                  <button class="s-icon-btn toolbar-full" type="button" aria-label="Fullscreen" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-fullscreen"/></svg></button>
+                  <span class="toolbar-divider" aria-hidden="true"></span>
+                  <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                  <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <div class="state">
+              <span class="state-label">Compact toolbar · container 258–314 px · five direct controls</span>
+              <div class="toolbar-demo">
+                <div class="toolbar-float toolbar-compact" role="toolbar" aria-label="Session controls, compact">
+                  <button class="s-icon-btn" type="button" aria-label="Show keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                  <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+                </div>
+              </div>
+              <span class="kbd-hint">Fullscreen moves into the overflow menu; the top-right exit button stays visible.</span>
+            </div>
+            <div class="state">
+              <span class="state-label">Keyboard open + Ctrl held</span>
+              <div class="toolbar-demo">
+                <div class="toolbar-float toolbar-compact" role="toolbar" aria-label="Session controls with keyboard open">
+                  <button class="s-icon-btn" type="button" aria-label="Hide keyboard" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                  <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="mod" type="button" aria-pressed="true">Ctrl</button>
+                <button class="mod" type="button" aria-pressed="false">Alt</button>
+                <button class="mod" type="button" aria-pressed="false">Shift</button>
+              </div>
+            </div>
+          </div>
+          <div class="state">
+            <span class="state-label">Overflow menu · includes Exit fullscreen on compact layouts</span>
+            <div class="menu" role="menu" aria-label="More session controls">
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-exit-full"/></svg>Exit fullscreen</button>
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-keyboard"/></svg>Send Ctrl+Alt+Del</button>
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-clipboard"/></svg>Paste clipboard</button>
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-eye"/></svg>View only</button>
+              <button type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-scale"/></svg>Scale: fit to screen</button>
+              <hr>
+              <button class="danger" type="button" role="menuitem"><svg class="icon-sm" aria-hidden="true"><use href="#i-disconnect"/></svg>Disconnect</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 5. Extended keyboard ===================== -->
+  <section class="section" aria-labelledby="kbd-h">
+    <div class="section-head">
+      <h2 id="kbd-h">5. Extended keyboard</h2>
+      <p>Collapsible extended keyboard with 48-unit keys. Every key is at least 48 × 48 px and never shrinks; rows wider than the panel scroll horizontally inside the keyboard, never the page. Sticky modifiers stay visibly pressed across taps; the collapsed bar brings it back with one tap.</p>
+    </div>
+    <figure class="span-all">
+      <figcaption>5a. Extended keyboard — collapsed and expanded <small>48 × 48 px minimum keys, horizontal row scroll, pressed modifier state, visible focus ring</small></figcaption>
+      <div class="kbd-wrap">
+        <div class="kbd-collapsed" role="toolbar" aria-label="Extended keyboard collapsed">
+          <span style="font-size:var(--t-3);font-weight:600">Extended keyboard · off</span>
+          <button class="s-icon-btn" type="button" aria-label="Show extended keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+        </div>
+        <div class="kbd" role="toolbar" aria-label="Extended keyboard expanded">
+          <div class="kbd-handle" aria-hidden="true"></div>
+          <div class="kbd-row">
+            <button class="key mod" type="button" aria-pressed="false">Esc</button>
+            <button class="key mod" type="button" aria-pressed="true">Ctrl</button>
+            <button class="key mod" type="button" aria-pressed="false">Alt</button>
+            <button class="key mod" type="button" aria-pressed="false">Shift</button>
+            <button class="key mod" type="button" aria-pressed="false">Super</button>
+            <button class="key" type="button">Tab</button>
+            <button class="key accent" type="button">⌫</button>
+          </div>
+          <div class="kbd-row">
+            <button class="key" type="button">F1</button><button class="key" type="button">F2</button><button class="key" type="button">F3</button><button class="key" type="button">F4</button><button class="key" type="button">F5</button><button class="key" type="button">F6</button><button class="key" type="button">F7</button><button class="key" type="button">F8</button><button class="key" type="button">F9</button><button class="key" type="button">F10</button><button class="key" type="button">F11</button><button class="key" type="button">F12</button>
+          </div>
+          <div class="kbd-row">
+            <button class="key accent" type="button">Home</button>
+            <button class="key" type="button">↑</button>
+            <button class="key accent" type="button">End</button>
+            <button class="key" type="button">←</button>
+            <button class="key" type="button">↓</button>
+            <button class="key" type="button">→</button>
+            <button class="key accent" type="button">PgUp</button>
+            <button class="key accent" type="button">PgDn</button>
+            <button class="key accent" type="button">Ins</button>
+            <button class="key" type="button">Del</button>
+          </div>
+          <div class="kbd-row">
+            <button class="key" type="button">`</button><button class="key" type="button">-</button><button class="key" type="button">=</button><button class="key" type="button">[</button><button class="key" type="button">]</button><button class="key" type="button">\</button><button class="key" type="button">;</button><button class="key" type="button">'</button><button class="key" type="button">,</button><button class="key" type="button">.</button><button class="key" type="button">/</button>
+            <button class="key wide" type="button">Menu</button>
+            <button class="key accent" type="button">Hide</button>
+          </div>
+          <p class="kbd-hint">Scroll a row sideways for the remaining keys · Ctrl is held (highlighted) · focus ring: 3 px accent outline</p>
+        </div>
+      </div>
+    </figure>
+  </section>
+
+  <!-- ===================== 6. Authentication dialog ===================== -->
+  <section class="section" aria-labelledby="auth-h">
+    <div class="section-head">
+      <h2 id="auth-h">6. Authentication dialog</h2>
+      <p>VNC password prompt with a show/hide toggle, an inline error message, and an explicit “remember on this device” choice. Shown in light and dark themes.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>6a. Authentication — light <small>Empty password shows inline validation</small></figcaption>
+        <div class="dialog-stage">
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="auth-t1">
+            <div class="icon-wrap lock"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></div>
+            <h3 id="auth-t1">Authentication required</h3>
+            <p>Office Workstation (192.168.1.20) asks for a VNC password. The password is sent over TLS inside your SSH tunnel.</p>
+            <div class="field">
+              <label for="auth-pw">Password</label>
+              <div class="pw-wrap">
+                <input id="auth-pw" type="password" aria-invalid="true" aria-describedby="auth-err" placeholder="Enter VNC password">
+                <button class="icon-btn" type="button" aria-label="Show password"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+              </div>
+              <p class="hint error" id="auth-err"><svg class="icon-sm" aria-hidden="true"><use href="#i-warn"/></svg>Enter the password for this server.</p>
+            </div>
+            <label class="checkrow"><input type="checkbox" checked>Remember on this device</label>
+            <div class="dialog-actions">
+              <button class="btn outline" type="button">Cancel</button>
+              <button class="btn primary" type="button">Connect</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+      <figure class="t-dark">
+        <figcaption>6b. Authentication — dark <small>Same dialog with dark tokens and filled field</small></figcaption>
+        <div class="dialog-stage">
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="auth-t2">
+            <div class="icon-wrap lock"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></div>
+            <h3 id="auth-t2">Authentication required</h3>
+            <p>Office Workstation (192.168.1.20) asks for a VNC password. The password is sent over TLS inside your SSH tunnel.</p>
+            <div class="field">
+              <label for="auth-pw2">Password</label>
+              <div class="pw-wrap">
+                <input id="auth-pw2" type="password" value="••••••••••••" aria-describedby="auth-hint2">
+                <button class="icon-btn" type="button" aria-label="Show password"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+              </div>
+              <p class="hint" id="auth-hint2">12 characters · stored in Android Keystore when remembered.</p>
+            </div>
+            <label class="checkrow"><input type="checkbox" checked>Remember on this device</label>
+            <div class="dialog-actions">
+              <button class="btn outline" type="button">Cancel</button>
+              <button class="btn primary" type="button">Connect</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 7. Certificate warning ===================== -->
+  <section class="section" aria-labelledby="cert-h">
+    <div class="section-head">
+      <h2 id="cert-h">7. Certificate warning</h2>
+      <p>The full 32-byte SHA-256 fingerprint is preserved and shown in four readable lines of eight bytes each. “Cancel” is the prominent action; trusting a changed certificate is an outlined destructive choice.</p>
+    </div>
+    <div class="grid">
+      <figure>
+        <figcaption>7a. Certificate warning — light <small>Grouped fingerprint, complete value in data-fingerprint and aria-label</small></figcaption>
+        <div class="dialog-stage">
+          <div class="cert" role="alertdialog" aria-modal="true" aria-labelledby="cert-t1" aria-describedby="cert-d1">
+            <div style="display:flex;gap:12px;align-items:flex-start">
+              <div class="icon-wrap warn"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></div>
+              <div style="display:grid;gap:4px">
+                <h3 id="cert-t1" style="font-size:var(--t-5)">Server certificate changed</h3>
+                <p id="cert-d1" style="color:var(--muted);font-size:var(--t-3)">Office Workstation presented a different certificate than the one you trusted before. Verify the fingerprint with the server administrator before connecting.</p>
+              </div>
+            </div>
+
+            <dl class="cert-meta">
+              <dt>Server</dt><dd class="num">192.168.1.20:5900</dd>
+              <dt>Issued to</dt><dd>office-workstation.local</dd>
+              <dt>Valid until</dt><dd class="num">2027-06-30</dd>
+            </dl>
+
+            <div class="fp-block current">
+              <div class="fp-head">
+                <span>New SHA-256 <span class="fp-tag now">New certificate</span></span>
+                <button type="button" aria-label="Copy new fingerprint"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <div class="fingerprint" role="text" aria-label="New fingerprint, B8 11 6F 02 DA 57 9C 3E 74 0B F2 81 CD 49 A6 35 E0 7C 95 22 4D 8B F1 63 0E AA 59 C7 30 D2 76 1F" data-fingerprint="B8:11:6F:02:DA:57:9C:3E:74:0B:F2:81:CD:49:A6:35:E0:7C:95:22:4D:8B:F1:63:0E:AA:59:C7:30:D2:76:1F">
+                <span>B8:11:6F:02:DA:57:9C:3E</span>
+                <span>74:0B:F2:81:CD:49:A6:35</span>
+                <span>E0:7C:95:22:4D:8B:F1:63</span>
+                <span>0E:AA:59:C7:30:D2:76:1F</span>
+              </div>
+            </div>
+
+            <div class="fp-block previous">
+              <div class="fp-head">
+                <span>Previously trusted SHA-256 <span class="fp-tag prev">Not current</span></span>
+                <button type="button" aria-label="Copy previously trusted fingerprint"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <div class="fingerprint old" role="text" aria-label="Previously trusted fingerprint, 7A 2C 91 4E 0F 5B 33 8D 66 1A C4 9E 20 7F B1 52 0C D3 8A 44 E1 9B 5F 72 A0 6D 38 C9 14 BE 55 03" data-fingerprint="7A:2C:91:4E:0F:5B:33:8D:66:1A:C4:9E:20:7F:B1:52:0C:D3:8A:44:E1:9B:5F:72:A0:6D:38:C9:14:BE:55:03">
+                <span>7A:2C:91:4E:0F:5B:33:8D</span>
+                <span>66:1A:C4:9E:20:7F:B1:52</span>
+                <span>0C:D3:8A:44:E1:9B:5F:72</span>
+                <span>A0:6D:38:C9:14:BE:55:03</span>
+              </div>
+            </div>
+
+            <div class="dialog-actions">
+              <button class="btn danger-outline" type="button">Trust new certificate</button>
+              <button class="btn primary" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="t-dark">
+        <figcaption>7b. Certificate warning — dark <small>Grouped fingerprint with dark surface contrast</small></figcaption>
+        <div class="dialog-stage">
+          <div class="cert" role="alertdialog" aria-modal="true" aria-labelledby="cert-t2">
+            <div style="display:flex;gap:12px;align-items:flex-start">
+              <div class="icon-wrap warn"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></div>
+              <div style="display:grid;gap:4px">
+                <h3 id="cert-t2" style="font-size:var(--t-5)">Server certificate changed</h3>
+                <p style="color:var(--muted);font-size:var(--t-3)">Office Workstation presented a different certificate than the one you trusted before.</p>
+              </div>
+            </div>
+            <div class="fp-block current">
+              <div class="fp-head">
+                <span>New SHA-256 <span class="fp-tag now">New certificate</span></span>
+                <button type="button" aria-label="Copy new fingerprint"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <div class="fingerprint" role="text" aria-label="New fingerprint, B8 11 6F 02 DA 57 9C 3E 74 0B F2 81 CD 49 A6 35 E0 7C 95 22 4D 8B F1 63 0E AA 59 C7 30 D2 76 1F" data-fingerprint="B8:11:6F:02:DA:57:9C:3E:74:0B:F2:81:CD:49:A6:35:E0:7C:95:22:4D:8B:F1:63:0E:AA:59:C7:30:D2:76:1F">
+                <span>B8:11:6F:02:DA:57:9C:3E</span>
+                <span>74:0B:F2:81:CD:49:A6:35</span>
+                <span>E0:7C:95:22:4D:8B:F1:63</span>
+                <span>0E:AA:59:C7:30:D2:76:1F</span>
+              </div>
+            </div>
+            <div class="fp-block previous">
+              <div class="fp-head">
+                <span>Previously trusted SHA-256 <span class="fp-tag prev">Not current</span></span>
+                <button type="button" aria-label="Copy previously trusted fingerprint"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <div class="fingerprint old" role="text" aria-label="Previously trusted fingerprint, 7A 2C 91 4E 0F 5B 33 8D 66 1A C4 9E 20 7F B1 52 0C D3 8A 44 E1 9B 5F 72 A0 6D 38 C9 14 BE 55 03" data-fingerprint="7A:2C:91:4E:0F:5B:33:8D:66:1A:C4:9E:20:7F:B1:52:0C:D3:8A:44:E1:9B:5F:72:A0:6D:38:C9:14:BE:55:03">
+                <span>7A:2C:91:4E:0F:5B:33:8D</span>
+                <span>66:1A:C4:9E:20:7F:B1:52</span>
+                <span>0C:D3:8A:44:E1:9B:5F:72</span>
+                <span>A0:6D:38:C9:14:BE:55:03</span>
+              </div>
+            </div>
+            <div class="dialog-actions">
+              <button class="btn danger-outline" type="button">Trust new certificate</button>
+              <button class="btn primary" type="button">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== 8. Landscape and tablet ===================== -->
+  <section class="section" aria-labelledby="adapt-h">
+    <div class="section-head">
+      <h2 id="adapt-h">8. Landscape and tablet layouts</h2>
+      <p>Expanded layouts span the full gallery width instead of sitting in a phone-sized column. Landscape collapses the session toolbar to one row; tablet uses a two-pane list and detail layout at 840 dp and above.</p>
+    </div>
+
+    <figure class="span-all">
+      <figcaption>8a. Remote session — landscape <small>One-row toolbar with security chip, vertical modifiers, exit-fullscreen top right</small></figcaption>
+      <div class="landscape">
+        <div class="landscape-screen">
+          <div class="session">
+            <div class="remote">
+              <div class="session-top">
+                <span class="pill secure"><span class="dot"></span>Office Workstation<svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg> TLS</span>
+                <button class="s-icon-btn" type="button" aria-label="Exit fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-exit-full"/></svg></button>
+              </div>
+              <div class="remote-window" role="img" aria-label="Remote desktop in landscape">
+                <div class="rw-bar"><span class="rw-dot"></span>Office Workstation — Files</div>
+                <div class="rw-body" style="grid-template-columns:64px 1fr;min-height:150px">
+                  <div class="rw-side"><i></i><i style="width:70%"></i><i style="width:85%"></i></div>
+                  <div class="rw-main">
+                    <div class="rw-title"></div>
+                    <div class="rw-line"></div>
+                    <div class="rw-line short"></div>
+                    <div class="rw-tiles" style="grid-template-columns:repeat(4,1fr)"><div class="rw-tile"></div><div class="rw-tile b"></div><div class="rw-tile b"></div><div class="rw-tile"></div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="mods" aria-label="Active modifiers">
+                <button class="mod" type="button" aria-pressed="true">Ctrl</button>
+                <button class="mod" type="button" aria-pressed="false">Alt</button>
+                <button class="mod" type="button" aria-pressed="false">Shift</button>
+              </div>
+              <div class="landscape-toolbar" role="toolbar" aria-label="Session controls landscape">
+                <button class="s-icon-btn" type="button" aria-label="Show keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                <button class="s-icon-btn" type="button" aria-label="Fit to screen"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                <span class="toolbar-divider" aria-hidden="true"></span>
+                <span class="security-chip"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS · 1920×1080</span>
+                <span class="toolbar-divider" aria-hidden="true"></span>
+                <button class="s-icon-btn" type="button" aria-label="More controls"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                <button class="s-icon-btn danger" type="button" aria-label="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="span-all">
+      <figcaption>8b. Connection dashboard — tablet two-pane, light <small>840+ dp: list pane on the left, large desktop preview and actions on the right</small></figcaption>
+      <div class="tablet-stage">
+      <div class="tablet">
+        <p class="tablet-note">Compact single-pane preview: the gallery is narrower than the 840 dp tablet design, so the list and detail panes stack. No horizontal page scroll is needed.</p>
+        <div class="tablet-screen">
+          <div class="pane-list">
+            <div class="appbar" style="padding-left:0"><h3 style="font-size:var(--t-4)">Connections</h3><button class="icon-btn" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button></div>
+            <div class="search">
+              <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" placeholder="Search" aria-label="Search connections">
+            </div>
+            <ul class="conn-list">
+              <li class="conn selected">
+                <span class="conn-main"><span class="conn-name">Office Workstation</span><span class="conn-meta num">192.168.1.20:5900</span></span>
+                <span class="dot on" aria-label="Connected"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Design PC</span><span class="conn-meta num">10.0.0.42:5901</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Development Server</span><span class="conn-meta num">dev.example.net:5900</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Home Lab</span><span class="conn-meta num">192.168.1.50:5900</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+            </ul>
+          </div>
+          <div class="pane-detail">
+            <div class="preview-lg" role="img" aria-label="Desktop preview of Office Workstation"><div class="win"><i></i><b></b></div></div>
+            <div class="detail-head">
+              <div style="display:grid;gap:4px">
+                <h3 style="font-size:var(--t-5)">Office Workstation</h3>
+                <span class="conn-meta num">192.168.1.20:5900 · :0</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn outline" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+                <button class="btn primary" type="button">Connect</button>
+              </div>
+            </div>
+            <dl class="detail-grid">
+              <div class="kv"><dt>Status</dt><dd style="color:var(--connected)">Connected · 3 clients</dd></div>
+              <div class="kv"><dt>Security</dt><dd><span class="badge ok"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS + SSH</span></dd></div>
+              <div class="kv"><dt>Last connected</dt><dd class="num">Today, 07:12</dd></div>
+              <div class="kv"><dt>Framebuffer</dt><dd class="num">1920 × 1080</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+      </div>
+    </figure>
+
+    <figure class="span-all t-dark">
+      <figcaption>8c. Connection dashboard — tablet two-pane, dark <small>Same 840+ dp layout with dark tokens</small></figcaption>
+      <div class="tablet-stage">
+      <div class="tablet">
+        <p class="tablet-note">Compact single-pane preview: the gallery is narrower than the 840 dp tablet design, so the list and detail panes stack. No horizontal page scroll is needed.</p>
+        <div class="tablet-screen">
+          <div class="pane-list">
+            <div class="appbar" style="padding-left:0"><h3 style="font-size:var(--t-4)">Connections</h3><button class="icon-btn" type="button" aria-label="Add connection"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button></div>
+            <ul class="conn-list">
+              <li class="conn selected">
+                <span class="conn-main"><span class="conn-name">Office Workstation</span><span class="conn-meta num">192.168.1.20:5900</span></span>
+                <span class="dot on" aria-label="Connected"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Design PC</span><span class="conn-meta num">10.0.0.42:5901</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+              <li class="conn">
+                <span class="conn-main"><span class="conn-name">Home Lab</span><span class="conn-meta num">192.168.1.50:5900</span></span>
+                <span class="dot" aria-label="Offline"></span>
+              </li>
+            </ul>
+          </div>
+          <div class="pane-detail">
+            <div class="preview-lg" role="img" aria-label="Desktop preview of Office Workstation"><div class="win"><i></i><b></b></div></div>
+            <div class="detail-head">
+              <div style="display:grid;gap:4px">
+                <h3 style="font-size:var(--t-5)">Office Workstation</h3>
+                <span class="conn-meta num">192.168.1.20:5900 · :0</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn outline" type="button"><svg class="icon-sm" aria-hidden="true"><use href="#i-edit"/></svg>Edit</button>
+                <button class="btn primary" type="button">Connect</button>
+              </div>
+            </div>
+            <dl class="detail-grid">
+              <div class="kv"><dt>Status</dt><dd style="color:var(--connected)">Connected · 3 clients</dd></div>
+              <div class="kv"><dt>Security</dt><dd><span class="badge ok"><svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>TLS + SSH</span></dd></div>
+              <div class="kv"><dt>Last connected</dt><dd class="num">Today, 07:12</dd></div>
+              <div class="kv"><dt>Framebuffer</dt><dd class="num">1920 × 1080</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+      </div>
+    </figure>
+  </section>
+
+  <!-- ===================== 9. Interactive prototype ===================== -->
+  <section class="section" aria-labelledby="demo-h">
+    <div class="section-head">
+      <span class="demo-banner">Demo only · synthetic data</span>
+      <h2 id="demo-h">9. Interactive prototype — browser demonstration</h2>
+      <p>These controls run local JavaScript on synthetic profiles in this file only. They make no network connection, contact no VNC server and store nothing. They demonstrate the intended interaction states; they are not implemented Android behaviour and are not part of CP-10 scope.</p>
+    </div>
+    <div class="demo-grid">
+      <div class="demo-card">
+        <h3>Connection list — search, view switch, favorites</h3>
+        <div class="demo-controls">
+          <div class="search" style="flex:1;min-width:180px">
+            <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="search" id="demoSearch" placeholder="Search connections" aria-label="Search synthetic connections">
+          </div>
+          <div class="seg" role="group" aria-label="View mode">
+            <button class="btn outline" type="button" id="demoViewList" aria-pressed="true">List</button>
+            <button class="btn outline" type="button" id="demoViewGrid" aria-pressed="false">Grid</button>
+          </div>
+        </div>
+        <div class="demo-phone">
+          <div class="screen" style="padding:var(--sp-4)">
+            <div class="listhead"><span id="demoCount">All connections · 5</span></div>
+            <ul class="conn-list" id="demoList" aria-live="polite"></ul>
+            <div class="demo-empty" id="demoEmpty" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+              <strong>No matching connections</strong>
+              <span>Try a shorter search or clear the filter.</span>
+              <button class="btn outline" type="button" id="demoClear">Clear search</button>
+            </div>
+          </div>
+        </div>
+        <p class="demo-status" id="demoStatus" aria-live="polite">Tap a star to mark a favorite; search filters all five profiles.</p>
+      </div>
+
+      <div class="demo-card">
+        <h3>Session toolbar — container-aware, overflow, keyboard, modifiers</h3>
+        <label class="demo-slider" for="demoWidth">
+          Session container width: <output id="demoWidthOut" class="num">320 px</output>
+          <input type="range" id="demoWidth" min="280" max="720" step="10" value="320">
+        </label>
+        <div class="demo-session-shell" id="demoShell">
+          <div class="session">
+            <div class="remote" style="min-height:360px">
+              <div class="session-top">
+                <span class="pill secure"><span class="dot"></span>Office Workstation<svg class="icon-sm" aria-hidden="true"><use href="#i-shield"/></svg> TLS</span>
+                <button class="s-icon-btn" type="button" aria-label="Exit fullscreen" data-demo="exit-full"><svg class="icon" aria-hidden="true"><use href="#i-exit-full"/></svg></button>
+              </div>
+              <div class="remote-window" role="img" aria-label="Synthetic remote desktop preview">
+                <div class="rw-bar"><span class="rw-dot"></span>Office Workstation — Files</div>
+                <div class="rw-body" style="grid-template-columns:minmax(44px,64px) minmax(0,1fr);min-height:150px">
+                  <div class="rw-side"><i></i><i style="width:70%"></i><i style="width:85%"></i></div>
+                  <div class="rw-main">
+                    <div class="rw-title"></div>
+                    <div class="rw-line"></div>
+                    <div class="rw-line short"></div>
+                    <div class="rw-tiles" style="grid-template-columns:repeat(auto-fit,minmax(48px,1fr))"><div class="rw-tile"></div><div class="rw-tile b"></div><div class="rw-tile"></div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="remote-bottom">
+                <div class="mods" aria-label="Active modifiers" id="demoMods">
+                  <button class="mod" type="button" aria-pressed="true" data-demo-mod>Ctrl</button>
+                  <button class="mod" type="button" aria-pressed="false" data-demo-mod>Alt</button>
+                  <button class="mod" type="button" aria-pressed="false" data-demo-mod>Shift</button>
+                </div>
+                <div class="toolbar-float" role="toolbar" aria-label="Session controls, interactive">
+                  <button class="s-icon-btn" type="button" aria-label="Show extended keyboard" aria-pressed="false" id="demoKbdBtn"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Mouse mode" aria-pressed="false" data-demo="mouse"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg></button>
+                  <button class="s-icon-btn" type="button" aria-label="Fit to screen" aria-pressed="false" data-demo="fit"><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg></button>
+                  <button class="s-icon-btn toolbar-full" type="button" aria-label="Exit fullscreen" aria-pressed="true" data-demo="exit-full"><svg class="icon" aria-hidden="true"><use href="#i-fullscreen"/></svg></button>
+                  <span class="toolbar-divider" aria-hidden="true"></span>
+                  <button class="s-icon-btn" type="button" aria-label="More controls" aria-haspopup="menu" aria-expanded="false" id="demoMoreBtn"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+                  <button class="s-icon-btn danger" type="button" aria-label="Disconnect" data-demo="disconnect"><svg class="icon" aria-hidden="true"><use href="#i-disconnect"/></svg></button>
+                </div>
+              </div>
+              <div class="menu demo-menu" role="menu" aria-label="More session controls" id="demoMenu" hidden>
+                <button type="button" role="menuitem" data-demo="exit-full"><svg class="icon-sm" aria-hidden="true"><use href="#i-exit-full"/></svg>Exit fullscreen</button>
+                <button type="button" role="menuitem" data-demo="cad"><svg class="icon-sm" aria-hidden="true"><use href="#i-keyboard"/></svg>Send Ctrl+Alt+Del</button>
+                <button type="button" role="menuitem" data-demo="viewonly"><svg class="icon-sm" aria-hidden="true"><use href="#i-eye"/></svg>View only</button>
+                <hr>
+                <button class="danger" type="button" role="menuitem" data-demo="disconnect"><svg class="icon-sm" aria-hidden="true"><use href="#i-disconnect"/></svg>Disconnect</button>
+              </div>
+            </div>
+            <div class="kbd-wrap" id="demoKbd" hidden style="padding:var(--sp-3) 0 0;background:var(--session-bg)">
+              <div class="kbd" role="group" aria-label="Extended keyboard, interactive">
+                <div class="kbd-row">
+                  <button class="key mod" type="button" aria-pressed="true" data-demo-mod>Ctrl</button>
+                  <button class="key mod" type="button" aria-pressed="false" data-demo-mod>Alt</button>
+                  <button class="key mod" type="button" aria-pressed="false" data-demo-mod>Shift</button>
+                  <button class="key mod" type="button" aria-pressed="false" data-demo-mod>Meta</button>
+                  <button class="key accent" type="button" data-demo="hide-kbd">Hide</button>
+                </div>
+                <div class="kbd-row" aria-label="Function keys">
+                  <button class="key" type="button">Esc</button><button class="key" type="button">F1</button><button class="key" type="button">F2</button><button class="key" type="button">F3</button><button class="key" type="button">F4</button><button class="key" type="button">F5</button><button class="key" type="button">F6</button><button class="key" type="button">F7</button><button class="key" type="button">F8</button><button class="key" type="button">F9</button><button class="key" type="button">F10</button><button class="key" type="button">F11</button><button class="key" type="button">F12</button>
+                </div>
+                <div class="kbd-row" aria-label="Number row">
+                  <button class="key" type="button">`</button><button class="key" type="button">1</button><button class="key" type="button">2</button><button class="key" type="button">3</button><button class="key" type="button">4</button><button class="key" type="button">5</button><button class="key" type="button">6</button><button class="key" type="button">7</button><button class="key" type="button">8</button><button class="key" type="button">9</button><button class="key" type="button">0</button><button class="key" type="button">-</button><button class="key" type="button">=</button><button class="key wide" type="button">Backspace</button>
+                </div>
+                <div class="kbd-row" aria-label="Letter row">
+                  <button class="key" type="button">Tab</button><button class="key" type="button">q</button><button class="key" type="button">w</button><button class="key" type="button">e</button><button class="key" type="button">r</button><button class="key" type="button">t</button><button class="key" type="button">y</button><button class="key" type="button">u</button><button class="key" type="button">i</button><button class="key" type="button">o</button><button class="key" type="button">p</button><button class="key" type="button">[</button><button class="key" type="button">]</button><button class="key" type="button">\\</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="demo-status" id="demoSessionStatus" aria-live="polite">Toolbar switches between full and compact from its container width, not the browser window.</p>
+      </div>
+
+      <div class="demo-card">
+        <h3>Dialogs — dismissal</h3>
+        <div class="demo-controls">
+          <button class="btn outline" type="button" id="demoOpenAuth">Show sign-in dialog</button>
+          <button class="btn outline" type="button" id="demoOpenCert">Show certificate warning</button>
+        </div>
+        <div id="demoDialogHost" class="demo-dialog-stage" aria-live="polite"></div>
+        <p class="demo-status" id="demoDialogStatus" aria-live="polite">Open a dialog, then dismiss it with Cancel. Escape also closes it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 10. Notes ===================== -->
+  <section class="section" aria-labelledby="notes-h">
+    <div class="section-head">
+      <h2 id="notes-h">10. Light and dark themes — coverage and notes</h2>
+      <p>The theme switch in the header changes the gallery and the token swatches. Every screen above is previewed with its target theme; the dark previews are forced with the <code class="mono">.t-dark</code> scope so both themes can be compared side by side without switching.</p>
+    </div>
+    <div class="panel">
+      <h3>What this prototype changes from the CP-10 mockups</h3>
+      <ul style="margin:0;padding-left:20px;display:grid;gap:8px">
+        <li>All interactive controls use a 48 px minimum in both dimensions, matching the DV-07 CP-9 48 dp rule. Floating toolbar and keyboard keys never flex below 48 × 48 px.</li>
+        <li>Tablet and landscape previews span the full gallery width (<code class="mono">.span-all</code>) instead of sharing a phone-sized column.</li>
+        <li>SHA-256 fingerprints render as four lines of eight bytes; the complete 32-byte value stays in <code class="mono">data-fingerprint</code> and the accessible label.</li>
+        <li>Dashboard adds search, filter, favorites, status, last-connected time, grid view, an empty-search state and a floating add button.</li>
+        <li>Profile editor groups sections, uses progressive disclosure for SSH and advanced options, shows inline validation and separates Save from Save &amp; connect.</li>
+        <li>Session adds a compact floating toolbar, a TLS security pill, active modifier indicators, a collapsible extended keyboard and a visible exit-fullscreen control.</li>
+        <li>Certificate warning makes Cancel the prominent action and shows the changed and new fingerprints in readable groups.</li>
+      </ul>
+      <h3>What V2.1 refines</h3>
+      <ul style="margin:0;padding-left:20px;display:grid;gap:8px">
+        <li>Floating toolbar is container-aware, measured on the session container's content box and placed inside a <code class="mono">.remote-bottom</code> sizing container whose content width equals that query width: the full six-control toolbar is intrinsically 315 px wide (6 × 48 + 6 × 2 px gaps + divider 5 px + 8 px padding + 2 px border), so it is shown at ≥ 315 px content width. Containers of 258–314 px show the compact five-control variant (intrinsic 258 px: Keyboard, Mouse mode, Fit, More, Disconnect) and Fullscreen moves into the overflow menu; the top-right exit button stays visible. Below 258 px content the compact toolbar wraps to centred 48 px rows instead of shrinking or clipping. Buttons never flex below 48 × 48 px, and toggle switches keep a 52 × 32 px track centred inside a 60 × 48 px button target.</li>
+        <li>Extended keyboard keys keep a 48 × 48 px minimum and do not shrink; wide rows scroll horizontally inside the keyboard panel, never the page.</li>
+        <li>Compact connection cards use a 60 × 56 px thumbnail (larger thumbnails remain when the container has room), <code class="mono">minmax(0, 1fr)</code> text columns, two-line profile names, wrapping hostnames and unclipped favorite stars. Five synthetic profiles cover long names and hostnames.</li>
+        <li>Certificate warning: previous fingerprint is neutral with a “Not current” tag and no strikethrough; the new fingerprint gets a primary-tinted block and “New certificate” tag. Fingerprints keep four lines of eight bytes, exact values and exact accessible labels; no ellipsis.</li>
+        <li>Tablet previews switch on the stage container width: below 760 px a compact single-pane layout (with an explanatory note) replaces the two-pane layout, so the expanded interface is never squeezed into a phone column; the page never scrolls horizontally.</li>
+        <li>Section 9 adds an interactive browser demonstration (theme, list/grid, favorites, search, toolbar overflow, keyboard toggle, modifier state, dialog dismissal) driven by synthetic data only.</li>
+      </ul>
+      <p class="hint">Dashboard features such as favorites, view switching and filtering, the container-aware compact toolbar and the interactive section are product proposals beyond CP-10 scope; they appear here for design review only. This file is a standalone visual reference and changes no Android source or tests. V2.1 is derived from <code class="mono">mockups-v2.html</code>, which is kept unchanged for comparison.</p>
+      <p class="hint">To check rendering on your machine, open <code class="mono">validate-v2.1.html</code> in a browser and select this file: it renders it at 320, 360, 375, 390, 411, 600, 840, 1280 and 1920 px in light and dark themes and reports overflow, target sizes, keyboard key sizes, fingerprint integrity and tablet containment.</p>
+    </div>
+  </section>
+
+  <footer class="footnote">
+    <span>Drishti VNC · DV-07 CP-10 · V2.1 visual prototype · Standalone design reference, not production UI.</span>
+    <span>Static validation only on the build machine: structure, CSS tokens, 48 px target rules, keyboard key rules, fingerprint integrity and overflow heuristics. Rendered checks are provided by validate-v2.1.html for the operator to run in a local browser.</span>
+  </footer>
+
+</main>
+
+<script>
+  (function () {
+    'use strict';
+
+    /* ---------- Theme toggle (gallery wide) ---------- */
+    var root = document.documentElement;
+    var btn = document.getElementById('themeToggle');
+    var label = document.getElementById('themeLabel');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var dark = root.getAttribute('data-theme') !== 'dark';
+        root.setAttribute('data-theme', dark ? 'dark' : 'light');
+        btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+        if (label) label.textContent = dark ? 'Light theme' : 'Dark theme';
+      });
+    }
+
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    function icon(id, cls) {
+      var svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', cls || 'icon-sm');
+      svg.setAttribute('aria-hidden', 'true');
+      var use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', '#' + id);
+      svg.appendChild(use);
+      return svg;
+    }
+    function el(tag, cls, text) {
+      var node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    /* ---------- Section 9: synthetic profiles, local only ---------- */
+    var PROFILES = [
+      { id: 'office', name: 'Office Workstation', meta: '192.168.1.20:5900 \u00b7 TLS', status: 'Connected \u00b7 3 clients', on: true, tone: 'linear-gradient(145deg,#3949AB 0%,#5C6BC0 48%,#00796B 100%)' },
+      { id: 'design', name: 'Design PC', meta: '10.0.0.42:5901 \u00b7 SSH tunnel', status: 'Last connected 2 hours ago', tone: 'linear-gradient(145deg,#00796B,#26A69A 60%,#3949AB)' },
+      { id: 'dev', name: 'Development Server', meta: 'dev.example.net:5900', status: 'Unencrypted', warn: true, tone: 'linear-gradient(145deg,#5C6BC0,#7986CB 55%,#3949AB)' },
+      { id: 'prod', name: 'Production Design Workstation 01', meta: '10.20.4.18:5900 \u00b7 TLS', status: 'Last connected yesterday', tone: 'linear-gradient(145deg,#455A64,#607D8B 55%,#37474F)' },
+      { id: 'dept', name: 'workstation.department.example.net:5901', meta: 'workstation.department.example.net:5901', status: 'Unencrypted', warn: true, tone: 'linear-gradient(145deg,#3949AB,#5C6BC0 55%,#00796B)' }
+    ];
+    var state = { view: 'list', query: '', favorites: { office: true } };
+    var list = document.getElementById('demoList');
+    var empty = document.getElementById('demoEmpty');
+    var count = document.getElementById('demoCount');
+    var status = document.getElementById('demoStatus');
+    var search = document.getElementById('demoSearch');
+
+    function favButton(p, fav) {
+      var b = el('button', 'fav-btn');
+      b.type = 'button';
+      b.setAttribute('data-fav', p.id);
+      b.setAttribute('aria-pressed', fav ? 'true' : 'false');
+      b.setAttribute('aria-label', (fav ? 'Remove ' : 'Add ') + p.name + (fav ? ' from favorites' : ' to favorites'));
+      b.appendChild(icon('i-star', 'icon-sm'));
+      return b;
+    }
+    function connectButton(p) {
+      var b = el('button', 'icon-btn');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Connect to ' + p.name + ' (demo only)');
+      b.appendChild(icon('i-chev-r', 'icon'));
+      b.addEventListener('click', function () {
+        if (status) status.textContent = 'Demo only: ' + p.name + ' would open a session in the Android app. Nothing was connected.';
+      });
+      return b;
+    }
+    function statusRow(p) {
+      var row = el('span', 'conn-status');
+      if (p.warn) {
+        row.appendChild(el('span', 'badge warn', 'Unencrypted'));
+      } else {
+        row.appendChild(el('span', 'dot' + (p.on ? ' on' : '')));
+        row.appendChild(document.createTextNode(p.status));
+        if (p.on) row.style.color = 'var(--connected)';
+      }
+      return row;
+    }
+    function renderProfiles(focusId) {
+      if (!list) return;
+      var q = state.query.trim().toLowerCase();
+      var items = PROFILES.filter(function (p) {
+        return !q || (p.name + ' ' + p.meta + ' ' + p.status).toLowerCase().indexOf(q) !== -1;
+      });
+      list.textContent = '';
+      list.className = state.view === 'grid' ? 'conn-grid' : 'conn-list';
+      if (count) count.textContent = (q ? 'Matching' : 'All connections') + ' \u00b7 ' + items.length + ' of ' + PROFILES.length;
+      if (empty) empty.hidden = items.length !== 0;
+      items.forEach(function (p) {
+        var fav = !!state.favorites[p.id];
+        var li = el('li', state.view === 'grid' ? 'conn-card' : 'conn');
+        var thumb = el('span', 'thumb');
+        thumb.setAttribute('aria-hidden', 'true');
+        thumb.style.background = p.tone;
+        li.appendChild(thumb);
+        if (state.view === 'grid') {
+          li.appendChild(el('span', 'conn-name', p.name));
+          li.appendChild(el('span', 'conn-meta num', p.meta));
+          li.appendChild(statusRow(p));
+          var actions = el('div', 'conn-card-actions');
+          actions.appendChild(favButton(p, fav));
+          actions.appendChild(connectButton(p));
+          li.appendChild(actions);
+        } else {
+          var main = el('span', 'conn-main');
+          var nameRow = el('span', 'conn-name');
+          nameRow.appendChild(el('span', 'conn-name-text', p.name));
+          nameRow.appendChild(favButton(p, fav));
+          main.appendChild(nameRow);
+          main.appendChild(el('span', 'conn-meta num', p.meta));
+          main.appendChild(statusRow(p));
+          li.appendChild(main);
+          li.appendChild(connectButton(p));
+        }
+        list.appendChild(li);
+      });
+      if (status) {
+        status.textContent = items.length + ' of ' + PROFILES.length + ' synthetic profiles shown (' + state.view + ' view).' + (q ? ' Filter: "' + state.query.trim() + '".' : '');
+      }
+      if (focusId) {
+        var again = list.querySelector('[data-fav="' + focusId + '"]');
+        if (again) again.focus();
+      }
+    }
+    if (list) {
+      list.addEventListener('click', function (e) {
+        var target = e.target && e.target.closest ? e.target.closest('[data-fav]') : null;
+        if (!target) return;
+        var id = target.getAttribute('data-fav');
+        state.favorites[id] = !state.favorites[id];
+        renderProfiles(id);
+      });
+      if (search) {
+        search.addEventListener('input', function () { state.query = search.value; renderProfiles(); });
+      }
+      var clear = document.getElementById('demoClear');
+      if (clear) clear.addEventListener('click', function () {
+        state.query = '';
+        if (search) { search.value = ''; search.focus(); }
+        renderProfiles();
+      });
+      var viewList = document.getElementById('demoViewList');
+      var viewGrid = document.getElementById('demoViewGrid');
+      function setView(v) {
+        state.view = v;
+        if (viewList) viewList.setAttribute('aria-pressed', v === 'list' ? 'true' : 'false');
+        if (viewGrid) viewGrid.setAttribute('aria-pressed', v === 'grid' ? 'true' : 'false');
+        renderProfiles();
+      }
+      if (viewList) viewList.addEventListener('click', function () { setView('list'); });
+      if (viewGrid) viewGrid.addEventListener('click', function () { setView('grid'); });
+      renderProfiles();
+    }
+
+    /* ---------- Section 9: session toolbar, keyboard, modifiers ---------- */
+    var shell = document.getElementById('demoShell');
+    var range = document.getElementById('demoWidth');
+    var out = document.getElementById('demoWidthOut');
+    function syncWidth() {
+      if (!range) return;
+      if (shell) shell.style.setProperty('--demo-w', range.value + 'px');
+      if (out) out.textContent = range.value + ' px';
+    }
+    if (range) {
+      range.addEventListener('input', syncWidth);
+      syncWidth();
+    }
+
+    var moreBtn = document.getElementById('demoMoreBtn');
+    var demoMenu = document.getElementById('demoMenu');
+    function setMenu(open) {
+      if (!demoMenu || !moreBtn) return;
+      demoMenu.hidden = !open;
+      moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    if (moreBtn && demoMenu) {
+      moreBtn.addEventListener('click', function () { setMenu(demoMenu.hidden); });
+      document.addEventListener('click', function (e) {
+        if (!demoMenu.hidden && !demoMenu.contains(e.target) && !moreBtn.contains(e.target)) setMenu(false);
+      });
+    }
+
+    var kbd = document.getElementById('demoKbd');
+    var kbdBtn = document.getElementById('demoKbdBtn');
+    var sessionStatus = document.getElementById('demoSessionStatus');
+    function setKbd(open) {
+      if (!kbd || !kbdBtn) return;
+      kbd.hidden = !open;
+      kbdBtn.setAttribute('aria-pressed', open ? 'true' : 'false');
+      kbdBtn.setAttribute('aria-label', open ? 'Hide extended keyboard' : 'Show extended keyboard');
+      if (sessionStatus) sessionStatus.textContent = open ? 'Extended keyboard shown. Keys stay 48 \u00d7 48 px; wide rows scroll inside the panel.' : 'Extended keyboard hidden.';
+    }
+    if (kbdBtn) kbdBtn.addEventListener('click', function () { setKbd(kbd.hidden); });
+
+    document.addEventListener('click', function (e) {
+      var mod = e.target && e.target.closest ? e.target.closest('[data-demo-mod]') : null;
+      if (mod) {
+        var pressed = mod.getAttribute('aria-pressed') !== 'true';
+        var name = mod.textContent.trim();
+        Array.prototype.forEach.call(document.querySelectorAll('[data-demo-mod]'), function (b) {
+          if (b.textContent.trim() === name) b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+        });
+        if (sessionStatus) sessionStatus.textContent = name + (pressed ? ' held' : ' released') + ' \u2014 active modifiers stay highlighted.';
+        return;
+      }
+      var action = e.target && e.target.closest ? e.target.closest('[data-demo]') : null;
+      if (!action) return;
+      var kind = action.getAttribute('data-demo');
+      if (kind === 'hide-kbd') { setKbd(false); if (kbdBtn) kbdBtn.focus(); return; }
+      if (kind === 'mouse') {
+        var on = action.getAttribute('aria-pressed') !== 'true';
+        action.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (sessionStatus) sessionStatus.textContent = 'Mouse mode ' + (on ? 'on' : 'off') + ' (demo only).';
+        return;
+      }
+      if (kind === 'fit' && sessionStatus) sessionStatus.textContent = 'Fit to screen selected (demo only).';
+      if (kind === 'exit-full' && sessionStatus) sessionStatus.textContent = 'Exit fullscreen would leave fullscreen here. On compact layouts this control lives in the overflow menu and the top-right button stays visible.';
+      if (kind === 'disconnect' && sessionStatus) sessionStatus.textContent = 'Disconnect would ask for confirmation before closing the session (demo only).';
+      if (kind === 'cad' && sessionStatus) sessionStatus.textContent = 'Send Ctrl+Alt+Del would go to the remote host (demo only).';
+      if (kind === 'viewonly' && sessionStatus) sessionStatus.textContent = 'View only would block remote input (demo only).';
+      if (demoMenu && !demoMenu.hidden) setMenu(false);
+    });
+
+    /* ---------- Section 9: dialog dismissal ---------- */
+    var host = document.getElementById('demoDialogHost');
+    var dialogStatus = document.getElementById('demoDialogStatus');
+    var dialogOpener = null;
+    var AUTH_TEMPLATE =
+      '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="demoAuthTitle">' +
+        '<div style="display:grid;gap:4px"><h3 id="demoAuthTitle">Authentication required</h3>' +
+        '<p class="hint">Enter the VNC password for Office Workstation.</p></div>' +
+        '<div class="field"><label for="demoAuthPass">VNC password</label>' +
+        '<input id="demoAuthPass" type="password" placeholder="Password" autocomplete="off"></div>' +
+        '<div class="dialog-actions">' +
+          '<button class="btn outline" type="button" data-dialog-ok>Unlock</button>' +
+          '<button class="btn primary" type="button" data-dialog-cancel>Cancel</button>' +
+        '</div>' +
+      '</div>';
+    var CERT_TEMPLATE =
+      '<div class="cert" role="alertdialog" aria-modal="true" aria-labelledby="demoCertTitle" aria-describedby="demoCertDesc">' +
+        '<div class="icon-wrap warn"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></div>' +
+        '<div style="display:grid;gap:4px"><h3 id="demoCertTitle">Server certificate changed</h3>' +
+        '<p class="hint" id="demoCertDesc">The identity of 192.168.1.20 changed since the last connection.</p></div>' +
+        '<div class="fp-block current"><div class="fp-head">' +
+          '<span>New SHA-256 <span class="fp-tag now">New certificate</span></span>' +
+        '</div><div class="fingerprint" role="text" aria-label="New fingerprint, B8 11 6F 02 DA 57 9C 3E 74 0B F2 81 CD 49 A6 35 E0 7C 95 22 4D 8B F1 63 0E AA 59 C7 30 D2 76 1F" data-fingerprint="B8:11:6F:02:DA:57:9C:3E:74:0B:F2:81:CD:49:A6:35:E0:7C:95:22:4D:8B:F1:63:0E:AA:59:C7:30:D2:76:1F">' +
+          '<span>B8:11:6F:02:DA:57:9C:3E</span><span>74:0B:F2:81:CD:49:A6:35</span><span>E0:7C:95:22:4D:8B:F1:63</span><span>0E:AA:59:C7:30:D2:76:1F</span>' +
+        '</div></div>' +
+        '<div class="fp-block previous"><div class="fp-head">' +
+          '<span>Previously trusted SHA-256 <span class="fp-tag prev">Not current</span></span>' +
+        '</div><div class="fingerprint old" role="text" aria-label="Previously trusted fingerprint, 7A 2C 91 4E 0F 5B 33 8D 66 1A C4 9E 20 7F B1 52 0C D3 8A 44 E1 9B 5F 72 A0 6D 38 C9 14 BE 55 03" data-fingerprint="7A:2C:91:4E:0F:5B:33:8D:66:1A:C4:9E:20:7F:B1:52:0C:D3:8A:44:E1:9B:5F:72:A0:6D:38:C9:14:BE:55:03">' +
+          '<span>7A:2C:91:4E:0F:5B:33:8D</span><span>66:1A:C4:9E:20:7F:B1:52</span><span>0C:D3:8A:44:E1:9B:5F:72</span><span>A0:6D:38:C9:14:BE:55:03</span>' +
+        '</div></div>' +
+        '<div class="dialog-actions">' +
+          '<button class="btn danger-outline" type="button" data-dialog-ok>Trust new certificate</button>' +
+          '<button class="btn primary" type="button" data-dialog-cancel>Cancel</button>' +
+        '</div>' +
+      '</div>';
+
+    function closeDialog(message) {
+      if (!host || !host.firstChild) return;
+      host.textContent = '';
+      if (dialogStatus && message) dialogStatus.textContent = message;
+      if (dialogOpener) dialogOpener.focus();
+    }
+    function openDialog(kind, opener) {
+      if (!host) return;
+      dialogOpener = opener || null;
+      host.innerHTML = kind === 'cert' ? CERT_TEMPLATE : AUTH_TEMPLATE;
+      if (dialogStatus) dialogStatus.textContent = kind === 'cert' ? 'Certificate warning open. Cancel is the prominent action.' : 'Sign-in dialog open. Nothing is sent or stored.';
+      var cancel = host.querySelector('[data-dialog-cancel]');
+      if (cancel) cancel.focus();
+    }
+    var openAuth = document.getElementById('demoOpenAuth');
+    var openCert = document.getElementById('demoOpenCert');
+    if (openAuth) openAuth.addEventListener('click', function () { openDialog('auth', openAuth); });
+    if (openCert) openCert.addEventListener('click', function () { openDialog('cert', openCert); });
+    if (host) {
+      host.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target : null;
+        if (!t) return;
+        if (t.closest('[data-dialog-cancel]')) {
+          closeDialog('Dialog dismissed with Cancel. No action was taken.');
+        } else if (t.closest('[data-dialog-ok]')) {
+          closeDialog('Demo only: this action would apply in the Android app. Nothing was trusted, sent or stored here.');
+        }
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (demoMenu && !demoMenu.hidden) {
+        setMenu(false);
+        if (moreBtn) moreBtn.focus();
+        return;
+      }
+      closeDialog('Dialog dismissed with Escape. No action was taken.');
+    });
+  })();
+</script>
+</body>
+</html>

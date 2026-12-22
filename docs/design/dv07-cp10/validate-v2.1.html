@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drishti VNC — V2.1 mockup validator</title>
+<style>
+  :root {
+    --bg: #F6F7FB; --surface: #FFFFFF; --surface-2: #EEF0F7; --text: #1B1D23; --muted: #545A66;
+    --primary: #303F9F; --primary-container: #DFE3FF; --on-primary-container: #101B5E;
+    --ok: #00796B; --ok-container: #D5F2EE; --error: #B3261E; --error-container: #FFDAD6;
+    --divider: #D8DCE8; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  p { margin: 0; color: var(--muted); max-width: 75ch; }
+  .card { background: var(--surface); border: 1px solid var(--divider); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  input[type="file"], input[type="range"], select { min-height: 48px; font: inherit; }
+  button { min-height: 48px; min-width: 48px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--divider); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #summary { font-weight: 700; }
+  #summary.pass { color: var(--ok); }
+  #summary.fail { color: var(--error); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--divider); vertical-align: top; }
+  td.status { font-weight: 700; white-space: nowrap; }
+  td.pass { color: var(--ok); }
+  td.fail { color: var(--error); }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+  .fail-note { color: var(--error); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+  #previewWrap { max-height: 480px; overflow: auto; border: 1px solid var(--divider); border-radius: var(--radius); background: #fff; }
+  #previewWrap iframe { border: 0; display: block; }
+  .filter { display: flex; gap: 8px; align-items: center; }
+  .filter label { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Drishti VNC — CP-10 V2.1 mockup validator</h1>
+    <p>Open this file directly in any desktop browser (no install, no server). Choose <span class="tag">mockups-v2.1.html</span> below. The page loads it into an isolated preview frame, renders it at the nine required browser viewports in light and dark themes, then sets explicit inner container widths for the tablet (759 / 760 / 761 px) and toolbar (239–346 px boundary list plus an automated 230–360 px sweep) checks, runs fingerprint validator fixtures, and exercises the interactive demo. URLs/files stay local; nothing is uploaded. A pass here is rendered verification on your machine — the build machine only ran static checks.</p>
+    <div class="row">
+      <input type="file" id="fileInput" accept=".html,text/html" aria-label="Select mockups-v2.1.html">
+      <button class="primary" id="runBtn" type="button" disabled>Run validation</button>
+      <button id="exportJson" type="button" disabled>Export JSON</button>
+      <button id="exportTxt" type="button" disabled>Export text</button>
+      <div class="filter">
+        <label for="filterSel">Show</label>
+        <select id="filterSel">
+          <option value="all">All results</option>
+          <option value="fail">Failures only</option>
+        </select>
+      </div>
+    </div>
+    <div id="summary" aria-live="polite">Waiting for mockups-v2.1.html…</div>
+  </div>
+  <div class="card" id="resultsCard" hidden>
+    <table>
+      <thead><tr><th>Group</th><th>Result</th><th>Check</th><th>Detail</th></tr></thead>
+      <tbody id="resultsBody"></tbody>
+    </table>
+  </div>
+  <div class="card" id="previewCard" hidden>
+    <div class="row"><strong>Preview</strong><span class="tag" id="previewLabel"></span></div>
+    <div id="previewWrap"><iframe id="frame" title="Mockup preview" width="390" height="3000"></iframe></div>
+  </div>
+</main>
+<script>
+// <fingerprint-validator>
+function validateFingerprint(value, lines, ariaLabel) {
+  var errors = [];
+  if (typeof value !== 'string' || value.length === 0) return ['missing fingerprint value'];
+  var bytes = value.split(':');
+  if (bytes.length !== 32) errors.push('expected 32 colon-separated bytes, found ' + bytes.length);
+  bytes.forEach(function (b, i) {
+    if (!/^[0-9A-Fa-f]{2}$/.test(b)) errors.push('byte ' + (i + 1) + ' is not exactly two hex digits: "' + b + '"');
+  });
+  if (!Array.isArray(lines) || lines.length !== 4) {
+    errors.push('expected 4 display groups, found ' + (Array.isArray(lines) ? lines.length : 0));
+  } else {
+    var shown = [];
+    lines.forEach(function (line, li) {
+      var g = String(line).split(':');
+      if (g.length !== 8) errors.push('display group ' + (li + 1) + ' has ' + g.length + ' bytes, expected 8');
+      g.forEach(function (b) {
+        if (!/^[0-9A-Fa-f]{2}$/.test(b)) errors.push('display group ' + (li + 1) + ' has a malformed byte "' + b + '"');
+        shown.push(b);
+      });
+    });
+    if (shown.length !== 32 || shown.join(':').toLowerCase() !== bytes.join(':').toLowerCase()) {
+      errors.push('display groups do not reconstruct the original value');
+    }
+  }
+  var spaced = bytes.join(' ').toLowerCase();
+  if (typeof ariaLabel !== 'string' || ariaLabel.toLowerCase().indexOf(spaced) === -1) {
+    errors.push('accessible label does not preserve the complete spaced value');
+  }
+  return errors;
+}
+var FINGERPRINT_FIXTURES = (function () {
+  function groups(v) {
+    var b = v.split(':');
+    return [b.slice(0, 8).join(':'), b.slice(8, 16).join(':'), b.slice(16, 24).join(':'), b.slice(24, 32).join(':')];
+  }
+  function spaced(v) { return v.split(':').join(' '); }
+  var unique = 'B8:11:6F:02:DA:57:9C:3E:74:0B:F2:81:CD:49:A6:35:E0:7C:95:22:4D:8B:F1:63:0E:AA:59:C7:30:D2:76:1F';
+  var zeros = new Array(32).join('00:') + '00';
+  var repeated = new Array(16).join('AB:CD:') + 'AB:CD';
+  var swapped = unique.split(':'); swapped[0] = 'B9'; swapped = swapped.join(':');
+  return [
+    { name: 'valid unique 32-byte value', expectValid: true, value: unique, lines: groups(unique), aria: 'New fingerprint, ' + spaced(unique) },
+    { name: 'valid repeated byte (all 00)', expectValid: true, value: zeros, lines: groups(zeros), aria: 'Fingerprint, ' + spaced(zeros) },
+    { name: 'valid repeated bytes (AB:CD pattern)', expectValid: true, value: repeated, lines: groups(repeated), aria: 'Previously trusted fingerprint, ' + spaced(repeated) },
+    { name: 'reject 31 bytes', expectValid: false, value: groups(unique).join(':').split(':').slice(0, 31).join(':'), lines: groups(unique), aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject 33 bytes', expectValid: false, value: unique + ':1F', lines: groups(unique), aria: 'Fingerprint, ' + spaced(unique) + ' 1F' },
+    { name: 'reject malformed hex byte', expectValid: false, value: unique.replace('B8', 'GG'), lines: groups(unique), aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject single-digit byte', expectValid: false, value: unique.replace('B8', 'B'), lines: groups(unique), aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject value without colons', expectValid: false, value: unique.replace(/:/g, ''), lines: groups(unique), aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject 3 display groups', expectValid: false, value: unique, lines: groups(unique).slice(0, 3), aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject 5 display groups', expectValid: false, value: unique, lines: groups(unique).concat('1F:1F:1F:1F:1F:1F:1F:1F'), aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject group with 7 bytes', expectValid: false, value: unique, lines: [groups(unique)[0].split(':').slice(0, 7).join(':'), groups(unique)[1], groups(unique)[2], groups(unique)[3]], aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject group with 9 bytes', expectValid: false, value: unique, lines: [groups(unique)[0] + ':00', groups(unique)[1], groups(unique)[2], groups(unique)[3]], aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject display/value mismatch', expectValid: false, value: unique, lines: groups(swapped), aria: 'Fingerprint, ' + spaced(unique) },
+    { name: 'reject accessible label missing value', expectValid: false, value: unique, lines: groups(unique), aria: 'New fingerprint' },
+    { name: 'reject missing value', expectValid: false, value: '', lines: groups(unique), aria: 'Fingerprint, ' + spaced(unique) }
+  ];
+})();
+function runFingerprintFixtures() {
+  return FINGERPRINT_FIXTURES.map(function (f) {
+    var errors;
+    try { errors = validateFingerprint(f.value, f.lines, f.aria); }
+    catch (e) { errors = ['threw: ' + e.message]; }
+    var valid = errors.length === 0;
+    return { name: 'Fixture: ' + f.name, pass: valid === f.expectValid, detail: valid === f.expectValid ? (f.expectValid ? 'accepted' : 'rejected: ' + errors[0]) : 'expected ' + (f.expectValid ? 'valid' : 'invalid') + ', got ' + JSON.stringify(errors) };
+  });
+}
+// </fingerprint-validator>
+
+(function () {
+  'use strict';
+  var WIDTHS = [320, 360, 375, 390, 411, 600, 840, 1280, 1920];
+  var THEMES = ['light', 'dark'];
+  /* Toolbar geometry (border-box) from the final CSS:
+     full = 6*48 + 6*2 gaps + divider(1+4) + 8 padding + 2 border = 315 px;
+     compact = 5*48 + 4*2 gaps + 8 + 2 = 258 px.
+     .remote-bottom is the explicit sizing container: absolutely inset to .remote's padding box
+     and padded 0 12px (matching .remote's 12px padding), so its content width equals the
+     .remote content width (= the @container remote query width). The toolbar inside it has
+     max-width: 100%, i.e. exactly that content width. Therefore:
+       content >= 315 px -> full; 258..314 px -> compact single row; < 258 px -> wrapped rows.
+     CSS @container rules and mockups-v2.1.html use the same numbers. */
+  var TOOLBAR_BOUNDARIES = [239, 240, 241, 242, 243, 244, 245, 256, 258, 260, 297, 298, 299, 300, 301, 302, 315, 320, 343, 344, 345, 346];
+  var TOOLBAR_SWEEP_MIN = 230;
+  var TOOLBAR_SWEEP_MAX = 360;
+  var TABLET_BOUNDARIES = [759, 760, 761];
+  var TOOLBAR_FULL_MIN = 315;
+  var TOOLBAR_COMPACT_MAX = 314;
+  var TOOLBAR_SINGLE_ROW_MIN = 258;
+  var TOOLBAR_INTRINSIC_FULL = 315;
+  var TOOLBAR_INTRINSIC_COMPACT = 258;
+  var TABLET_TWO_PANE_MIN = 760;
+  function expectedToolbarVariant(cw) {
+    if (cw >= TOOLBAR_FULL_MIN) return 'full';
+    return cw < TOOLBAR_SINGLE_ROW_MIN ? 'compact-wrapped' : 'compact';
+  }
+  function expectedFullscreenVisible(cw) { return cw >= TOOLBAR_FULL_MIN; }
+
+  var fileInput = document.getElementById('fileInput');
+  var runBtn = document.getElementById('runBtn');
+  var exportJsonBtn = document.getElementById('exportJson');
+  var exportTxtBtn = document.getElementById('exportTxt');
+  var summary = document.getElementById('summary');
+  var resultsCard = document.getElementById('resultsCard');
+  var resultsBody = document.getElementById('resultsBody');
+  var previewCard = document.getElementById('previewCard');
+  var previewLabel = document.getElementById('previewLabel');
+  var frame = document.getElementById('frame');
+  var filterSel = document.getElementById('filterSel');
+  var sourceText = '';
+  var sourceName = '';
+  var rows = [];
+
+  filterSel.addEventListener('change', renderTable);
+
+  fileInput.addEventListener('change', function () {
+    var f = fileInput.files && fileInput.files[0];
+    if (!f) { runBtn.disabled = true; return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      sourceText = String(reader.result || '');
+      sourceName = f.name;
+      runBtn.disabled = !/mockups-v2\.1/i.test(f.name);
+      summary.className = '';
+      summary.textContent = runBtn.disabled
+        ? 'Selected file is "' + f.name + '". Please choose docs/design/dv07-cp10/mockups-v2.1.html.'
+        : 'Loaded ' + f.name + ' (' + sourceText.length + ' characters). Press Run validation.';
+    };
+    reader.readAsText(f);
+  });
+
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function nextFrame(win) {
+    return new Promise(function (r) {
+      var done = false;
+      function go() { if (!done) { done = true; r(); } }
+      try { win.requestAnimationFrame(function () { win.requestAnimationFrame(go); }); } catch (e) { go(); }
+      setTimeout(go, 150);
+    });
+  }
+  function add(group, name, pass, detail) {
+    rows.push({ group: group, name: name, pass: !!pass, detail: detail || '' });
+  }
+  function visible(el) {
+    if (!el || !el.isConnected) return false;
+    var cs = el.ownerDocument.defaultView.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (el.closest('[hidden]')) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+  function label(el) {
+    var t = (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+    return el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : '') + (t ? ' "' + t + '"' : '');
+  }
+  function isInScroller(el, stop) {
+    for (var n = el.parentElement; n && n !== stop; n = n.parentElement) {
+      var cs = n.ownerDocument.defaultView.getComputedStyle(n);
+      if (/(auto|scroll)/.test(cs.overflowX)) return true;
+    }
+    return false;
+  }
+  function innerWidthOf(el, win) {
+    var cs = win.getComputedStyle(el);
+    return el.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
+  }
+  function gridColumns(el, win) {
+    var v = win.getComputedStyle(el).gridTemplateColumns.trim();
+    return v ? v.split(/\s+/).length : 0;
+  }
+  function selectorFor(el) {
+    if (!el || el.nodeType !== 1) return '(none)';
+    var s = el.tagName.toLowerCase();
+    if (el.id) s += '#' + el.id;
+    if (el.className && typeof el.className === 'string') {
+      var c = el.className.trim().split(/\s+/).filter(Boolean).slice(0, 3);
+      if (c.length) s += '.' + c.join('.');
+    }
+    return s;
+  }
+  function overflowOwners(doc, win, theme) {
+    var de = doc.documentElement;
+    var lim = de.clientWidth;
+    var list = [];
+    Array.prototype.forEach.call(doc.body.querySelectorAll('*'), function (el) {
+      if (!visible(el)) return;
+      if (el.closest('svg')) return;
+      if (isInScroller(el, doc.body)) return; // intentional local scrollers are excluded
+      var r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      var ov = Math.max(r.right - lim, -r.left);
+      if (ov > 1) list.push({ el: el, r: r, ov: ov });
+    });
+    var deep = list.filter(function (o) {
+      return !list.some(function (p) { return p.el !== o.el && o.el.contains(p.el); });
+    });
+    var use = deep.length ? deep : list;
+    return use.slice(0, 6).map(function (o) {
+      var p = o.el.parentElement;
+      var pr = p ? p.getBoundingClientRect() : null;
+      return label(o.el) + ' [parent ' + selectorFor(p) + ', el ' + Math.round(o.r.width) + ' px, parent ' + (pr ? Math.round(pr.width) : 0) + ' px, left ' + Math.round(o.r.left) + ', right ' + Math.round(o.r.right) + ', overflow ' + Math.round(o.ov) + ' px, viewport ' + win.innerWidth + ' px, theme ' + theme + ']';
+    });
+  }
+  function geom(el) {
+    var r = el.getBoundingClientRect();
+    return '[' + Math.round(r.left) + '..' + Math.round(r.right) + ' w' + Math.round(r.width) + ' h' + Math.round(r.height) + ']';
+  }
+  // Measures one toolbar against the documented contract using the actual query-container
+  // content width (cw). Returns an array of rich diagnostic failure strings.
+  function toolbarLayout(tb, remote, cw, tag, win, theme) {
+    var btns = Array.prototype.filter.call(tb.querySelectorAll('.s-icon-btn'), visible);
+    var full = tb.querySelector('.toolbar-full');
+    var fullShown = !!(full && visible(full));
+    var tr = tb.getBoundingClientRect();
+    var rr = remote.getBoundingClientRect();
+    var want = expectedToolbarVariant(cw);
+    var wantFull = expectedFullscreenVisible(cw);
+    var wantCount = wantFull ? 6 : 5;
+    var tops = {};
+    btns.forEach(function (b) { tops[Math.round(b.getBoundingClientRect().top)] = true; });
+    var rows = Object.keys(tops).length;
+    var actual = fullShown ? (rows > 1 ? 'full-wrapped' : 'full') : (rows > 1 ? 'compact-wrapped' : 'compact');
+    var required = wantFull ? TOOLBAR_INTRINSIC_FULL : TOOLBAR_INTRINSIC_COMPACT;
+    var issues = [];
+    var btnOverflow = 0;
+    if (btns.length !== wantCount) issues.push('visible buttons ' + btns.length + ' expected ' + wantCount);
+    if (fullShown !== wantFull) issues.push('fullscreen visible=' + fullShown + ' expected ' + wantFull);
+    if (want === 'compact-wrapped' && rows < 2) issues.push('expected wrapped rows, got ' + rows);
+    if (want !== 'compact-wrapped' && rows !== 1) issues.push('unexpected wrapping: ' + rows + ' rows');
+    if (tr.left < rr.left - 1 || tr.right > rr.right + 1 || tr.top < rr.top - 1 || tr.bottom > rr.bottom + 1) issues.push('toolbar exceeds .remote');
+    if (tr.width > cw + 1) issues.push('toolbar width ' + Math.round(tr.width) + ' > available ' + Math.round(cw));
+    btns.forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      if (r.width < 47.5 || r.height < 47.5) issues.push('target ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' for ' + label(b));
+      if (r.left < tr.left - 1 || r.right > tr.right + 1 || r.top < tr.top - 1 || r.bottom > tr.bottom + 1) {
+        issues.push('button outside toolbar: ' + label(b));
+        btnOverflow = Math.max(btnOverflow, r.right - tr.right, r.bottom - tr.bottom, tr.left - r.left, tr.top - r.top);
+      }
+    });
+    var rb = remote.querySelector('.remote-bottom');
+    var mods = rb && rb.querySelector('.mods');
+    if (mods && visible(mods)) {
+      var mr = mods.getBoundingClientRect();
+      var ix = Math.min(mr.right, tr.right) - Math.max(mr.left, tr.left);
+      var iy = Math.min(mr.bottom, tr.bottom) - Math.max(mr.top, tr.top);
+      if (ix > 2 && iy > 2) issues.push('modifiers overlap toolbar');
+    }
+    if (!issues.length) return [];
+    var pb = tb.parentElement;
+    var pContent = pb ? innerWidthOf(pb, win) : 0;
+    var overflow = Math.max(btnOverflow, Math.max(0, required - cw), Math.max(0, tr.width - pbContent));
+    return [tag + ': ' + issues.join('; ') +
+      ' | selector=' + label(tb) + ', contentWidth=' + Math.round(cw) +
+      ', remoteBorderBox=' + Math.round(rr.width) +
+      ', toolbarWidth=' + Math.round(tr.width) +
+      ', parent=' + selectorFor(pb) + ' contentWidth=' + Math.round(pContent) +
+      ', visibleButtons=' + btns.length +
+      ', requiredIntrinsic=' + required +
+      ', overflow=' + Math.round(overflow) + ' px' +
+      ', expectedVariant=' + want + ', actualVariant=' + actual +
+      ', viewport=' + win.innerWidth + ' px, theme=' + (theme || 'n/a')];
+  }
+  // Finds the exact descendants whose box or content extends beyond the card / its text column.
+  function cardOverflowDetail(card, column, win, theme) {
+    var cr = card.getBoundingClientRect();
+    var out = [];
+    Array.prototype.forEach.call(card.querySelectorAll('*'), function (el) {
+      if (!visible(el) || el.closest('svg')) return;
+      var r = el.getBoundingClientRect();
+      var p = el.parentElement;
+      var pr = p ? p.getBoundingClientRect() : cr;
+      var reasons = [];
+      if (r.right > cr.right + 1 || r.left < cr.left - 1) reasons.push('outside card by ' + Math.round(Math.max(r.right - cr.right, cr.left - r.left)) + ' px');
+      if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0) reasons.push('scrollWidth ' + el.scrollWidth + ' > clientWidth ' + el.clientWidth);
+      if (!reasons.length) return;
+      out.push(selectorFor(el) + ' (' + label(el).slice(0, 80) + ') el' + geom(el) + ' parent ' + selectorFor(p) + ' [' + Math.round(pr.width) + ' px] ' + reasons.join(', ') + ', viewport ' + win.innerWidth + ' px, theme ' + (theme || 'unknown'));
+    });
+    return out.slice(0, 4);
+  }
+
+  function measure(doc, theme) {
+    var win = doc.defaultView;
+    var de = doc.documentElement;
+    var out = [];
+    function push(name, pass, detail) { out.push({ name: name, pass: !!pass, detail: detail || '' }); }
+
+    var overflow = de.scrollWidth - de.clientWidth;
+    var owners = overflow > 1 ? overflowOwners(doc, win, theme || 'unknown') : [];
+    push('No document-level horizontal overflow', overflow <= 1,
+      overflow > 1
+        ? ('scrollWidth ' + de.scrollWidth + ' > clientWidth ' + de.clientWidth + ' (overflow ' + overflow + ' px, viewport ' + win.innerWidth + ' px, theme ' + (theme || 'unknown') + ')' + (owners.length ? '; overflowing elements: ' + owners.join(' ; ') : '; no overflowing element found (check scrollbar or pseudo-elements)'))
+        : (de.scrollWidth + ' px'));
+
+    // Interactive targets (visible elements only)
+    var targets = Array.prototype.filter.call(doc.querySelectorAll('button, a[href], select, input[type="range"], .key, .fab, [role="button"]'), visible);
+    var small = [];
+    targets.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      var cs = win.getComputedStyle(el);
+      if (cs.display === 'inline') return;
+      if (r.width < 47.5 || r.height < 47.5) small.push(label(el) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    });
+    push('Interactive targets >= 48 x 48 px (' + targets.length + ' visible checked)', small.length === 0, small.slice(0, 8).join('; '));
+
+    // Toolbar targets, containment and expected visible control counts
+    var toolbars = Array.prototype.filter.call(doc.querySelectorAll('.toolbar-float, .landscape-toolbar'), visible);
+    var tbBad = [];
+    toolbars.forEach(function (tb) {
+      var remote = tb.closest('.remote');
+      var host = remote || tb.closest('.toolbar-demo') || tb.closest('.state') || tb.closest('.session');
+      var tr = tb.getBoundingClientRect();
+      var hr = host ? host.getBoundingClientRect() : null;
+      if (remote && hr && (tr.left < hr.left - 1 || tr.right > hr.right + 1)) tbBad.push('toolbar exceeds its .remote container (' + Math.round(tr.width) + ' vs ' + Math.round(hr.width) + ')');
+      var btns = Array.prototype.filter.call(tb.querySelectorAll('.s-icon-btn'), visible);
+      var expected = null;
+      var context = '';
+      var handled = false;
+      if (tb.classList.contains('landscape-toolbar')) {
+        expected = 5; context = 'landscape';
+      } else if (tb.classList.contains('toolbar-compact')) {
+        expected = 5; context = 'static compact';
+      } else if (remote) {
+        var cw = innerWidthOf(remote, win);
+        expected = cw <= TOOLBAR_COMPACT_MAX ? 5 : 6;
+        context = 'remote container ' + Math.round(cw) + ' px';
+        handled = true;
+        toolbarLayout(tb, remote, cw, 'remote toolbar (' + context + ', host' + (hr ? geom(host) : '[none]') + ')', win, theme).forEach(function (e) { tbBad.push(e); });
+      } else {
+        expected = 6; context = 'static full';
+      }
+      if (!handled && btns.length !== expected) tbBad.push('expected ' + expected + ' visible controls, found ' + btns.length + ' (' + context + ')');
+      if (!handled) btns.forEach(function (b) {
+        var r = b.getBoundingClientRect();
+        if (r.width < 47.5 || r.height < 47.5) tbBad.push('button ' + label(b) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+        if (r.left < tr.left - 1 || r.right > tr.right + 1 || r.top < tr.top - 1 || r.bottom > tr.bottom + 1) tbBad.push('button outside toolbar: ' + label(b) + ' button' + geom(b) + ' toolbar' + geom(tb) + ' parent ' + selectorFor(tb.parentElement) + ' (' + (context || 'n/a') + ', host' + (hr ? geom(host) : '[none]') + ', viewport ' + win.innerWidth + ' px, theme ' + (theme || 'unknown') + ')');
+      });
+    });
+    push('Visible toolbar controls >= 48 x 48 px, contained, expected counts (' + toolbars.length + ' toolbars)', toolbars.length > 0 && tbBad.length === 0, tbBad.slice(0, 8).join('; '));
+
+    // Keyboard keys and scrolling containment
+    var keys = Array.prototype.filter.call(doc.querySelectorAll('.key'), visible);
+    var smallKeys = [];
+    keys.forEach(function (k) {
+      var r = k.getBoundingClientRect();
+      if (r.width < 47.5 || r.height < 47.5) smallKeys.push(label(k) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    });
+    push('Keyboard keys >= 48 x 48 px (' + keys.length + ' keys)', smallKeys.length === 0, smallKeys.slice(0, 8).join('; '));
+
+    var kbdBad = [];
+    Array.prototype.filter.call(doc.querySelectorAll('.kbd-row'), visible).forEach(function (row) {
+      var cs = win.getComputedStyle(row);
+      var kbd = row.closest('.kbd');
+      var rr = row.getBoundingClientRect();
+      if (kbd) {
+        var kr = kbd.getBoundingClientRect();
+        if (rr.left < kr.left - 1 || rr.right > kr.right + 1) kbdBad.push('row wider than .kbd panel');
+      }
+      if (row.scrollWidth > row.clientWidth + 1 && !/(auto|scroll)/.test(cs.overflowX)) kbdBad.push('wide row overflows without overflow-x:auto');
+      var wrap = row.parentElement;
+      while (wrap && wrap !== doc.body) {
+        var wcs = win.getComputedStyle(wrap);
+        if (wcs.overflowX === 'hidden' && wrap.scrollWidth > wrap.clientWidth + 1 && !/(auto|scroll)/.test(cs.overflowX)) {
+          kbdBad.push('row scroll clipped by ancestor ' + label(wrap));
+          break;
+        }
+        wrap = wrap.parentElement;
+      }
+    });
+    Array.prototype.filter.call(doc.querySelectorAll('.kbd'), visible).forEach(function (kbd) {
+      if (kbd.scrollWidth > kbd.clientWidth + 1) kbdBad.push('.kbd scrolls horizontally (' + kbd.scrollWidth + ' > ' + kbd.clientWidth + ')');
+    });
+    push('Keyboard rows scroll inside the panel; panel has no horizontal overflow', kbdBad.length === 0, kbdBad.slice(0, 6).join('; '));
+
+    // Certificates: structure, accessibility, no ellipsis/strike, scrollWidth vs clientWidth, span containment
+    var fps = Array.prototype.filter.call(doc.querySelectorAll('[data-fingerprint]'), visible);
+    var fpBad = [];
+    fps.forEach(function (fp) {
+      var expected = fp.getAttribute('data-fingerprint') || '';
+      var spans = Array.prototype.slice.call(fp.querySelectorAll('span'));
+      var lines = spans.map(function (s) { return s.textContent.trim(); });
+      var aria = fp.getAttribute('aria-label') || '';
+      validateFingerprint(expected, lines, aria).forEach(function (e) { fpBad.push(e); });
+      var cs = win.getComputedStyle(fp);
+      if (cs.textOverflow === 'ellipsis') fpBad.push('text-overflow ellipsis on fingerprint');
+      if (/line-through/.test(cs.textDecorationLine)) fpBad.push('strikethrough on fingerprint');
+      if (fp.scrollWidth > fp.clientWidth + 1) fpBad.push('fingerprint scrollWidth ' + fp.scrollWidth + ' > clientWidth ' + fp.clientWidth);
+      var card = fp.closest('.cert') || fp.closest('.dialog');
+      var cardRect = card ? card.getBoundingClientRect() : null;
+      if (card && card.scrollWidth > card.clientWidth + 1) fpBad.push((card.classList.contains('cert') ? '.cert' : '.dialog') + ' scrollWidth ' + card.scrollWidth + ' > clientWidth ' + card.clientWidth);
+      spans.forEach(function (s) {
+        if (s.scrollWidth > s.clientWidth + 1) fpBad.push('fingerprint line scrollWidth ' + s.scrollWidth + ' > clientWidth ' + s.clientWidth);
+        var sr = s.getBoundingClientRect();
+        if (cardRect && (sr.left < cardRect.left - 1 || sr.right > cardRect.right + 1)) fpBad.push('fingerprint line outside dialog');
+        var fr = fp.getBoundingClientRect();
+        if (sr.left < fr.left - 1 || sr.right > fr.right + 1) fpBad.push('fingerprint line outside its block');
+      });
+    });
+    push('Fingerprints valid (32 hex bytes, 4 x 8 groups, value reconstructed, accessible, no ellipsis/strike, no clipping) (' + fps.length + ' blocks)', fps.length >= 4 && fpBad.length === 0, fpBad.slice(0, 8).join('; '));
+
+    // Connection cards
+    var cards = Array.prototype.filter.call(doc.querySelectorAll('.conn, .conn-card'), visible);
+    var cardBad = [];
+    cards.forEach(function (c) {
+      var cr = c.getBoundingClientRect();
+      var main = c.querySelector('.conn-main');
+      var mainBox = main && win.getComputedStyle(main).display !== 'contents' && main.getClientRects().length > 0;
+      if (mainBox && main.scrollWidth > main.clientWidth + 1) {
+        var who = cardOverflowDetail(c, main, win, theme);
+        cardBad.push('text column overflows in ' + label(c) + ' (scrollWidth ' + main.scrollWidth + ' > clientWidth ' + main.clientWidth + ', card' + geom(c) + ', viewport ' + win.innerWidth + ' px, theme ' + (theme || 'unknown') + ')' + (who.length ? ' overflowing descendants: ' + who.join(' ; ') : ' no descendant box overflows (inline text overflow)'));
+      }
+      if (c.scrollWidth > c.clientWidth + 1) {
+        var who2 = cardOverflowDetail(c, main, win, theme);
+        cardBad.push('card scrollWidth ' + c.scrollWidth + ' > clientWidth ' + c.clientWidth + ' in ' + label(c) + (who2.length ? ' overflowing descendants: ' + who2.join(' ; ') : ''));
+      }
+      // Narrow stacked cards dissolve .conn-main (display: contents); check its children as blocks.
+      if (main && !mainBox) {
+        Array.prototype.forEach.call(main.children, function (ch) {
+          if (!visible(ch)) return;
+          if (ch.scrollWidth > ch.clientWidth + 1 && ch.clientWidth > 0) {
+            var who3 = cardOverflowDetail(c, ch, win, theme);
+            cardBad.push(selectorFor(ch) + ' content overflows in ' + label(c) + ' (scrollWidth ' + ch.scrollWidth + ' > clientWidth ' + ch.clientWidth + ')' + (who3.length ? ' descendants: ' + who3.join(' ; ') : ''));
+          }
+        });
+      }
+      Array.prototype.forEach.call(c.querySelectorAll('.conn-name-text, .conn-name, .conn-meta, .conn-status, .star-on, .fav-btn, .icon-btn, .thumb'), function (n) {
+        if (!visible(n)) return;
+        var nr = n.getBoundingClientRect();
+        if (nr.right > cr.right + 1 || nr.left < cr.left - 1) {
+          var who4 = cardOverflowDetail(c, main, win, theme);
+          cardBad.push(label(n) + ' outside card (el' + geom(n) + ' parent ' + selectorFor(n.parentElement) + ' card' + geom(c) + ', viewport ' + win.innerWidth + ' px, theme ' + (theme || 'unknown') + ')' + (who4.length ? ' overflowing descendants: ' + who4.join(' ; ') : ''));
+        }
+        if (nr.width > 0 && nr.height > 0 && /star-on|thumb/.test(n.className)) {
+          var parentCard = n.closest('.conn, .conn-card');
+          var pr = parentCard.getBoundingClientRect();
+          if (nr.top < pr.top - 1 || nr.bottom > pr.bottom + 1) cardBad.push(label(n) + ' clipped vertically');
+        }
+      });
+      var act = c.querySelector('.icon-btn');
+      if (act) {
+        var ar = act.getBoundingClientRect();
+        if (ar.width < 47.5 || ar.height < 47.5) cardBad.push('action button ' + Math.round(ar.width) + 'x' + Math.round(ar.height));
+      }
+    });
+    push('Connection cards: contained content, unclipped stars/thumbs, actions >= 48 px (' + cards.length + ' cards)', cards.length > 0 && cardBad.length === 0, cardBad.slice(0, 6).join('; '));
+
+    // Tablet & landscape containment + current breakpoint classification
+    var frames = Array.prototype.filter.call(doc.querySelectorAll('.tablet, .landscape'), visible);
+    var frameBad = [];
+    frames.forEach(function (f) {
+      var fr = f.getBoundingClientRect();
+      var fig = f.closest('figure');
+      if (fig) {
+        var gr = fig.getBoundingClientRect();
+        if (fr.left < gr.left - 1 || fr.right > gr.right + 1) frameBad.push(label(f) + ' wider than its gallery column');
+        if (fig.scrollWidth > fig.clientWidth + 1) frameBad.push(label(f) + ' figure scrolls horizontally');
+      }
+      if (f.classList.contains('tablet')) {
+        var stage = f.closest('.tablet-stage');
+        var screen = f.querySelector('.tablet-screen');
+        if (stage && screen) {
+          var sw = innerWidthOf(stage, win);
+          var cols = gridColumns(screen, win);
+          var wantCols = sw < TABLET_TWO_PANE_MIN ? 1 : 2;
+          if (cols !== wantCols) frameBad.push('tablet stage ' + Math.round(sw) + ' px has ' + cols + ' columns, expected ' + wantCols);
+          var note = f.querySelector('.tablet-note');
+          if (note && sw < TABLET_TWO_PANE_MIN && win.getComputedStyle(note).display === 'none') frameBad.push('compact fallback note hidden at ' + Math.round(sw) + ' px');
+          if (note && sw >= TABLET_TWO_PANE_MIN && win.getComputedStyle(note).display !== 'none') frameBad.push('compact fallback note shown at ' + Math.round(sw) + ' px');
+          var tw = f.scrollWidth - f.clientWidth;
+          if (tw > 1) frameBad.push('tablet frame scrolls horizontally');
+        }
+      }
+    });
+    push('Tablet/landscape previews contained; breakpoint matches container width (' + frames.length + ' frames)', frames.length >= 3 && frameBad.length === 0, frameBad.slice(0, 6).join('; '));
+
+    // Dialog clipping (statically visible dialogs, section 6)
+    var dialogs = Array.prototype.filter.call(doc.querySelectorAll('.dialog-stage .dialog, .dialog-stage .cert, .demo-dialog-stage .dialog, .demo-dialog-stage .cert'), visible);
+    var dlgBad = [];
+    dialogs.forEach(function (d) {
+      var stage = d.closest('.dialog-stage, .demo-dialog-stage');
+      var dr = d.getBoundingClientRect();
+      if (stage) {
+        var sr = stage.getBoundingClientRect();
+        if (dr.left < sr.left - 1 || dr.right > sr.right + 1) dlgBad.push(label(d) + ' clipped by its stage');
+      }
+      if (d.scrollWidth > d.clientWidth + 1) dlgBad.push(label(d) + ' scrolls horizontally (' + d.scrollWidth + ' > ' + d.clientWidth + ')');
+      Array.prototype.filter.call(d.querySelectorAll('button'), visible).forEach(function (b) {
+        var br = b.getBoundingClientRect();
+        if (br.left < dr.left - 1 || br.right > dr.right + 1) dlgBad.push('dialog button clipped: ' + label(b));
+      });
+    });
+    push('Visible dialogs fit their stage without horizontal clipping (' + dialogs.length + ' dialogs)', dialogs.length > 0 && dlgBad.length === 0, dlgBad.slice(0, 6).join('; '));
+
+    // Control text clipping / off-screen controls
+    var clipSel = '.btn, .s-icon-btn, .pill, .state-label, .fingerprint span, .fp-head span, .conn-meta';
+    var clips = [];
+    Array.prototype.filter.call(doc.querySelectorAll(clipSel), visible).forEach(function (el) {
+      var cs = win.getComputedStyle(el);
+      if (/(hidden|clip)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2) clips.push(label(el) + ' text clipped');
+      if (isInScroller(el, doc.body)) return;
+      var r = el.getBoundingClientRect();
+      if (r.right > de.clientWidth + 1 || r.left < -1) clips.push(label(el) + ' outside viewport');
+    });
+    push('No clipped control text or off-screen controls', clips.length === 0, clips.slice(0, 6).join('; '));
+
+    // Overlap between floating toolbar and session furniture
+    var overlaps = [];
+    toolbars.forEach(function (tb) {
+      var tr = tb.getBoundingClientRect();
+      Array.prototype.filter.call(doc.querySelectorAll('.session-top .pill, .mods, .fab'), visible).forEach(function (o) {
+        var or = o.getBoundingClientRect();
+        var ix = Math.min(tr.right, or.right) - Math.max(tr.left, or.left);
+        var iy = Math.min(tr.bottom, or.bottom) - Math.max(tr.top, or.top);
+        if (ix > 2 && iy > 2) overlaps.push(label(o) + ' overlaps toolbar (el' + geom(o) + ' toolbar' + geom(tb) + ', viewport ' + win.innerWidth + ' px, theme ' + (theme || 'unknown') + ')');
+      });
+    });
+    push('Floating toolbar does not overlap top pill, modifiers or add button', overlaps.length === 0, overlaps.slice(0, 5).join('; '));
+
+    return out;
+  }
+
+  async function runContainerBoundaryChecks(doc, win) {
+    var out = [];
+    function push(name, pass, detail) { out.push({ name: name, pass: !!pass, detail: detail || '' }); }
+
+    // Tablet: set .tablet-stage width explicitly (container width, independent of viewport width)
+    var stage = doc.querySelector('.tablet-stage');
+    var screen = stage && stage.querySelector('.tablet-screen');
+    var note = stage && stage.querySelector('.tablet-note');
+    if (stage && screen) {
+      var prevW = stage.style.width;
+      var prevMax = stage.style.maxWidth;
+      var bad = [];
+      for (var i = 0; i < TABLET_BOUNDARIES.length; i++) {
+        var w = TABLET_BOUNDARIES[i];
+        stage.style.maxWidth = 'none';
+        stage.style.width = w + 'px';
+        await nextFrame(win);
+        var actual = innerWidthOf(stage, win);
+        var cols = gridColumns(screen, win);
+        var noteShown = note ? win.getComputedStyle(note).display !== 'none' : false;
+        var wantCols = w < TABLET_TWO_PANE_MIN ? 1 : 2;
+        if (Math.abs(actual - w) > 1) bad.push('could not set stage to ' + w + ' px (got ' + actual + ')');
+        else if (cols !== wantCols) bad.push(w + ' px: ' + cols + ' columns, expected ' + wantCols);
+        else if (noteShown !== (w < TABLET_TWO_PANE_MIN)) bad.push(w + ' px: fallback note shown=' + noteShown);
+      }
+      stage.style.width = prevW;
+      stage.style.maxWidth = prevMax;
+      await nextFrame(win);
+      push('Container boundary: tablet 759 px compact (1 col), 760/761 px expanded (2 cols)', bad.length === 0, bad.join('; '));
+    } else {
+      push('Container boundary: tablet stage present', false, 'missing .tablet-stage / .tablet-screen');
+    }
+
+    // Toolbar: set the demo session shell width so the .remote content box (the @container remote
+    // query width, which also equals .remote-bottom's content width) matches each target width.
+    var shell = doc.getElementById('demoShell');
+    var remote = shell && shell.querySelector('.remote');
+    if (shell && remote) {
+      var prevShellW = shell.style.width;
+      var prevShellMax = shell.style.maxWidth;
+      var delta = shell.clientWidth - innerWidthOf(remote, win);
+      var tbBad = [];
+      var detail = [];
+      var tb = remote.querySelector('.toolbar-float');
+      shell.style.maxWidth = 'none';
+      async function setContainer(target) {
+        shell.style.width = (target + delta) + 'px';
+        await nextFrame(win);
+        return innerWidthOf(remote, win);
+      }
+      for (var j = 0; j < TOOLBAR_BOUNDARIES.length; j++) {
+        var tw = TOOLBAR_BOUNDARIES[j];
+        var cw = await setContainer(tw);
+        if (Math.abs(cw - tw) > 1) tbBad.push(tw + ' px: could not set container content width (got ' + Math.round(cw) + ')');
+        var errs = toolbarLayout(tb, remote, cw, tw + ' px target / ' + Math.round(cw) + ' px actual', win, 'boundary fixture');
+        errs.forEach(function (e) { tbBad.push(e); });
+        detail.push(tw + 'px=' + expectedToolbarVariant(Math.round(cw)));
+      }
+      push('Container boundary: toolbar 239-245/256 px wrapped compact, 258-314 px compact single row, 315 px+ full — ' + TOOLBAR_BOUNDARIES.length + ' widths (' + detail.join(', ') + ')', tbBad.length === 0, tbBad.slice(0, 8).join(' ; '));
+
+      // Automated geometry sweep 230-360 px of actual query-container content width
+      var sweepBad = [];
+      var sweepCount = 0;
+      for (var sw = TOOLBAR_SWEEP_MIN; sw <= TOOLBAR_SWEEP_MAX; sw++) {
+        var scw = await setContainer(sw);
+        sweepCount++;
+        if (Math.abs(scw - sw) > 1) { sweepBad.push(sw + ' px: could not set container (got ' + Math.round(scw) + ')'); continue; }
+        var serrs = toolbarLayout(tb, remote, scw, sw + ' px sweep', win, 'sweep');
+        serrs.forEach(function (e) { sweepBad.push(e); });
+      }
+      push('Automated toolbar geometry sweep ' + TOOLBAR_SWEEP_MIN + '-' + TOOLBAR_SWEEP_MAX + ' px container content width (' + sweepCount + ' widths: counts, 48 px targets, containment, wrap, modifiers, fullscreen)', sweepBad.length === 0, sweepBad.slice(0, 8).join(' ; '));
+
+      shell.style.width = prevShellW;
+      shell.style.maxWidth = prevShellMax;
+      await nextFrame(win);
+    } else {
+      push('Container boundary: toolbar demo container present', false, 'missing #demoShell / .remote');
+    }
+    return out;
+  }
+
+  async function runDialogWidthChecks(doc, win, frameEl) {
+    var out = [];
+    var openAuth = doc.getElementById('demoOpenAuth');
+    var openCert = doc.getElementById('demoOpenCert');
+    var host = doc.getElementById('demoDialogHost');
+    if (!openAuth || !openCert || !host) return [{ name: 'Demo dialog fit check setup', pass: false, detail: 'missing dialog controls' }];
+    var prev = frameEl.style.width;
+    var widths = [320, 390];
+    var bad = [];
+    for (var i = 0; i < widths.length; i++) {
+      frameEl.style.width = widths[i] + 'px';
+      await nextFrame(win);
+      var kinds = ['auth', 'cert'];
+      for (var k = 0; k < kinds.length; k++) {
+        (kinds[k] === 'auth' ? openAuth : openCert).click();
+        await nextFrame(win);
+        var dlg = host.querySelector('.dialog, .cert');
+        if (!dlg) { bad.push(widths[i] + ' ' + kinds[k] + ': did not open'); continue; }
+        var dr = dlg.getBoundingClientRect();
+        var hr = host.getBoundingClientRect();
+        if (dr.left < hr.left - 1 || dr.right > hr.right + 1) bad.push(widths[i] + ' ' + kinds[k] + ': dialog wider than host');
+        if (dlg.scrollWidth > dlg.clientWidth + 1) bad.push(widths[i] + ' ' + kinds[k] + ': dialog scrollWidth ' + dlg.scrollWidth + ' > ' + dlg.clientWidth);
+        Array.prototype.filter.call(dlg.querySelectorAll('button'), visible).forEach(function (b) {
+          var br = b.getBoundingClientRect();
+          if (br.width < 47.5 || br.height < 47.5) bad.push(widths[i] + ' ' + kinds[k] + ': button ' + Math.round(br.width) + 'x' + Math.round(br.height));
+          if (br.left < dr.left - 1 || br.right > dr.right + 1) bad.push(widths[i] + ' ' + kinds[k] + ': button clipped');
+        });
+        Array.prototype.filter.call(dlg.querySelectorAll('[data-fingerprint] span'), visible).forEach(function (s) {
+          if (s.scrollWidth > s.clientWidth + 1) bad.push(widths[i] + ' ' + kinds[k] + ': fingerprint line clipped');
+        });
+        var cancel = host.querySelector('[data-dialog-cancel]');
+        if (cancel) cancel.click();
+        await nextFrame(win);
+      }
+    }
+    frameEl.style.width = prev;
+    await nextFrame(win);
+    out.push({ name: 'Demo dialogs fit at 320 and 390 px viewports (no clipping, buttons >= 48 px, fingerprints visible)', pass: bad.length === 0, detail: bad.slice(0, 6).join('; ') });
+    return out;
+  }
+
+  async function runInteractionChecks(doc, win, frameEl) {
+    var out = [];
+    function push(name, pass, detail) { out.push({ name: name, pass: !!pass, detail: detail || '' }); }
+    function fire(el, type) { el.dispatchEvent(new win.Event(type, { bubbles: true })); }
+    await nextFrame(win);
+
+    var slider = doc.getElementById('demoWidth');
+    var shell = doc.getElementById('demoShell');
+    var demoFull = doc.querySelector('#demoShell .toolbar-full');
+    if (slider && shell && demoFull) {
+      var prevW = shell.style.width, prevMax = shell.style.maxWidth;
+      shell.style.maxWidth = 'none';
+      var remote = shell.querySelector('.remote');
+      var delta = shell.clientWidth - innerWidthOf(remote, win);
+      // Expected behaviour is derived only from the documented contract constants and the
+      // measured query-container content width (never from the fullscreen visibility tested).
+      var cases = [
+        { w: 280, label: 'definitely compact 280 px' },
+        { w: 420, label: 'definitely full 420 px' },
+        { w: TOOLBAR_FULL_MIN - 1, label: 'full breakpoint - 1' },
+        { w: TOOLBAR_FULL_MIN, label: 'full breakpoint' },
+        { w: TOOLBAR_SINGLE_ROW_MIN - 1, label: 'wrap breakpoint - 1' },
+        { w: TOOLBAR_SINGLE_ROW_MIN, label: 'wrap breakpoint' }
+      ];
+      var ibad = [];
+      var seen = [];
+      for (var ci = 0; ci < cases.length; ci++) {
+        slider.value = String(cases[ci].w); fire(slider, 'input');
+        shell.style.width = (cases[ci].w + delta) + 'px';
+        await nextFrame(win);
+        var icw = innerWidthOf(remote, win);
+        var tag = cases[ci].label + ' (target ' + cases[ci].w + ' px, measured content ' + Math.round(icw) + ' px)';
+        if (Math.abs(icw - cases[ci].w) > 1) ibad.push(tag + ': container content width mismatch');
+        var itb = shell.querySelector('.toolbar-float');
+        toolbarLayout(itb, remote, icw, tag, win, 'demo').forEach(function (e) { ibad.push(e); });
+        seen.push(Math.round(icw) + 'px=' + expectedToolbarVariant(icw));
+      }
+      push('Demo toolbar follows breakpoints at 280/420/314/315/257/258 px container content width (' + seen.join(', ') + ')', ibad.length === 0, ibad.slice(0, 6).join(' ; '));
+      shell.style.width = prevW; shell.style.maxWidth = prevMax;
+      slider.value = '320'; fire(slider, 'input');
+      await nextFrame(win);
+    } else {
+      push('Demo toolbar present', false, 'missing #demoShell / #demoWidth / .toolbar-full');
+    }
+
+    var search = doc.getElementById('demoSearch');
+    var list = doc.getElementById('demoList');
+    var count = doc.getElementById('demoCount');
+    if (search && list) {
+      search.value = 'design'; fire(search, 'input');
+      await nextFrame(win);
+      var n = list.children.length;
+      var countText = count ? count.textContent : '';
+      search.value = 'zzzz-no-match'; fire(search, 'input');
+      await nextFrame(win);
+      var emptyShown = doc.getElementById('demoEmpty') && !doc.getElementById('demoEmpty').hidden;
+      var clearBtn = doc.getElementById('demoClear');
+      if (clearBtn) clearBtn.click();
+      await nextFrame(win);
+      var restored = list.children.length;
+      push('Search filters synthetic profiles and empty state offers a reset', n === 2 && emptyShown && restored === 5, 'design -> ' + n + ' (' + countText + '), nomatch empty=' + emptyShown + ', restored=' + restored);
+    } else {
+      push('Search filtering demo present', false, 'missing demo list');
+    }
+
+    var gridBtn = doc.getElementById('demoViewGrid');
+    var listBtn = doc.getElementById('demoViewList');
+    if (gridBtn && listBtn && list) {
+      gridBtn.click();
+      await nextFrame(win);
+      var isGrid = list.classList.contains('conn-grid') && gridBtn.getAttribute('aria-pressed') === 'true';
+      listBtn.click();
+      await nextFrame(win);
+      var isList = list.classList.contains('conn-list') && listBtn.getAttribute('aria-pressed') === 'true';
+      push('List/grid view switch updates layout and pressed state', isGrid && isList, '');
+    } else {
+      push('List/grid switch demo present', false, 'missing view buttons');
+    }
+
+    var fav = list && list.querySelector('[data-fav="design"]');
+    if (fav) {
+      var before = fav.getAttribute('aria-pressed');
+      fav.click();
+      await nextFrame(win);
+      var afterEl = list.querySelector('[data-fav="design"]');
+      var after = afterEl ? afterEl.getAttribute('aria-pressed') : null;
+      push('Favorite selection toggles and re-renders', before === 'false' && after === 'true', 'before=' + before + ', after=' + after);
+      if (afterEl) afterEl.click();
+    } else {
+      push('Favorite toggle demo present', false, 'missing [data-fav]');
+    }
+
+    var kbdBtn = doc.getElementById('demoKbdBtn');
+    var kbd = doc.getElementById('demoKbd');
+    if (kbdBtn && kbd) {
+      kbdBtn.click();
+      await nextFrame(win);
+      var open = !kbd.hidden && kbdBtn.getAttribute('aria-pressed') === 'true';
+      var altBtns = Array.prototype.filter.call(kbd.querySelectorAll('[data-demo-mod]'), function (b) { return b.textContent.trim() === 'Alt'; });
+      if (altBtns.length) altBtns[0].click();
+      await nextFrame(win);
+      var altHeld = altBtns.length > 0 && altBtns.every(function (b) { return b.getAttribute('aria-pressed') === 'true'; });
+      var hideBtn = kbd.querySelector('[data-demo="hide-kbd"]');
+      if (hideBtn) hideBtn.click();
+      await nextFrame(win);
+      var closed = kbd.hidden;
+      push('Extended keyboard toggles and modifier selected state persists', open && altHeld && closed, 'open=' + open + ', altHeld=' + altHeld + ', closed=' + closed);
+    } else {
+      push('Keyboard toggle demo present', false, 'missing keyboard controls');
+    }
+
+    var moreBtn = doc.getElementById('demoMoreBtn');
+    var menu = doc.getElementById('demoMenu');
+    if (moreBtn && menu) {
+      moreBtn.click();
+      await nextFrame(win);
+      var opened = !menu.hidden && moreBtn.getAttribute('aria-expanded') === 'true';
+      doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextFrame(win);
+      var closedMenu = menu.hidden && moreBtn.getAttribute('aria-expanded') === 'false';
+      push('Toolbar overflow opens and closes (Escape restores button state)', opened && closedMenu, 'opened=' + opened + ', closed=' + closedMenu);
+    } else {
+      push('Toolbar overflow demo present', false, 'missing menu controls');
+    }
+
+    var openAuth = doc.getElementById('demoOpenAuth');
+    var openCert = doc.getElementById('demoOpenCert');
+    var host = doc.getElementById('demoDialogHost');
+    if (openAuth && openCert && host) {
+      openAuth.click();
+      await nextFrame(win);
+      var authOpen = !!host.querySelector('.dialog[role="dialog"]');
+      var cancel = host.querySelector('[data-dialog-cancel]');
+      if (cancel) cancel.click();
+      await nextFrame(win);
+      var authClosed = host.children.length === 0;
+      openCert.click();
+      await nextFrame(win);
+      var certOpen = !!host.querySelector('.cert[role="alertdialog"]');
+      doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextFrame(win);
+      var certClosed = host.children.length === 0;
+      push('Dialogs open and dismiss with Cancel and Escape', authOpen && authClosed && certOpen && certClosed, 'auth ' + authOpen + '/' + authClosed + ', cert ' + certOpen + '/' + certClosed);
+    } else {
+      push('Dialog dismissal demo present', false, 'missing dialog controls');
+    }
+
+    var themeBtn = doc.getElementById('themeToggle');
+    if (themeBtn) {
+      var start = doc.documentElement.getAttribute('data-theme');
+      themeBtn.click();
+      await nextFrame(win);
+      var changed = doc.documentElement.getAttribute('data-theme');
+      themeBtn.click();
+      await nextFrame(win);
+      var restoredTheme = doc.documentElement.getAttribute('data-theme');
+      push('Light/dark theme toggle switches and restores', start !== changed && restoredTheme === start, start + ' -> ' + changed + ' -> ' + restoredTheme);
+    } else {
+      push('Theme toggle present', false, 'missing #themeToggle');
+    }
+
+    var fit = await runDialogWidthChecks(doc, win, frameEl);
+    fit.forEach(function (r) { out.push(r); });
+    return out;
+  }
+
+  function renderTable() {
+    var onlyFail = filterSel.value === 'fail';
+    resultsBody.textContent = '';
+    rows.filter(function (r) { return !onlyFail || !r.pass; }).forEach(function (r) {
+      var tr = document.createElement('tr');
+      var c1 = document.createElement('td'); c1.textContent = r.group;
+      var c2 = document.createElement('td'); c2.className = 'status ' + (r.pass ? 'pass' : 'fail'); c2.textContent = r.pass ? 'PASS' : 'FAIL';
+      var c3 = document.createElement('td'); c3.textContent = r.name;
+      var c4 = document.createElement('td');
+      if (r.pass) { c4.textContent = r.detail; }
+      else { c4.className = 'fail-note'; c4.textContent = r.detail || 'check failed'; }
+      tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3); tr.appendChild(c4);
+      resultsBody.appendChild(tr);
+    });
+  }
+
+  function reportObject() {
+    var failed = rows.filter(function (r) { return !r.pass; }).length;
+    return {
+      tool: 'Drishti VNC V2.1 mockup validator',
+      executedAt: new Date().toISOString(),
+      file: sourceName,
+      browserChecksExecuted: true,
+      viewports: WIDTHS,
+      themes: THEMES,
+      toolbarContainerBoundaries: TOOLBAR_BOUNDARIES,
+      tabletContainerBoundaries: TABLET_BOUNDARIES,
+      thresholds: { toolbarFullMin: TOOLBAR_FULL_MIN, toolbarCompactMax: TOOLBAR_COMPACT_MAX, toolbarSingleRowMin: TOOLBAR_SINGLE_ROW_MIN, tabletTwoPaneMin: TABLET_TWO_PANE_MIN },
+      total: rows.length,
+      failed: failed,
+      passed: rows.length - failed,
+      results: rows.slice()
+    };
+  }
+  function download(filename, text, type) {
+    var blob = new Blob([text], { type: type });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  exportJsonBtn.addEventListener('click', function () {
+    if (!rows.length) return;
+    download('drishti-v2.1-validation.json', JSON.stringify(reportObject(), null, 2), 'application/json');
+  });
+  exportTxtBtn.addEventListener('click', function () {
+    if (!rows.length) return;
+    var rep = reportObject();
+    var lines = [
+      'Drishti VNC — V2.1 mockup validation report (rendered in operator browser)',
+      'Executed at: ' + rep.executedAt,
+      'File: ' + rep.file,
+      'Viewports: ' + rep.viewports.join(', ') + ' px',
+      'Themes: ' + rep.themes.join(', '),
+      'Toolbar container boundaries: ' + rep.toolbarContainerBoundaries.join(', ') + ' px',
+      'Tablet container boundaries: ' + rep.tabletContainerBoundaries.join(', ') + ' px',
+      'Result: ' + rep.passed + ' passed, ' + rep.failed + ' failed, ' + rep.total + ' total',
+      ''
+    ];
+    rows.forEach(function (r) {
+      lines.push((r.pass ? 'PASS' : 'FAIL') + ' | ' + r.group + ' | ' + r.name + (r.detail ? ' | ' + r.detail : ''));
+    });
+    download('drishti-v2.1-validation.txt', lines.join('\n'), 'text/plain');
+  });
+
+  runBtn.addEventListener('click', async function () {
+    runBtn.disabled = true;
+    exportJsonBtn.disabled = true;
+    exportTxtBtn.disabled = true;
+    rows = [];
+    resultsBody.textContent = '';
+    resultsCard.hidden = false;
+    previewCard.hidden = false;
+    summary.className = '';
+    summary.textContent = 'Running fingerprint validator fixtures…';
+
+    var fx = runFingerprintFixtures();
+    fx.forEach(function (r) { add('Fingerprint fixtures', r.name, r.pass, r.detail); });
+    renderTable();
+
+    summary.textContent = 'Rendering ' + WIDTHS.length + ' viewports x ' + THEMES.length + ' themes…';
+    frame.srcdoc = sourceText;
+    await new Promise(function (resolve) {
+      var settled = false;
+      function done() { if (!settled) { settled = true; resolve(); } }
+      frame.addEventListener('load', done, { once: true });
+      setTimeout(done, 4000);
+    });
+    var doc = frame.contentDocument;
+    if (!doc || !doc.body || !doc.querySelector('.toolbar-float')) {
+      summary.className = 'fail';
+      summary.textContent = 'The selected file did not load as the V2.1 mockup. Choose docs/design/dv07-cp10/mockups-v2.1.html.';
+      runBtn.disabled = false;
+      return;
+    }
+    var win = frame.contentWindow;
+
+    for (var w = 0; w < WIDTHS.length; w++) {
+      var width = WIDTHS[w];
+      frame.style.width = width + 'px';
+      frame.style.height = '3000px';
+      for (var t = 0; t < THEMES.length; t++) {
+        var theme = THEMES[t];
+        doc.documentElement.setAttribute('data-theme', theme);
+        await nextFrame(win);
+        await wait(30);
+        var group = width + ' px viewport · ' + theme;
+        previewLabel.textContent = group;
+        var res = measure(doc, theme);
+        res.forEach(function (r) { add(group, r.name, r.pass, r.detail); });
+        summary.textContent = 'Checked ' + group + ' (' + rows.length + ' checks so far)…';
+        renderTable();
+        await wait(10);
+      }
+      frame.style.height = Math.max(3000, doc.documentElement.scrollHeight) + 'px';
+    }
+
+    doc.documentElement.setAttribute('data-theme', 'light');
+    frame.style.width = '390px';
+    await nextFrame(win);
+    var inter = await runInteractionChecks(doc, win, frame);
+    inter.forEach(function (r) { add('Interactive demo (390 px · light)', r.name, r.pass, r.detail); });
+    renderTable();
+
+    frame.style.width = '1280px';
+    await nextFrame(win);
+    var bounds = await runContainerBoundaryChecks(doc, win);
+    bounds.forEach(function (r) { add('Container boundaries (explicit widths)', r.name, r.pass, r.detail); });
+    renderTable();
+
+    frame.style.width = '390px';
+    doc.documentElement.setAttribute('data-theme', 'light');
+    await nextFrame(win);
+    previewLabel.textContent = '390 px · light (reset)';
+
+    var total = rows.length;
+    var failed = rows.filter(function (r) { return !r.pass; }).length;
+    summary.className = failed === 0 ? 'pass' : 'fail';
+    summary.textContent = failed === 0
+      ? 'PASS — ' + total + ' checks passed across ' + WIDTHS.length + ' viewports, both themes, fixtures, the interactive demo and container boundaries (rendered in this browser).'
+      : 'FAIL — ' + failed + ' of ' + total + ' checks failed. Switch the filter to "Failures only" to review them.';
+    exportJsonBtn.disabled = false;
+    exportTxtBtn.disabled = false;
+    runBtn.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>
