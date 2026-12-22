@@ -99,4 +99,28 @@ class AdaptiveLayoutTest {
         assertEquals(24f, AdaptiveLayout.sessionGutterDp(840f), 0f)
         assertEquals(24f, AdaptiveLayout.sessionGutterDp(1280f), 0f)
     }
+
+    @Test
+    fun cp17A02_dashboardGutterCoversRequiredWidths() {
+        listOf(320f, 360f, 375f, 390f, 411f, 599f).forEach { width ->
+            assertEquals("gutter at $width", 16f, AdaptiveLayout.dashboardGutterDp(width), 0f)
+        }
+        assertEquals(20f, AdaptiveLayout.dashboardGutterDp(600f), 0f)
+        assertEquals(20f, AdaptiveLayout.dashboardGutterDp(839f), 0f)
+        listOf(840f, 1280f).forEach { width ->
+            assertEquals("gutter at $width", 24f, AdaptiveLayout.dashboardGutterDp(width), 0f)
+        }
+    }
+
+    @Test
+    fun cp17A03_dashboardContentMaxWidthNeverExceedsReadableCap() {
+        listOf(320f, 360f, 375f, 390f, 411f, 600f, 840f, 1280f).forEach { width ->
+            val max = AdaptiveLayout.dashboardContentMaxWidthDp(width)
+            assertEquals("cap at $width", true, max <= 720f)
+            assertEquals("fits window at $width", true, max <= width)
+        }
+        assertEquals(320f, AdaptiveLayout.dashboardContentMaxWidthDp(320f), 0f)
+        assertEquals(720f, AdaptiveLayout.dashboardContentMaxWidthDp(840f), 0f)
+        assertEquals(720f, AdaptiveLayout.dashboardContentMaxWidthDp(1280f), 0f)
+    }
 }

@@ -42,6 +42,17 @@ internal object AdaptiveLayout {
         WindowWidthClass.MEDIUM -> 16f
         WindowWidthClass.EXPANDED -> 24f
     }
+
+    /** Horizontal gutter for the connection dashboard and other list surfaces. */
+    fun dashboardGutterDp(windowWidthDp: Float): Float = when (classify(windowWidthDp)) {
+        WindowWidthClass.COMPACT -> 16f
+        WindowWidthClass.MEDIUM -> 20f
+        WindowWidthClass.EXPANDED -> 24f
+    }
+
+    /** Maximum width of one connection card; wider windows keep one readable column. */
+    fun dashboardContentMaxWidthDp(windowWidthDp: Float): Float =
+        contentMaxWidthDp(windowWidthDp)
 }
 
 @SuppressLint("ConfigurationScreenWidthHeight")

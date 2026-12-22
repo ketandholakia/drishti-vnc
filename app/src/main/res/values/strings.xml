@@ -160,4 +160,32 @@
     <string name="session_key_f10">F10</string>
     <string name="session_key_f11">F11</string>
     <string name="session_key_f12">F12</string>
+
+    <string name="connection_title">Connections</string>
+    <string name="connection_about">About Drishti VNC</string>
+    <string name="connection_search_placeholder">Search connections</string>
+    <string name="connection_search_clear">Clear search</string>
+    <string name="connection_loading">Loading connections</string>
+    <string name="connection_empty_title">No connections yet</string>
+    <string name="connection_empty_body">Add a VNC server to start a remote session.</string>
+    <string name="connection_empty_add">Add connection</string>
+    <string name="connection_empty_search_title">No connections match “%1$s”</string>
+    <string name="connection_empty_search_body">Check the name, host or username, or clear the search.</string>
+    <string name="connection_empty_search_clear">Clear search</string>
+    <string name="connection_section_recent">Recent</string>
+    <string name="connection_section_all">All connections · %1$d</string>
+    <string name="connection_section_results">Results · %1$d</string>
+    <string name="connection_more_actions">More actions for %1$s</string>
+    <string name="connection_edit">Edit connection</string>
+    <string name="connection_delete">Delete connection</string>
+    <string name="connection_delete_title">Delete connection</string>
+    <string name="connection_delete_body">Delete “%1$s”? This removes the saved server from this device.</string>
+    <string name="connection_delete_confirm">Delete</string>
+    <string name="connection_cancel">Cancel</string>
+    <string name="connection_connect_to">Connect to %1$s</string>
+    <string name="connection_thumbnail_frame">Last frame of %1$s</string>
+    <string name="connection_badge_tls_required">TLS required</string>
+    <string name="connection_badge_tls_preferred">TLS preferred</string>
+    <string name="connection_badge_unencrypted">Unencrypted allowed</string>
+    <string name="connection_badge_ssh">SSH tunnel</string>
 </resources>

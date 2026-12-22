@@ -35,8 +35,9 @@ class MainActivity : FragmentActivity() {
                 val sessionViewModel: SessionViewModel = viewModel(
                     factory = SessionViewModel.Factory(repository, secrets),
                 )
-                val profiles by repository.observeAll()
-                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                val profileState by repository.observeAll()
+                    .collectAsStateWithLifecycle(initialValue = null)
+                val profiles = profileState.orEmpty()
                 var screen by rememberSaveable { mutableStateOf("list") }
                 var selectedId by rememberSaveable { mutableStateOf(-1L) }
                 var editingId by rememberSaveable { mutableStateOf(-1L) }
@@ -68,6 +69,7 @@ class MainActivity : FragmentActivity() {
                     }
                     else -> ConnectionListScreen(
                         profiles = profiles,
+                        loading = profileState == null,
                         onConnect = {
                             selectedId = it.id
                             screen = "session"

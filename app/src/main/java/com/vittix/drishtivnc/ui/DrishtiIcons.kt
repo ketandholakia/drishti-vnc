@@ -1,0 +1,149 @@
+package com.vittix.drishtivnc.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+
+/**
+ * CP-17 monoline icon set matching the approved V2.1-R2 prototype SVG symbols
+ * (24dp viewport, 2px stroke). Icons are tinted by [androidx.compose.material3.Icon].
+ */
+internal object DrishtiIcons {
+    private fun strokeIcon(name: String, path: PathBuilder.() -> Unit): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            pathBuilder = path,
+        ).build()
+
+    private fun filledIcon(name: String, path: PathBuilder.() -> Unit): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(
+            fill = SolidColor(Color.Black),
+            pathBuilder = path,
+        ).build()
+
+    private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+        moveTo(cx - r, cy)
+        arcToRelative(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, dx1 = r * 2, dy1 = 0f)
+        arcToRelative(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, dx1 = -r * 2, dy1 = 0f)
+        close()
+    }
+
+    val Add: ImageVector = strokeIcon("DrishtiAdd") {
+        moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f)
+    }
+
+    val Search: ImageVector = strokeIcon("DrishtiSearch") {
+        circle(11f, 11f, 7f)
+        moveTo(20f, 20f); lineTo(16.5f, 16.5f)
+    }
+
+    val Close: ImageVector = strokeIcon("DrishtiClose") {
+        moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f)
+    }
+
+    val More: ImageVector = filledIcon("DrishtiMore") {
+        circle(12f, 5f, 2f)
+        circle(12f, 12f, 2f)
+        circle(12f, 19f, 2f)
+    }
+
+    val Edit: ImageVector = strokeIcon("DrishtiEdit") {
+        moveTo(4f, 20f); lineTo(8f, 20f); lineTo(20f, 8f); lineTo(16f, 4f); lineTo(4f, 16f); close()
+    }
+
+    val Delete: ImageVector = strokeIcon("DrishtiDelete") {
+        moveTo(4f, 7f); lineTo(20f, 7f)
+        moveTo(9f, 7f); lineTo(9f, 4f); lineTo(15f, 4f); lineTo(15f, 7f)
+        moveTo(6f, 7f); lineTo(7f, 20f); lineTo(17f, 20f); lineTo(18f, 7f)
+        moveTo(10f, 11f); lineTo(10f, 16f)
+        moveTo(14f, 11f); lineTo(14f, 16f)
+    }
+
+    val Server: ImageVector = strokeIcon("DrishtiServer") {
+        moveTo(5f, 4f); lineTo(19f, 4f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(21f, 9f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(5f, 11f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(3f, 6f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+        moveTo(5f, 13f); lineTo(19f, 13f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(21f, 18f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(5f, 20f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(3f, 15f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+    }
+
+    val Shield: ImageVector = strokeIcon("DrishtiShield") {
+        moveTo(12f, 3f); lineTo(20f, 6f); lineTo(20f, 12f)
+        curveTo(20f, 17f, 16.6f, 20f, 12f, 21f)
+        curveTo(7.4f, 20f, 4f, 17f, 4f, 12f)
+        lineTo(4f, 6f); close()
+        moveTo(9f, 12f); lineTo(11f, 14f); lineTo(15f, 10f)
+    }
+
+    val Lock: ImageVector = strokeIcon("DrishtiLock") {
+        moveTo(7f, 11f); lineTo(17f, 11f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(19f, 19f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(7f, 21f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(5f, 13f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+        moveTo(8f, 11f); lineTo(8f, 8f)
+        arcToRelative(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 8f, dy1 = 0f)
+        lineTo(16f, 11f)
+    }
+
+    val Warn: ImageVector = strokeIcon("DrishtiWarn") {
+        moveTo(12f, 4f); lineTo(21f, 20f); lineTo(3f, 20f); close()
+        moveTo(12f, 10f); lineTo(12f, 14f)
+        moveTo(12f, 17f); lineTo(12.01f, 17f)
+    }
+
+    val ChevronRight: ImageVector = strokeIcon("DrishtiChevronRight") {
+        moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f)
+    }
+
+    val ChevronDown: ImageVector = strokeIcon("DrishtiChevronDown") {
+        moveTo(5f, 9f); lineTo(12f, 16f); lineTo(19f, 9f)
+    }
+
+    val Back: ImageVector = strokeIcon("DrishtiBack") {
+        moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
+    }
+
+    val Info: ImageVector = strokeIcon("DrishtiInfo") {
+        circle(12f, 12f, 9f)
+        moveTo(12f, 11f); lineTo(12f, 16f)
+        moveTo(12f, 8f); lineTo(12.01f, 8f)
+    }
+}

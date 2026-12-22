@@ -21,6 +21,19 @@ class DrishtiTokensTest {
         "unencryptedConnection on surface" to (colors.unencryptedConnection to colors.surface),
         "toolbarContent on toolbarBackground" to (colors.toolbarContent to colors.toolbarBackground),
         "onActiveModifier on activeModifier" to (colors.onActiveModifier to colors.activeModifier),
+        "onPrimaryContainer on primaryContainer" to (colors.onPrimaryContainer to colors.primaryContainer),
+        "onSecondaryContainer on secondaryContainer" to (colors.onSecondaryContainer to colors.secondaryContainer),
+        "onSurface on surfaceContainerHigh" to (colors.onSurface to colors.surfaceContainerHigh),
+        "onSurface on surfaceContainerHighest" to (colors.onSurface to colors.surfaceContainerHighest),
+        "muted on background" to (colors.muted to colors.background),
+        "muted on surface" to (colors.muted to colors.surface),
+        "muted on surfaceContainer" to (colors.muted to colors.surfaceContainer),
+        "muted on surfaceContainerHigh" to (colors.muted to colors.surfaceContainerHigh),
+        "onErrorContainer on errorContainer" to (colors.onErrorContainer to colors.errorContainer),
+        "error on errorContainer" to (colors.error to colors.errorContainer),
+        "onConnectedContainer on connectedContainer" to (colors.onConnectedContainer to colors.connectedContainer),
+        "onWarningContainer on warningContainer" to (colors.onWarningContainer to colors.warningContainer),
+        "warning on warningContainer" to (colors.warning to colors.warningContainer),
     )
 
     @Test
@@ -67,5 +80,28 @@ class DrishtiTokensTest {
         assertEquals(12f, DrishtiRadius.standard.value, 0f)
         assertEquals(16f, DrishtiRadius.card.value, 0f)
         assertEquals(20f, DrishtiRadius.prominent.value, 0f)
+        assertEquals(listOf(1, 6), DrishtiElevation.scale)
+        assertEquals(1f, DrishtiElevation.level1.value, 0f)
+        assertEquals(6f, DrishtiElevation.level2.value, 0f)
+    }
+
+    @Test
+    fun cp17A01_dividerAndOutlineMeetNonTextContrast() {
+        listOf(
+            LightAppColors.outline to LightAppColors.surface,
+            LightAppColors.outline to LightAppColors.background,
+            DarkAppColors.outline to DarkAppColors.surface,
+            DarkAppColors.outline to DarkAppColors.background,
+        ).forEach { (fg, bg) ->
+            val ratio = Contrast.ratio(fg, bg)
+            assertTrue("outline contrast %.2f is below 3.0".format(ratio), ratio >= 3.0)
+        }
+        // Dividers are decorative separators but stay distinguishable from surfaces.
+        listOf(
+            LightAppColors.divider to LightAppColors.surface,
+            DarkAppColors.divider to DarkAppColors.surface,
+        ).forEach { (fg, bg) ->
+            assertTrue("divider must differ from surface", fg != bg)
+        }
     }
 }

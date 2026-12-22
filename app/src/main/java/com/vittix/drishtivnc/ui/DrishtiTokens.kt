@@ -55,7 +55,29 @@ internal data class DrishtiAppColors(
     val activeModifier: Int,
     val onActiveModifier: Int,
     val focusIndicator: Int,
+    val primaryContainer: Int,
+    val onPrimaryContainer: Int,
+    val secondaryContainer: Int,
+    val onSecondaryContainer: Int,
+    val surfaceContainerHigh: Int,
+    val surfaceContainerHighest: Int,
+    val muted: Int,
+    val divider: Int,
+    val errorContainer: Int,
+    val onErrorContainer: Int,
+    val connectedContainer: Int,
+    val onConnectedContainer: Int,
+    val warningContainer: Int,
+    val onWarningContainer: Int,
 )
+
+/** CP-17 elevation scale (two levels, matching the approved design system). */
+internal object DrishtiElevation {
+    val level1 = 1.dp
+    val level2 = 6.dp
+
+    val scale = listOf(1, 6)
+}
 
 internal val LightAppColors = DrishtiAppColors(
     primary = 0xFF3949AB.toInt(),
@@ -81,6 +103,20 @@ internal val LightAppColors = DrishtiAppColors(
     activeModifier = 0xFFFFD54F.toInt(),
     onActiveModifier = 0xFF1B1B1F.toInt(),
     focusIndicator = 0xFF0B57D0.toInt(),
+    primaryContainer = 0xFFDEE0FF.toInt(),
+    onPrimaryContainer = 0xFF0B1A66.toInt(),
+    secondaryContainer = 0xFFB2DFDB.toInt(),
+    onSecondaryContainer = 0xFF003731.toInt(),
+    surfaceContainerHigh = 0xFFE3E6F0.toInt(),
+    surfaceContainerHighest = 0xFFE3E6F0.toInt(),
+    muted = 0xFF545A66.toInt(),
+    divider = 0xFFD5D9E3.toInt(),
+    errorContainer = 0xFFFFDAD6.toInt(),
+    onErrorContainer = 0xFF410002.toInt(),
+    connectedContainer = 0xFFD3F1DC.toInt(),
+    onConnectedContainer = 0xFF146C2E.toInt(),
+    warningContainer = 0xFFFFE2BF.toInt(),
+    onWarningContainer = 0xFF8F4E00.toInt(),
 )
 
 internal val DarkAppColors = DrishtiAppColors(
@@ -107,6 +143,20 @@ internal val DarkAppColors = DrishtiAppColors(
     activeModifier = 0xFFFFD54F.toInt(),
     onActiveModifier = 0xFF1B1B1F.toInt(),
     focusIndicator = 0xFFA8C7FA.toInt(),
+    primaryContainer = 0xFF2A3796.toInt(),
+    onPrimaryContainer = 0xFFDEE0FF.toInt(),
+    secondaryContainer = 0xFF00504A.toInt(),
+    onSecondaryContainer = 0xFFB2DFDB.toInt(),
+    surfaceContainerHigh = 0xFF292E38.toInt(),
+    surfaceContainerHighest = 0xFF343A46.toInt(),
+    muted = 0xFFA9AFBD.toInt(),
+    divider = 0xFF363C48.toInt(),
+    errorContainer = 0xFF5C1A16.toInt(),
+    onErrorContainer = 0xFFFFDAD6.toInt(),
+    connectedContainer = 0xFF1E3F2A.toInt(),
+    onConnectedContainer = 0xFF6DD58C.toInt(),
+    warningContainer = 0xFF4A3312.toInt(),
+    onWarningContainer = 0xFFFFD54F.toInt(),
 )
 
 internal val LocalDrishtiAppColors = staticCompositionLocalOf { DarkAppColors }
