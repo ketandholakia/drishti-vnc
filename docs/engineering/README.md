@@ -112,6 +112,13 @@ This directory holds the DV-00 engineering audit of Drishti VNC at HEAD `3b35f95
 | [DV07_CP17_DEVICE_ACCEPTANCE.md](DV07_CP17_DEVICE_ACCEPTANCE.md) | CP-17 pending device acceptance checklist |
 | `evidence/DV07-CP17-host-verification.md` | CP-17 A/B fresh host verification evidence |
 | `docs/design/dv07-cp10/CP17_DESIGN_ADOPTION_MATRIX.md` | CP-17 design adoption matrix and remaining gaps |
+| [DV07_CP17_C_FUNCTIONALITY_MATRIX.md](DV07_CP17_C_FUNCTIONALITY_MATRIX.md) | CP-17C profile editor before/after functionality matrix |
+| [DV07_CP17_C_IMPLEMENTATION_REPORT.md](DV07_CP17_C_IMPLEMENTATION_REPORT.md) | CP-17C profile editor modernization implementation report |
+| [DV07_CP17_C_SECURITY_REVIEW.md](DV07_CP17_C_SECURITY_REVIEW.md) | CP-17C profile editor security and credential review |
+| [DV07_CP17_C_VISUAL_REVIEW.md](DV07_CP17_C_VISUAL_REVIEW.md) | CP-17C visual review, evidence limitations and manual checklist |
+| [DV07_CP17_C_EXIT_REVIEW.md](DV07_CP17_C_EXIT_REVIEW.md) | CP-17C exit decision and evidence |
+| `evidence/DV07-CP17C-emulator-qualification.md` | CP-17C emulator instrumentation evidence |
+| `reports/Drishti-CP17-C-Visual-Review.zip` | CP-17C review package (reports, matrix, checklist, evidence); SHA-256 `249e4e4f1bcf93cb9b8cbf274bc38bff9ed4e625410dc1ae09b85100e8631f7d` |
 | `docs/design/dv07-cp10/V2_1_R2_ACCEPTANCE_REPORT.md` | V2.1-R2 browser validation acceptance (225/225) and evidence provenance |
 | `docs/design/dv07-cp10/ANDROID_DESIGN_SYSTEM.md` | Android design system derived from the validated prototype |
 | `docs/design/dv07-cp10/ANDROID_COMPONENT_MAPPING.md` | Prototype → Compose component mapping and prototype-only features |

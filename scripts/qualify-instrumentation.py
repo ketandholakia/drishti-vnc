@@ -12,6 +12,7 @@ import time
 
 SELF_CONTAINED = [
     "com.vittix.drishtivnc.ConnectionDashboardInstrumentedTest",
+    "com.vittix.drishtivnc.ProfileEditorInstrumentedTest",
     "com.vittix.drishtivnc.GestureInstrumentedTest",
     "com.vittix.drishtivnc.InputInstrumentedTest",
     "com.vittix.drishtivnc.ScreenPrivacyInstrumentedTest",

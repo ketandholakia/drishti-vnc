@@ -146,4 +146,50 @@ internal object DrishtiIcons {
         moveTo(12f, 11f); lineTo(12f, 16f)
         moveTo(12f, 8f); lineTo(12.01f, 8f)
     }
+
+    val Person: ImageVector = strokeIcon("DrishtiPerson") {
+        circle(12f, 8f, 4f)
+        moveTo(4f, 21f)
+        curveTo(4f, 17f, 7.6f, 14f, 12f, 14f)
+        curveTo(16.4f, 14f, 20f, 17f, 20f, 21f)
+    }
+
+    val Key: ImageVector = strokeIcon("DrishtiKey") {
+        circle(8f, 15f, 4f)
+        moveTo(11f, 12f); lineTo(20f, 3f)
+        moveTo(16f, 7f); lineTo(19f, 10f)
+    }
+
+    val Monitor: ImageVector = strokeIcon("DrishtiMonitor") {
+        moveTo(4f, 5f); lineTo(20f, 5f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(20f, 14f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(4f, 16f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(2f, 7f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+        moveTo(8f, 21f); lineTo(16f, 21f)
+        moveTo(12f, 16f); lineTo(12f, 21f)
+    }
+
+    val Copy: ImageVector = strokeIcon("DrishtiCopy") {
+        moveTo(9f, 9f); lineTo(19f, 9f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(21f, 20f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(9f, 22f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(7f, 11f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+        moveTo(5f, 15f); lineTo(3f, 15f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(1f, 4f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        lineTo(13f, 2f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(15f, 5f)
+    }
 }

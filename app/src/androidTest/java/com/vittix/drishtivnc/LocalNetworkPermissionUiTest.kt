@@ -24,6 +24,7 @@ import com.vittix.drishtivnc.ui.SessionScreen
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,11 +82,13 @@ class LocalNetworkPermissionUiTest {
         val device = UiDevice.getInstance(instrumentation)
         val deny = waitForDenyButton(device, 15_000)
         assertNotNull("system permission dialog did not show a Deny button", deny)
-        deny!!.click()
+        assertTrue(
+            "system permission dialog did not accept the Deny tap",
+            denyPermissionDialog(device, deny!!),
+        )
 
         compose.waitUntil(15_000) {
-            compose.onAllNodesWithTag("permissionDeniedText").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodesWithTag("openSettings").fetchSemanticsNodes().isNotEmpty()
+            hasNode("permissionDeniedText") && hasNode("openSettings")
         }
         compose.onNodeWithTag("permissionDeniedText").assertIsDisplayed()
         compose.onNodeWithTag("openSettings").assertIsDisplayed()
@@ -95,17 +98,51 @@ class LocalNetworkPermissionUiTest {
         )
     }
 
+    private fun hasNode(tag: String): Boolean = try {
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    } catch (_: IllegalStateException) {
+        false
+    }
+
     private fun waitForDenyButton(device: UiDevice, timeoutMs: Long): UiObject2? {
-        val denyByText = By.text(DENY_TEXT)
-        val denyByResource = By.res(PATTERN_DENY_RESOURCE)
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < deadline) {
-            val candidates = device.findObjects(denyByResource) + device.findObjects(denyByText)
-            candidates.firstOrNull { it.isEnabled }?.let { return it }
-            if (candidates.isNotEmpty()) return candidates.first()
+            findDenyButton(device)?.let { return it }
             Thread.sleep(100)
         }
         return null
+    }
+
+    private fun findDenyButton(device: UiDevice): UiObject2? {
+        val candidates = device.findObjects(By.res(PATTERN_DENY_RESOURCE)) +
+            device.findObjects(By.text(DENY_TEXT))
+        return candidates.firstOrNull { it.isEnabled } ?: candidates.firstOrNull()
+    }
+
+    /**
+     * API 37 can expose the permission dialog's accessibility node before its
+     * window accepts touch input; InputDispatcher then drops the tap against
+     * ActivityRecordInputSink (NO_INPUT_CHANNEL) and the dialog stays open.
+     * Retry only while the dialog is still visible instead of extending the
+     * app-state timeout.
+     */
+    private fun denyPermissionDialog(device: UiDevice, first: UiObject2): Boolean {
+        var candidate: UiObject2? = first
+        val deadline = SystemClock.uptimeMillis() + 5_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (candidate != null) {
+                candidate.click()
+                val settleUntil = SystemClock.uptimeMillis() + 500
+                while (SystemClock.uptimeMillis() < settleUntil) {
+                    if (findDenyButton(device) == null) return true
+                    Thread.sleep(50)
+                }
+            } else if (findDenyButton(device) == null) {
+                return true
+            }
+            candidate = findDenyButton(device)
+        }
+        return findDenyButton(device) == null
     }
 
     private companion object {

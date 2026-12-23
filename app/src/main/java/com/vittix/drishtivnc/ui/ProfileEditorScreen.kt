@@ -5,32 +5,35 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,11 +42,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.vittix.drishtivnc.R
 import com.vittix.drishtivnc.core.SecurityPolicy
 import com.vittix.drishtivnc.data.ClipboardPolicy
 import com.vittix.drishtivnc.data.ConnectionProfile
@@ -54,6 +68,7 @@ import com.vittix.drishtivnc.data.SshAuthMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 private const val MAX_KEY_BYTES = 64 * 1024
 
@@ -66,11 +81,20 @@ fun ProfileEditorScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val errorReadKey = stringResource(R.string.profile_error_read_key)
+    val errorKeyTooLarge = stringResource(R.string.profile_error_key_too_large)
+    val errorNotKeyFile = stringResource(R.string.profile_error_not_key_file)
+    val errorMissingSshKey = stringResource(R.string.profile_error_missing_ssh_key)
+    val errorStoreKey = stringResource(R.string.profile_error_store_key)
+    val errorSave = stringResource(R.string.profile_error_save)
     // Credential and private-key entry must never appear in screenshots or recents.
     SecureScreen()
     val isNew = initial == null || initial.id == 0L
     val key = initial?.id ?: 0L
+    val density = LocalDensity.current
 
+    // Non-secret form state only. Credentials, key text and passphrases never
+    // enter rememberSaveable, state-restoration bundles or navigation arguments.
     var name by rememberSaveable(key) { mutableStateOf(initial?.name ?: "") }
     var host by rememberSaveable(key) { mutableStateOf(initial?.host ?: "") }
     var port by rememberSaveable(key) { mutableStateOf((initial?.port ?: ConnectionProfile.DEFAULT_PORT).toString()) }
@@ -93,6 +117,13 @@ fun ProfileEditorScreen(
     var keyRemoved by rememberSaveable(key) { mutableStateOf(false) }
     var pendingKeyText by remember(key) { mutableStateOf<String?>(null) }
     var pendingKeyName by remember(key) { mutableStateOf<String?>(null) }
+    var advancedExpanded by rememberSaveable(key) { mutableStateOf(advancedSectionExpandedByDefault(initial)) }
+    var error by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    var attemptedSave by rememberSaveable(key) { mutableStateOf(false) }
+    // In-flight state must not survive rotation: the old composition's coroutine
+    // scope is cancelled, so restoring `true` would leave the editor disabled.
+    var saving by remember(key) { mutableStateOf(false) }
+
     // Private-key text lives only for this editing session: dropped on dispose so a
     // rotation or back navigation does not keep the plaintext reachable.
     DisposableEffect(key) {
@@ -101,7 +132,6 @@ fun ProfileEditorScreen(
             pendingKeyName = null
         }
     }
-    var error by rememberSaveable(key) { mutableStateOf<String?>(null) }
 
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -109,13 +139,13 @@ fun ProfileEditorScreen(
                 val displayName = queryDisplayName(context, uri) ?: uri.lastPathSegment ?: "ssh-key"
                 val bytes = readLimited(context, uri, MAX_KEY_BYTES + 1)
                 if (bytes == null) {
-                    error = "Could not read the selected key file"
+                    error = errorReadKey
                 } else if (bytes.size > MAX_KEY_BYTES) {
-                    error = "The selected key file is too large"
+                    error = errorKeyTooLarge
                 } else {
                     val text = String(bytes, Charsets.UTF_8)
                     if (!text.contains("PRIVATE KEY") && !text.contains("PuTTY-User-Key-File-")) {
-                        error = "That file does not look like an SSH private key"
+                        error = errorNotKeyFile
                     } else {
                         pendingKeyText = text
                         pendingKeyName = displayName
@@ -124,484 +154,845 @@ fun ProfileEditorScreen(
                     }
                 }
             } catch (_: Throwable) {
-                error = "Could not read the selected key file"
+                error = errorReadKey
             }
         }
     }
 
-    Column(
+    val draft = ProfileEditorDraft(
+        name = name,
+        host = host,
+        port = port,
+        username = username,
+        qualityKey = qualityKey,
+        securityKey = securityKey,
+        clipboardPolicyKey = clipboardPolicyKey,
+        saveVncPassword = saveVncPassword,
+        requireBiometric = requireBiometric,
+        sshEnabled = sshEnabled,
+        sshHost = sshHost,
+        sshPort = sshPort,
+        sshUsername = sshUsername,
+        sshAuthKey = sshAuthKey,
+        sshSavePassword = sshSavePassword,
+        sshSavePassphrase = sshSavePassphrase,
+    )
+    val errorField = if (shouldShowValidation(attemptedSave, error)) profileFieldForError(error) else null
+    val errorFor: (ProfileEditorField) -> String? = { field -> error?.takeIf { errorField == field } }
+
+    val focusRequesters = remember(key) {
+        ProfileEditorField.entries.associateWith { FocusRequester() }
+    }
+    val bringRequesters = remember(key) {
+        ProfileEditorField.entries.associateWith { BringIntoViewRequester() }
+    }
+    LaunchedEffect(error) {
+        val message = error ?: return@LaunchedEffect
+        val field = profileFieldForError(message) ?: return@LaunchedEffect
+        runCatching { bringRequesters[field]?.bringIntoView() }
+        runCatching { focusRequesters[field]?.requestFocus() }
+    }
+
+    fun submit() {
+        if (saving) return
+        attemptedSave = true
+        error = null
+        val parsedPort = draft.parsedPort
+        val parsedSshPort = draft.parsedSshPort
+        val initialHost = initial?.host?.trim().orEmpty()
+        val initialSshHost = initial?.sshHost?.trim().orEmpty().ifEmpty { initialHost }
+        val newSshHost = sshHost.trim()
+        val effectiveSshHost = newSshHost.ifEmpty { host.trim() }
+        val hostChanged = !isNew && (initialHost != host.trim() || initial?.port != parsedPort)
+        val sshChanged = !isNew && (initialSshHost != effectiveSshHost || initial?.sshPort != parsedSshPort)
+        val existingKeyRef = initial?.sshKeyRef
+        val keyRef = when {
+            pendingKeyText != null -> existingKeyRef ?: "pending-$key"
+            keyRemoved -> null
+            else -> existingKeyRef
+        }
+        val keyName = when {
+            pendingKeyName != null -> pendingKeyName
+            keyRemoved -> null
+            else -> initial?.sshKeyName
+        }
+        val validationProfile = draft.toProfile(
+            id = if (isNew) 0L else initial.id,
+            sshKeyRef = keyRef,
+            sshKeyName = keyName,
+        )
+        val problem = repository.validate(validationProfile) ?: when {
+            sshEnabled && sshAuthKey == SshAuthMode.KEY.key && pendingKeyText == null &&
+                (keyRemoved || existingKeyRef == null) -> errorMissingSshKey
+            else -> null
+        }
+        if (problem != null) {
+            error = problem
+            return
+        }
+        // Snapshot every value the background save needs so edits made while the
+        // write is in flight cannot change what is persisted or cleared.
+        val importedKey = pendingKeyText
+        val importedKeyName = pendingKeyName
+        val removeKeyNow = keyRemoved
+        val saveVncPasswordNow = draft.saveVncPassword
+        val sshSavePasswordNow = draft.sshSavePassword
+        val sshSavePassphraseNow = draft.sshSavePassphrase
+        val hostKeyFingerprintNow = sshHostKeyFingerprint
+        // An existing profile can already own the standard key slot. Stage a
+        // replacement under a distinct ref so a failed profile write cannot
+        // destroy the old key or leave the profile pointing at an unsaved key.
+        val replacementKeyRef = if (!isNew && importedKey != null) {
+            val standardRef = SecretsRepository.sshKeyKey(initial.id)
+            if (existingKeyRef == standardRef) "$standardRef-${UUID.randomUUID()}" else standardRef
+        } else {
+            null
+        }
+        saving = true
+        scope.launch(Dispatchers.IO) {
+            var stagedKeyRef: String? = null
+            var profileSavedWithStagedKey = false
+            try {
+                if (importedKey != null && !isNew) {
+                    val ref = replacementKeyRef!!
+                    if (secrets == null || !secrets.put(ref, importedKey)) {
+                        withContext(Dispatchers.Main) {
+                            saving = false
+                            error = errorStoreKey
+                        }
+                        return@launch
+                    }
+                    stagedKeyRef = ref
+                }
+                var profile = draft.toProfile(
+                    id = if (isNew) 0L else initial.id,
+                    lastUsedAt = initial?.lastUsedAt ?: 0L,
+                    thumbnailPath = initial?.thumbnailPath,
+                    certFingerprint = if (hostChanged) null else initial?.certFingerprint,
+                    vncPasswordRef = initial?.vncPasswordRef,
+                    sshPasswordRef = initial?.sshPasswordRef,
+                    sshKeyRef = when {
+                        importedKey != null && isNew -> existingKeyRef
+                        importedKey != null -> stagedKeyRef
+                        else -> keyRef
+                    },
+                    sshKeyName = if (importedKey != null && !isNew) importedKeyName else keyName,
+                    sshKeyPassphraseRef = if (importedKey != null && !isNew) null else initial?.sshKeyPassphraseRef,
+                    sshHostKeyFingerprint = if (sshChanged) null else hostKeyFingerprintNow,
+                )
+                if (importedKey != null && !isNew) {
+                    profile = profile.copy(sshSavePassphrase = false)
+                }
+                val id = repository.save(profile)
+                profile = profile.copy(id = id)
+                if (importedKey != null) {
+                    val ref = SecretsRepository.sshKeyKey(id)
+                    if (isNew) {
+                        if (secrets == null || !secrets.put(ref, importedKey)) {
+                            // Roll back the just-inserted row so a retry cannot create
+                            // a duplicate profile when encrypted storage is unavailable.
+                            runCatching { repository.delete(id) }
+                            withContext(Dispatchers.Main) {
+                                saving = false
+                                error = errorStoreKey
+                            }
+                            return@launch
+                        }
+                        profile = profile.copy(
+                            sshKeyRef = ref,
+                            sshKeyName = importedKeyName,
+                            sshKeyPassphraseRef = null,
+                            sshSavePassphrase = false,
+                        )
+                        repository.save(profile)
+                    } else {
+                        profileSavedWithStagedKey = true
+                        profile = profile.copy(
+                            sshKeyRef = stagedKeyRef,
+                            sshKeyName = importedKeyName,
+                            sshKeyPassphraseRef = null,
+                            sshSavePassphrase = false,
+                        )
+                    }
+                    if (existingKeyRef != null && existingKeyRef != profile.sshKeyRef) secrets?.remove(existingKeyRef)
+                    secrets?.removeAll(listOf(SecretsRepository.sshPassphraseKey(id)))
+                } else if (removeKeyNow && existingKeyRef != null) {
+                    secrets?.remove(existingKeyRef)
+                    secrets?.removeAll(listOf(SecretsRepository.sshPassphraseKey(id)))
+                    profile = profile.copy(sshKeyRef = null, sshKeyName = null, sshKeyPassphraseRef = null, sshSavePassphrase = false)
+                    repository.save(profile)
+                }
+                val oldVncRef = initial?.vncPasswordRef
+                if (!saveVncPasswordNow && oldVncRef != null) {
+                    secrets?.remove(oldVncRef)
+                    profile = profile.copy(vncPasswordRef = null)
+                    repository.save(profile)
+                }
+                val oldSshPasswordRef = initial?.sshPasswordRef
+                if (!sshSavePasswordNow && oldSshPasswordRef != null) {
+                    secrets?.remove(oldSshPasswordRef)
+                    profile = profile.copy(sshPasswordRef = null)
+                    repository.save(profile)
+                }
+                val oldPassphraseRef = initial?.sshKeyPassphraseRef
+                if (!sshSavePassphraseNow && importedKey == null && oldPassphraseRef != null && !removeKeyNow) {
+                    secrets?.remove(oldPassphraseRef)
+                    profile = profile.copy(sshKeyPassphraseRef = null)
+                    repository.save(profile)
+                }
+                withContext(Dispatchers.Main) {
+                    // Drop the imported key text once it is in encrypted storage.
+                    pendingKeyText = null
+                    pendingKeyName = null
+                    saving = false
+                    onDone()
+                }
+            } catch (t: Throwable) {
+                if (profileSavedWithStagedKey) {
+                    if (existingKeyRef != null && existingKeyRef != stagedKeyRef) {
+                        secrets?.remove(existingKeyRef)
+                    }
+                    initial?.id?.let { id ->
+                        secrets?.removeAll(listOf(SecretsRepository.sshPassphraseKey(id)))
+                    }
+                } else if (stagedKeyRef != null) {
+                    secrets?.remove(stagedKeyRef)
+                }
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                withContext(Dispatchers.Main) {
+                    saving = false
+                    error = t.message ?: errorSave
+                }
+            }
+        }
+    }
+
+    val existingKey = initial?.sshKeyRef
+    val hasSavedKey = existingKey != null && !keyRemoved
+    val hasKey = pendingKeyText != null || hasSavedKey
+    val vncCredential = vncCredentialState(initial?.vncPasswordRef != null, saveVncPassword)
+    val sshKeyState = sshKeyCredentialState(
+        hasSavedKey = existingKey != null,
+        hasPendingKey = pendingKeyText != null,
+        keyRemoved = keyRemoved,
+    )
+    val clipboardMode = draft.parsedClipboardPolicy
+    val passwordSummary = stringResource(
+        when (vncCredential) {
+            VncCredentialState.KEPT -> R.string.profile_advanced_summary_password_kept
+            VncCredentialState.WILL_SAVE -> R.string.profile_advanced_summary_password_will_save
+            VncCredentialState.WILL_REMOVE -> R.string.profile_advanced_summary_password_will_remove
+            VncCredentialState.NONE -> R.string.profile_advanced_summary_password_not_saved
+        },
+    )
+    val advancedSummary = stringResource(
+        R.string.profile_advanced_summary,
+        if (clipboardMode == ClipboardPolicy.DISABLED) {
+            stringResource(R.string.profile_advanced_summary_clipboard_off)
+        } else {
+            stringResource(R.string.profile_advanced_summary_clipboard_on, clipboardMode.label)
+        },
+        passwordSummary,
+    )
+    val advancedStateDescription = stringResource(
+        if (advancedExpanded) R.string.profile_section_expanded else R.string.profile_section_collapsed,
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (isNew) "New connection" else "Edit connection",
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
-
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it; error = null },
-            label = { Text("Name") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("profileName"),
-        )
-        OutlinedTextField(
-            value = host,
-            onValueChange = { host = it; error = null },
-            label = { Text("VNC host (or host as seen from the SSH server)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("profileHost"),
-        )
-        OutlinedTextField(
-            value = port,
-            onValueChange = { value -> port = value.filter(Char::isDigit).take(5); error = null },
-            label = { Text("VNC port") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth().testTag("profilePort"),
-        )
-        OutlinedTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = { Text("Username (VNC/ARD, optional)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("profileUsername"),
-        )
-
-        Text("Encryption", style = MaterialTheme.typography.titleMedium)
-        SecurityPolicy.ordered.forEach { policy ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { securityKey = policy.key; error = null }
-                    .testTag("security-${policy.key}"),
-            ) {
-                RadioButton(
-                    selected = securityKey == policy.key,
-                    onClick = { securityKey = policy.key; error = null },
-                )
-                Column(Modifier.padding(start = 4.dp)) {
-                    Text(policy.label, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        when (policy) {
-                            SecurityPolicy.ENCRYPTED_ONLY -> "Refuse plain VNC; only TLS/VeNCrypt is allowed."
-                            SecurityPolicy.PREFER_ENCRYPTED -> "Use TLS/VeNCrypt when offered, otherwise fall back to plain VNC."
-                            SecurityPolicy.ALLOW_UNENCRYPTED -> "Allow plain VNC even if the server offers encryption."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-
-        Text(
-            "Clipboard sharing",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Text(
-            "Basic Latin-1 clipboard text only, and only in the direction you choose. Off by default; avoid on unencrypted connections.",
-            style = MaterialTheme.typography.bodySmall,
-        )
         Column(
-            modifier = Modifier.selectableGroup().testTag("clipboardPolicyGroup"),
-        ) {
-            ClipboardPolicy.entries.forEach { mode ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = clipboardPolicyKey == mode.key,
-                            onClick = { clipboardPolicyKey = mode.key },
-                            role = Role.RadioButton,
-                        )
-                        .testTag("clipboardPolicy_${mode.key}")
-                        .padding(vertical = 4.dp),
-                ) {
-                    RadioButton(
-                        selected = clipboardPolicyKey == mode.key,
-                        onClick = null,
-                    )
-                    Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
-                }
-            }
-        }
-        SettingRow(
-            checked = saveVncPassword,
-            onCheckedChange = { saveVncPassword = it },
-            label = "Save VNC password",
-            description = "Optional. When you enter the password while connecting it is stored encrypted in DataStore.",
-            tag = "saveVncPassword",
-        )
-        SettingRow(
-            checked = requireBiometric,
-            onCheckedChange = { requireBiometric = it },
-            label = "Require biometric or device unlock for saved secrets",
-            description = "Ask before using a saved VNC password, SSH password, key or passphrase.",
-            tag = "requireBiometric",
-        )
-
-        Text("View quality", style = MaterialTheme.typography.titleMedium)
-        QualityPreset.entries.forEach { preset ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("quality-${preset.key}"),
-            ) {
-                RadioButton(
-                    selected = qualityKey == preset.key,
-                    onClick = { qualityKey = preset.key; error = null },
-                )
-                Column(Modifier.padding(start = 4.dp)) {
-                    Text(preset.label, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        when (preset) {
-                            QualityPreset.FAST -> "Lowest JPEG quality and compression; least work per frame"
-                            QualityPreset.BALANCED -> "Medium JPEG quality and compression"
-                            QualityPreset.BEST -> "Highest JPEG quality and compression"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable { sshEnabled = !sshEnabled; error = null }
-                .testTag("sshEnabled"),
+                .fillMaxSize()
+                .widthIn(max = PROFILE_EDITOR_MAX_WIDTH_DP.dp)
+                .align(Alignment.TopCenter),
         ) {
-            Checkbox(checked = sshEnabled, onCheckedChange = { sshEnabled = it; error = null })
-            Column(Modifier.padding(start = 4.dp)) {
-                Text("Connect through an SSH tunnel", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "Uses sshj to forward a loopback-only local port to the VNC host as seen from the SSH server.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-
-        if (sshEnabled) {
-            OutlinedTextField(
-                value = sshHost,
-                onValueChange = { sshHost = it; error = null },
-                label = { Text("SSH host (blank = VNC host)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("profileSshHost"),
-            )
-            OutlinedTextField(
-                value = sshPort,
-                onValueChange = { value -> sshPort = value.filter(Char::isDigit).take(5); error = null },
-                label = { Text("SSH port") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().testTag("profileSshPort"),
-            )
-            OutlinedTextField(
-                value = sshUsername,
-                onValueChange = { sshUsername = it; error = null },
-                label = { Text("SSH username") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("profileSshUsername"),
-            )
-            Text("SSH authentication", style = MaterialTheme.typography.titleMedium)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { sshAuthKey = SshAuthMode.PASSWORD.key; error = null }
-                    .testTag("sshAuth-password"),
+                    .padding(start = DrishtiSpacing.sm, end = DrishtiSpacing.lg, top = DrishtiSpacing.sm),
             ) {
-                RadioButton(
-                    selected = sshAuthKey == SshAuthMode.PASSWORD.key,
-                    onClick = { sshAuthKey = SshAuthMode.PASSWORD.key; error = null },
+                DrishtiIconButton(
+                    icon = DrishtiIcons.Close,
+                    contentDescription = stringResource(R.string.profile_back),
+                    onClick = { if (!saving) onDone() },
+                    enabled = !saving,
+                    testTag = "profileBack",
                 )
-                Text("Password", modifier = Modifier.padding(start = 4.dp))
+                Spacer(Modifier.width(DrishtiSpacing.sm))
+                Text(
+                    text = stringResource(if (isNew) R.string.profile_title_new else R.string.profile_title_edit),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.semantics { heading() },
+                )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .clickable { sshAuthKey = SshAuthMode.KEY.key; error = null }
-                    .testTag("sshAuth-key"),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = DrishtiSpacing.lg, vertical = DrishtiSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.lg),
             ) {
-                RadioButton(
-                    selected = sshAuthKey == SshAuthMode.KEY.key,
-                    onClick = { sshAuthKey = SshAuthMode.KEY.key; error = null },
-                )
-                Text("Private key (OpenSSH, ECDSA, RSA; Ed25519 with passphrase supported)", modifier = Modifier.padding(start = 4.dp))
-            }
-
-            if (sshAuthKey == SshAuthMode.PASSWORD.key) {
-                SettingRow(
-                    checked = sshSavePassword,
-                    onCheckedChange = { sshSavePassword = it },
-                    label = "Save SSH password",
-                    description = "When you enter the SSH password on connect it is stored encrypted in DataStore.",
-                    tag = "sshSavePassword",
-                )
-            } else {
-                val existingKey = initial?.sshKeyRef
-                val hasKey = pendingKeyText != null || (!keyRemoved && existingKey != null)
-                Text(
-                    when {
-                        pendingKeyName != null -> "Selected key: $pendingKeyName (will be stored encrypted on save)"
-                        hasKey -> "Saved key: ${initial?.sshKeyName ?: "imported key"} (encrypted)"
-                        else -> "No SSH private key imported yet"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("sshKeyStatus"),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = { keyPicker.launch(arrayOf("*/*")) },
-                        modifier = Modifier.testTag("importSshKey"),
-                    ) { Text(if (hasKey) "Replace key" else "Import key") }
-                    if (hasKey) {
-                        Spacer(Modifier.padding(start = 6.dp))
-                        TextButton(
-                            onClick = {
-                                pendingKeyText = null
-                                pendingKeyName = null
-                                keyRemoved = true
-                                error = null
-                            },
-                            modifier = Modifier.testTag("removeSshKey"),
-                        ) { Text("Remove key") }
-                    }
-                }
-                SettingRow(
-                    checked = sshSavePassphrase,
-                    onCheckedChange = { sshSavePassphrase = it },
-                    label = "Save key passphrase",
-                    description = "When you enter the passphrase on connect it is stored encrypted in DataStore.",
-                    tag = "sshSavePassphrase",
-                )
-            }
-
-            if (sshHostKeyFingerprint != null) {
-                Text(
-                    "Trusted SSH host key: $sshHostKeyFingerprint",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("sshHostKeyFingerprint"),
-                )
-                TextButton(
-                    onClick = { sshHostKeyFingerprint = null; error = null },
-                    modifier = Modifier.testTag("forgetSshHostKey"),
-                ) { Text("Forget SSH host key (trust the next key)") }
-            }
-        }
-
-        error?.let { message ->
-            Text(
-                message,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("profileError"),
-            )
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = {
-                    val parsedPort = port.toIntOrNull() ?: 0
-                    val parsedSshPort = sshPort.toIntOrNull() ?: 0
-                    val initialHost = initial?.host?.trim().orEmpty()
-                    val initialSshHost = initial?.sshHost?.trim().orEmpty().ifEmpty { initialHost }
-                    val newSshHost = sshHost.trim()
-                    val effectiveSshHost = newSshHost.ifEmpty { host.trim() }
-                    val hostChanged = !isNew && (initialHost != host.trim() || initial?.port != parsedPort)
-                    val sshChanged = !isNew && (initialSshHost != effectiveSshHost || initial?.sshPort != parsedSshPort)
-                    val existingKeyRef = initial?.sshKeyRef
-                    val keyRef = when {
-                        pendingKeyText != null -> existingKeyRef ?: "pending-$key"
-                        keyRemoved -> null
-                        else -> existingKeyRef
-                    }
-                    val keyName = when {
-                        pendingKeyName != null -> pendingKeyName
-                        keyRemoved -> null
-                        else -> initial?.sshKeyName
-                    }
-                    val validationProfile = ConnectionProfile(
-                        id = if (isNew) 0L else initial.id,
-                        name = name,
-                        host = host,
-                        port = parsedPort,
-                        username = username,
-                        quality = qualityKey,
-                        security = securityKey,
-                        clipboardPolicy = clipboardPolicyKey,
-                        clipboardEnabled = clipboardPolicyKey == ClipboardPolicy.BIDIRECTIONAL.key,
-                        saveVncPassword = saveVncPassword,
-                        requireBiometric = requireBiometric,
-                        sshEnabled = sshEnabled,
-                        sshHost = sshHost,
-                        sshPort = parsedSshPort,
-                        sshUsername = sshUsername,
-                        sshAuth = sshAuthKey,
-                        sshSavePassword = sshSavePassword,
-                        sshSavePassphrase = sshSavePassphrase,
-                        sshKeyRef = keyRef,
-                        sshKeyName = keyName,
+                ProfileSectionCard(
+                    title = stringResource(R.string.profile_section_connection),
+                    icon = DrishtiIcons.Server,
+                ) {
+                    ProfileTextField(
+                        value = name,
+                        onValueChange = { name = it; error = null },
+                        label = stringResource(R.string.profile_name_label),
+                        supporting = stringResource(R.string.profile_name_supporting),
+                        required = true,
+                        hintRequired = stringResource(R.string.profile_required),
+                        hintOptional = stringResource(R.string.profile_optional),
+                        error = errorFor(ProfileEditorField.NAME),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        focusRequester = focusRequesters.getValue(ProfileEditorField.NAME),
+                        bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.NAME),
+                        modifier = Modifier.testTag("profileName"),
                     )
-                    val problem = repository.validate(validationProfile) ?: when {
-                        sshEnabled && sshAuthKey == SshAuthMode.KEY.key && pendingKeyText == null &&
-                            (keyRemoved || existingKeyRef == null) -> "Import an SSH private key for this profile"
-                        else -> null
-                    }
-                    if (problem != null) {
-                        error = problem
-                    } else {
-                        val importedKey = pendingKeyText
-                        val importedKeyName = pendingKeyName
-                        scope.launch(Dispatchers.IO) {
-                            try {
-                                var profile = ConnectionProfile(
-                                    id = if (isNew) 0L else initial.id,
-                                    name = name,
-                                    host = host,
-                                    port = parsedPort,
-                                    username = username,
-                                    quality = qualityKey,
-                                    lastUsedAt = initial?.lastUsedAt ?: 0L,
-                                    thumbnailPath = initial?.thumbnailPath,
-                                    security = securityKey,
-                                    clipboardPolicy = clipboardPolicyKey,
-                        clipboardEnabled = clipboardPolicyKey == ClipboardPolicy.BIDIRECTIONAL.key,
-                                    saveVncPassword = saveVncPassword,
-                                    vncPasswordRef = initial?.vncPasswordRef,
-                                    certFingerprint = if (hostChanged) null else initial?.certFingerprint,
-                                    requireBiometric = requireBiometric,
-                                    sshEnabled = sshEnabled,
-                                    sshHost = sshHost,
-                                    sshPort = parsedSshPort,
-                                    sshUsername = sshUsername,
-                                    sshAuth = sshAuthKey,
-                                    sshSavePassword = sshSavePassword,
-                                    sshPasswordRef = initial?.sshPasswordRef,
-                                    sshKeyRef = if (importedKey != null) existingKeyRef else keyRef,
-                                    sshKeyName = keyName,
-                                    sshSavePassphrase = sshSavePassphrase,
-                                    sshKeyPassphraseRef = initial?.sshKeyPassphraseRef,
-                                    sshHostKeyFingerprint = if (sshChanged) null else sshHostKeyFingerprint,
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val sideBySide = profileHostPortSideBySide(maxWidth.value, density.fontScale)
+                        if (sideBySide) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.md)) {
+                                ProfileTextField(
+                                    value = host,
+                                    onValueChange = { host = it; error = null },
+                                    label = stringResource(R.string.profile_host_label),
+                                    supporting = stringResource(R.string.profile_host_supporting),
+                                    required = true,
+                                    hintRequired = stringResource(R.string.profile_required),
+                                    hintOptional = stringResource(R.string.profile_optional),
+                                    error = errorFor(ProfileEditorField.HOST),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Uri,
+                                        imeAction = ImeAction.Next,
+                                    ),
+                                    focusRequester = focusRequesters.getValue(ProfileEditorField.HOST),
+                                    bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.HOST),
+                                    modifier = Modifier.weight(2f).testTag("profileHost"),
                                 )
-                                val id = repository.save(profile)
-                                profile = profile.copy(id = id)
-                                if (importedKey != null) {
-                                    val ref = SecretsRepository.sshKeyKey(id)
-                                    if (secrets == null || !secrets.put(ref, importedKey)) {
-                                        withContext(Dispatchers.Main) {
-                                            error = "Could not store the SSH key in encrypted storage (device keystore unavailable)."
-                                        }
-                                        return@launch
-                                    }
-                                    profile = profile.copy(
-                                        sshKeyRef = ref,
-                                        sshKeyName = importedKeyName,
-                                        sshKeyPassphraseRef = null,
-                                        sshSavePassphrase = false,
-                                    )
-                                    repository.save(profile)
-                                    if (existingKeyRef != null && existingKeyRef != ref) secrets.remove(existingKeyRef)
-                                    secrets.removeAll(listOf(SecretsRepository.sshPassphraseKey(id)))
-                                } else if (keyRemoved && existingKeyRef != null) {
-                                    secrets?.remove(existingKeyRef)
-                                    secrets?.removeAll(listOf(SecretsRepository.sshPassphraseKey(id)))
-                                    profile = profile.copy(sshKeyRef = null, sshKeyName = null, sshKeyPassphraseRef = null, sshSavePassphrase = false)
-                                    repository.save(profile)
-                                }
-                                val oldVncRef = initial?.vncPasswordRef
-                                if (!saveVncPassword && oldVncRef != null) {
-                                    secrets?.remove(oldVncRef)
-                                    profile = profile.copy(vncPasswordRef = null)
-                                    repository.save(profile)
-                                }
-                                val oldSshPasswordRef = initial?.sshPasswordRef
-                                if (!sshSavePassword && oldSshPasswordRef != null) {
-                                    secrets?.remove(oldSshPasswordRef)
-                                    profile = profile.copy(sshPasswordRef = null)
-                                    repository.save(profile)
-                                }
-                                val oldPassphraseRef = initial?.sshKeyPassphraseRef
-                                if (!sshSavePassphrase && importedKey == null && oldPassphraseRef != null && !keyRemoved) {
-                                    secrets?.remove(oldPassphraseRef)
-                                    profile = profile.copy(sshKeyPassphraseRef = null)
-                                    repository.save(profile)
-                                }
-                                withContext(Dispatchers.Main) {
-                                    // Drop the imported key text once it is in encrypted storage.
-                                    pendingKeyText = null
-                                    pendingKeyName = null
-                                    onDone()
-                                }
-                            } catch (t: Throwable) {
-                                withContext(Dispatchers.Main) {
-                                    error = t.message ?: "Could not save the profile"
-                                }
+                                ProfileTextField(
+                                    value = port,
+                                    onValueChange = { value -> port = value.filter(Char::isDigit).take(5); error = null },
+                                    label = stringResource(R.string.profile_port_label),
+                                    supporting = stringResource(R.string.profile_port_supporting),
+                                    required = true,
+                                    hintRequired = stringResource(R.string.profile_required),
+                                    hintOptional = stringResource(R.string.profile_optional),
+                                    error = errorFor(ProfileEditorField.PORT),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Next,
+                                    ),
+                                    focusRequester = focusRequesters.getValue(ProfileEditorField.PORT),
+                                    bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.PORT),
+                                    modifier = Modifier.weight(1f).testTag("profilePort"),
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.md)) {
+                                ProfileTextField(
+                                    value = host,
+                                    onValueChange = { host = it; error = null },
+                                    label = stringResource(R.string.profile_host_label),
+                                    supporting = stringResource(R.string.profile_host_supporting),
+                                    required = true,
+                                    hintRequired = stringResource(R.string.profile_required),
+                                    hintOptional = stringResource(R.string.profile_optional),
+                                    error = errorFor(ProfileEditorField.HOST),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Uri,
+                                        imeAction = ImeAction.Next,
+                                    ),
+                                    focusRequester = focusRequesters.getValue(ProfileEditorField.HOST),
+                                    bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.HOST),
+                                    modifier = Modifier.testTag("profileHost"),
+                                )
+                                ProfileTextField(
+                                    value = port,
+                                    onValueChange = { value -> port = value.filter(Char::isDigit).take(5); error = null },
+                                    label = stringResource(R.string.profile_port_label),
+                                    supporting = stringResource(R.string.profile_port_supporting),
+                                    required = true,
+                                    hintRequired = stringResource(R.string.profile_required),
+                                    hintOptional = stringResource(R.string.profile_optional),
+                                    error = errorFor(ProfileEditorField.PORT),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Next,
+                                    ),
+                                    focusRequester = focusRequesters.getValue(ProfileEditorField.PORT),
+                                    bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.PORT),
+                                    modifier = Modifier.testTag("profilePort"),
+                                )
                             }
                         }
                     }
-                },
-                modifier = Modifier.testTag("saveProfile"),
-            ) { Text("Save") }
-            Spacer(Modifier.weight(1f))
-            if (!isNew) {
-                TextButton(
-                    onClick = {
-                        scope.launch(Dispatchers.IO) {
-                            val refs = initial?.secretRefs().orEmpty()
-                            repository.delete(initial!!.id)
-                            if (secrets != null) secrets.removeAll(refs)
-                            withContext(Dispatchers.Main) { onDone() }
+                }
+
+                ProfileSectionCard(
+                    title = stringResource(R.string.profile_section_authentication),
+                    icon = DrishtiIcons.Person,
+                ) {
+                    ProfileTextField(
+                        value = username,
+                        onValueChange = { username = it; error = null },
+                        label = stringResource(R.string.profile_username_label),
+                        supporting = stringResource(R.string.profile_username_supporting),
+                        required = false,
+                        hintRequired = stringResource(R.string.profile_required),
+                        hintOptional = stringResource(R.string.profile_optional),
+                        error = null,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        modifier = Modifier.testTag("profileUsername"),
+                    )
+                    Text(
+                        text = stringResource(R.string.profile_password_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ProfileSwitchRow(
+                        checked = saveVncPassword,
+                        onCheckedChange = { saveVncPassword = it; error = null },
+                        label = stringResource(R.string.profile_save_vnc_password),
+                        description = stringResource(R.string.profile_save_vnc_password_supporting),
+                        testTag = "saveVncPassword",
+                    )
+                    when (vncCredential) {
+                        VncCredentialState.KEPT -> ProfileSupportingText(
+                            text = stringResource(R.string.profile_credential_kept),
+                            state = stringResource(R.string.profile_credential_kept),
+                            testTag = "vncCredentialState",
+                        )
+                        VncCredentialState.WILL_SAVE -> ProfileSupportingText(
+                            text = stringResource(R.string.profile_credential_will_save),
+                            state = stringResource(R.string.profile_credential_will_save),
+                            testTag = "vncCredentialState",
+                        )
+                        VncCredentialState.WILL_REMOVE -> ProfileSupportingText(
+                            text = stringResource(R.string.profile_credential_will_remove),
+                            state = stringResource(R.string.profile_credential_will_remove),
+                            testTag = "vncCredentialState",
+                        )
+                        VncCredentialState.NONE -> Unit
+                    }
+                    ProfileSwitchRow(
+                        checked = requireBiometric,
+                        onCheckedChange = { requireBiometric = it; error = null },
+                        label = stringResource(R.string.profile_require_biometric),
+                        description = stringResource(R.string.profile_require_biometric_supporting),
+                        testTag = "requireBiometric",
+                    )
+                }
+
+                ProfileSectionCard(
+                    title = stringResource(R.string.profile_section_security),
+                    icon = DrishtiIcons.Shield,
+                ) {
+                    Text(
+                        text = stringResource(R.string.profile_security_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.profile_security_supporting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ProfileRadioGroup {
+                        SecurityPolicy.ordered.forEach { policy ->
+                            ProfileRadioRow(
+                                label = policy.label,
+                                supporting = stringResource(
+                                    when (policy) {
+                                        SecurityPolicy.ENCRYPTED_ONLY ->
+                                            R.string.profile_security_encrypted_only_supporting
+                                        SecurityPolicy.PREFER_ENCRYPTED ->
+                                            R.string.profile_security_prefer_supporting
+                                        SecurityPolicy.ALLOW_UNENCRYPTED ->
+                                            R.string.profile_security_allow_supporting
+                                    },
+                                ),
+                                selected = securityKey == policy.key,
+                                onClick = { securityKey = policy.key; error = null },
+                                modifier = Modifier.testTag("security-${policy.key}"),
+                            )
                         }
-                    },
-                    modifier = Modifier.testTag("profileDelete"),
-                ) { Text("Delete") }
+                    }
+                }
+
+                ProfileSectionCard(
+                    title = stringResource(R.string.profile_section_ssh),
+                    icon = DrishtiIcons.Key,
+                    summary = stringResource(
+                        if (sshEnabled) R.string.profile_ssh_summary_on else R.string.profile_ssh_summary_off,
+                    ),
+                ) {
+                    ProfileSwitchRow(
+                        checked = sshEnabled,
+                        onCheckedChange = { sshEnabled = it; error = null },
+                        label = stringResource(R.string.profile_ssh_enable),
+                        description = stringResource(R.string.profile_ssh_enable_supporting),
+                        testTag = "sshEnabled",
+                    )
+                    if (sshEnabled) {
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val sideBySide = profileHostPortSideBySide(maxWidth.value, density.fontScale)
+                            if (sideBySide) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.md)) {
+                                    ProfileTextField(
+                                        value = sshHost,
+                                        onValueChange = { sshHost = it; error = null },
+                                        label = stringResource(R.string.profile_ssh_host_label),
+                                        supporting = stringResource(R.string.profile_ssh_host_supporting),
+                                        required = false,
+                                        hintRequired = stringResource(R.string.profile_required),
+                                        hintOptional = stringResource(R.string.profile_optional),
+                                        error = errorFor(ProfileEditorField.SSH_HOST),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Uri,
+                                            imeAction = ImeAction.Next,
+                                        ),
+                                        focusRequester = focusRequesters.getValue(ProfileEditorField.SSH_HOST),
+                                        bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.SSH_HOST),
+                                        modifier = Modifier.weight(2f).testTag("profileSshHost"),
+                                    )
+                                    ProfileTextField(
+                                        value = sshPort,
+                                        onValueChange = { value -> sshPort = value.filter(Char::isDigit).take(5); error = null },
+                                        label = stringResource(R.string.profile_ssh_port_label),
+                                        supporting = null,
+                                        required = true,
+                                        hintRequired = stringResource(R.string.profile_required),
+                                        hintOptional = stringResource(R.string.profile_optional),
+                                        error = errorFor(ProfileEditorField.SSH_PORT),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Number,
+                                            imeAction = ImeAction.Next,
+                                        ),
+                                        focusRequester = focusRequesters.getValue(ProfileEditorField.SSH_PORT),
+                                        bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.SSH_PORT),
+                                        modifier = Modifier.weight(1f).testTag("profileSshPort"),
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.md)) {
+                                    ProfileTextField(
+                                        value = sshHost,
+                                        onValueChange = { sshHost = it; error = null },
+                                        label = stringResource(R.string.profile_ssh_host_label),
+                                        supporting = stringResource(R.string.profile_ssh_host_supporting),
+                                        required = false,
+                                        hintRequired = stringResource(R.string.profile_required),
+                                        hintOptional = stringResource(R.string.profile_optional),
+                                        error = errorFor(ProfileEditorField.SSH_HOST),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Uri,
+                                            imeAction = ImeAction.Next,
+                                        ),
+                                        focusRequester = focusRequesters.getValue(ProfileEditorField.SSH_HOST),
+                                        bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.SSH_HOST),
+                                        modifier = Modifier.testTag("profileSshHost"),
+                                    )
+                                    ProfileTextField(
+                                        value = sshPort,
+                                        onValueChange = { value -> sshPort = value.filter(Char::isDigit).take(5); error = null },
+                                        label = stringResource(R.string.profile_ssh_port_label),
+                                        supporting = null,
+                                        required = true,
+                                        hintRequired = stringResource(R.string.profile_required),
+                                        hintOptional = stringResource(R.string.profile_optional),
+                                        error = errorFor(ProfileEditorField.SSH_PORT),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Number,
+                                            imeAction = ImeAction.Next,
+                                        ),
+                                        focusRequester = focusRequesters.getValue(ProfileEditorField.SSH_PORT),
+                                        bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.SSH_PORT),
+                                        modifier = Modifier.testTag("profileSshPort"),
+                                    )
+                                }
+                            }
+                        }
+                        ProfileTextField(
+                            value = sshUsername,
+                            onValueChange = { sshUsername = it; error = null },
+                            label = stringResource(R.string.profile_ssh_username_label),
+                            supporting = null,
+                            required = true,
+                            hintRequired = stringResource(R.string.profile_required),
+                            hintOptional = stringResource(R.string.profile_optional),
+                            error = errorFor(ProfileEditorField.SSH_USERNAME),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            focusRequester = focusRequesters.getValue(ProfileEditorField.SSH_USERNAME),
+                            bringIntoViewRequester = bringRequesters.getValue(ProfileEditorField.SSH_USERNAME),
+                            modifier = Modifier.testTag("profileSshUsername"),
+                        )
+                        Text(
+                            text = stringResource(R.string.profile_ssh_auth_label),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        ProfileRadioGroup {
+                            SshAuthMode.entries.forEach { mode ->
+                                ProfileRadioRow(
+                                    label = mode.label,
+                                    supporting = if (mode == SshAuthMode.KEY) {
+                                        stringResource(R.string.profile_ssh_auth_key_supporting)
+                                    } else {
+                                        null
+                                    },
+                                    selected = sshAuthKey == mode.key,
+                                    onClick = { sshAuthKey = mode.key; error = null },
+                                    modifier = Modifier.testTag("sshAuth-${mode.key}"),
+                                )
+                            }
+                        }
+                        if (sshAuthKey == SshAuthMode.PASSWORD.key) {
+                            ProfileSwitchRow(
+                                checked = sshSavePassword,
+                                onCheckedChange = { sshSavePassword = it },
+                                label = stringResource(R.string.profile_ssh_save_password),
+                                description = stringResource(R.string.profile_ssh_save_password_supporting),
+                                testTag = "sshSavePassword",
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.profile_ssh_key_label),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            val keyStatus = when (sshKeyState) {
+                                SshKeyCredentialState.REPLACEMENT ->
+                                    stringResource(R.string.profile_ssh_key_pending, pendingKeyName ?: "ssh-key")
+                                SshKeyCredentialState.REMOVED ->
+                                    stringResource(R.string.profile_ssh_key_removed)
+                                SshKeyCredentialState.SAVED ->
+                                    stringResource(R.string.profile_ssh_key_saved, initial?.sshKeyName ?: "ssh-key")
+                                SshKeyCredentialState.NONE ->
+                                    stringResource(R.string.profile_ssh_key_none)
+                            }
+                            val sshKeyError = errorFor(ProfileEditorField.SSH_KEY)
+                            Text(
+                                text = keyStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (sshKeyError != null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequesters.getValue(ProfileEditorField.SSH_KEY))
+                                    .bringIntoViewRequester(bringRequesters.getValue(ProfileEditorField.SSH_KEY))
+                                    .testTag("sshKeyStatus")
+                                    .semantics {
+                                        if (sshKeyError != null) {
+                                            stateDescription = sshKeyError
+                                        }
+                                    },
+                            )
+                            sshKeyError?.let { message ->
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.sm),
+                            ) {
+                                DrishtiSecondaryButton(
+                                    text = stringResource(
+                                        if (hasKey) R.string.profile_ssh_replace_key else R.string.profile_ssh_import_key,
+                                    ),
+                                    onClick = { keyPicker.launch(arrayOf("*/*")) },
+                                    testTag = "importSshKey",
+                                )
+                                if (hasKey) {
+                                    TextButton(
+                                        onClick = {
+                                            pendingKeyText = null
+                                            pendingKeyName = null
+                                            keyRemoved = true
+                                            error = null
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("removeSshKey"),
+                                    ) { Text(stringResource(R.string.profile_ssh_remove_key)) }
+                                }
+                            }
+                            ProfileSwitchRow(
+                                checked = sshSavePassphrase,
+                                onCheckedChange = { sshSavePassphrase = it },
+                                label = stringResource(R.string.profile_ssh_save_passphrase),
+                                description = stringResource(R.string.profile_ssh_save_passphrase_supporting),
+                                testTag = "sshSavePassphrase",
+                            )
+                        }
+                        if (sshHostKeyFingerprint != null) {
+                            Text(
+                                text = stringResource(R.string.profile_ssh_host_key_trusted, sshHostKeyFingerprint.orEmpty()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("sshHostKeyFingerprint"),
+                            )
+                            TextButton(
+                                onClick = { sshHostKeyFingerprint = null; error = null },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("forgetSshHostKey"),
+                            ) { Text(stringResource(R.string.profile_ssh_host_key_forget)) }
+                        }
+                    }
+                }
+
+                ProfileSectionCard(
+                    title = stringResource(R.string.profile_section_display),
+                    icon = DrishtiIcons.Monitor,
+                ) {
+                    Text(
+                        text = stringResource(R.string.profile_quality_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.profile_quality_supporting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ProfileRadioGroup {
+                        QualityPreset.entries.forEach { preset ->
+                            ProfileRadioRow(
+                                label = preset.label,
+                                supporting = stringResource(
+                                    when (preset) {
+                                        QualityPreset.FAST -> R.string.profile_quality_fast_supporting
+                                        QualityPreset.BALANCED -> R.string.profile_quality_balanced_supporting
+                                        QualityPreset.BEST -> R.string.profile_quality_best_supporting
+                                    },
+                                ),
+                                selected = qualityKey == preset.key,
+                                onClick = { qualityKey = preset.key; error = null },
+                                modifier = Modifier.testTag("quality-${preset.key}"),
+                            )
+                        }
+                    }
+                }
+
+                ProfileSectionCard(
+                    title = stringResource(R.string.profile_section_advanced),
+                    icon = DrishtiIcons.Copy,
+                    expandable = true,
+                    expanded = advancedExpanded,
+                    onToggle = { advancedExpanded = !advancedExpanded },
+                    summary = advancedSummary,
+                    expandLabel = stringResource(R.string.profile_advanced_expand),
+                    collapseLabel = stringResource(R.string.profile_advanced_collapse),
+                    expandedStateDescription = advancedStateDescription,
+                ) {
+                    Text(
+                        text = stringResource(R.string.profile_clipboard_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.profile_clipboard_supporting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ProfileRadioGroup(modifier = Modifier.testTag("clipboardPolicyGroup")) {
+                        ClipboardPolicy.entries.forEach { mode ->
+                            ProfileRadioRow(
+                                label = mode.label,
+                                selected = clipboardPolicyKey == mode.key,
+                                onClick = { clipboardPolicyKey = mode.key; error = null },
+                                modifier = Modifier.testTag("clipboardPolicy_${mode.key}"),
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.profile_privacy_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = DrishtiSpacing.xs),
+                )
+                Spacer(Modifier.heightIn(min = DrishtiSpacing.xs))
             }
-            TextButton(onClick = onDone, modifier = Modifier.testTag("profileCancel")) { Text("Cancel") }
-        }
 
-        Text(
-            "Passwords, SSH key passphrases and private keys are never stored in plain files. They are kept in " +
-                "encrypted DataStore storage (Tink with an Android Keystore key) only when you choose to save them. " +
-                "Saved VNC passwords are optional.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
-@Composable
-private fun SettingRow(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    label: String,
-    description: String,
-    tag: String,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .testTag(tag),
-    ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Column(Modifier.padding(start = 4.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(description, style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider(color = Color(LocalDrishtiAppColors.current.divider))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = DrishtiSpacing.lg, vertical = DrishtiSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.sm),
+            ) {
+                error?.let { message ->
+                    DrishtiErrorBanner(
+                        message = message,
+                        testTag = "profileError",
+                    )
+                }
+                DrishtiPrimaryButton(
+                    text = stringResource(
+                        if (saving) R.string.profile_actions_saving else R.string.profile_actions_save,
+                    ),
+                    onClick = { submit() },
+                    enabled = !saving,
+                    testTag = "saveProfile",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
+                ) {
+                    DrishtiSecondaryButton(
+                        text = stringResource(R.string.profile_actions_cancel),
+                        onClick = onDone,
+                        enabled = !saving,
+                        testTag = "profileCancel",
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!isNew) {
+                        TextButton(
+                            onClick = {
+                                if (saving) return@TextButton
+                                scope.launch(Dispatchers.IO) {
+                                    val existing = initial ?: return@launch
+                                    val refs = existing.secretRefs()
+                                    repository.delete(existing.id)
+                                    if (secrets != null) secrets.removeAll(refs)
+                                    withContext(Dispatchers.Main) { onDone() }
+                                }
+                            },
+                            enabled = !saving,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("profileDelete"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.profile_actions_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
