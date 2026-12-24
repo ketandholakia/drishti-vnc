@@ -2,8 +2,10 @@
 
 Date: 2026-12-24. Debug APK SHA-256 `ba61f21e…aa5e5a39`.
 
-Status: **emulator qualified; sign-off pending the open items below.**
-DV-RISK-009 stays open until the operator signs off.
+Status: **accepted by the operator, 2026-12-24.** Qualified on the emulator,
+tried informally on a phone; the items marked "accepted untested" were not
+checked. DV-RISK-009 is mitigated, not closed: TalkBack is one of its required
+checks.
 
 Replaces the pending checklist of 2026-12-22.
 
@@ -39,13 +41,13 @@ the editor width and the key order were added.
 | Font scales 1.3, 1.5, 2.0 | Pass (CP-17H audit) |
 | Light and dark | Pass |
 | Rotation | Pass |
-| Split screen | Window resized during a live session (411x438, 267x914, 975x610 dp), same connection kept. Real split screen not tried |
+| Split screen | Window resized during a live session (411x438, 267x914, 975x610 dp), same connection kept. Real split screen: **Accepted untested** by the operator, 2026-12-24 |
 | Right-to-left | List, editor and session inspected; fixes above; key order tested, mirrored icons not pictured again |
-| TalkBack | **Open.** Installed on the emulator but gave no usable output |
-| Reduced motion | **Open** |
-| Real tablet or foldable | **Open** |
-| Real session thumbnail in the list | **Open** for this review |
-| 14-test live run (`scripts/live-external-qualification.sh`) | **Open** since CP-17 began |
+| TalkBack | **Accepted untested** by the operator, 2026-12-24. The emulator gave no usable output |
+| Reduced motion | **Accepted untested** by the operator, 2026-12-24 |
+| Real tablet or foldable | **Accepted untested** by the operator, 2026-12-24 |
+| Real session thumbnail in the list | **Accepted untested** by the operator, 2026-12-24 |
+| 14-test live run (`scripts/live-external-qualification.sh`) | Pass, 14/14, see below |
 
 ## Comparison with `mockups-v2.1.html`
 
@@ -70,3 +72,14 @@ Pictures: `evidence/cp17-i/` (synthetic data).
   SessionAccessibility 4, Input 7, RoomMigration 3, DatabaseMigration 3.
 - Start took 10 to 28 s on the emulator, which was overloaded at the time
   (load 12). Not timed on the phone, which was locked during the attempt.
+
+## Live run
+
+`build/device-verification/dv10-external-20261224T095054Z` (not in git), run by
+the operator on this APK and `emulator-5554`: 14 passed, 0 failed, 0 skipped,
+13/13 host checks, clean-up PASS. Afterwards no fixture accounts, ports,
+processes, reverse mappings or pushed key were left.
+
+Speed in that run was low (Tight 2.8 fps, ZRLE 1.3) while other steps were slow
+too. Repeated on the same installed APK with the emulator less busy: Tight 5.1,
+ZRLE 2.0, within the range of the before/after comparison in CP-17H.
