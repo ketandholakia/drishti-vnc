@@ -329,3 +329,18 @@ PASS; `qualified=True`.** All ten ports reachable from the device.
 - Several matrix rows cited tests that cover them only partly, or not at all;
   they are marked PARTIAL or MANUAL PENDING rather than passed.
 - Tests leave saved profiles in the emulator app (section 10).
+
+## 13. Re-qualification with the display fix (operator, 2026-12-24 02:27 UTC) - PASS
+
+Repeated after removing the per-rectangle `prepareToDraw()` call
+(`DV05_CP7_FRAME_SYNCHRONIZATION.md`), the only application source change.
+**14/14 passed, 0 skipped, 13/13 host checks, `qualified=True`, exit code 0;
+runner cleanup PASS; teardown 10/10 PASS including the secret scan.**
+
+- Evidence: `build/device-verification/dv10-external-20261224T022703Z/`
+  (`external-summary.json` SHA-256 `0574e371...dda3d777bd`).
+- Debug APK SHA-256 `d9229c96...80b42c65`, confirmed as the installed build;
+  androidTest APK unchanged from section 12.
+- Tight 7.70 fps, median 36.6 ms, p95 89.7 ms (section 12: 3.00, 264.6, 1087.7).
+  ZRLE 1.90 fps, median 35.1 ms, p95 94.1 ms (section 12: 1.17, 57.8, 107.0).
+  Emulator runs vary widely, so these are not proof of a frame-rate gain.

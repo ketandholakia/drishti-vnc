@@ -31,7 +31,7 @@
     "passed": 14,
     "failed": 0,
     "skipped": 0,
-    "latest_live_run": "build/device-verification/dv10-external-20261224T003655Z",
+    "latest_live_run": "build/device-verification/dv10-external-20261224T022703Z",
     "runner": "scripts/run-external-qualification.sh",
     "teardown_verifier": "scripts/verify-teardown-external.sh",
     "plan": "docs/engineering/device-qualification/DV10_EXTERNAL_VNC_QUALIFICATION_PLAN.md",
@@ -60,7 +60,7 @@
       ]
     },
     "topology_validation": "PASS for all ten fixture ports (2026-12-24 live run)",
-    "cleanup_verification": "Runner cleanup PASS and teardown re-check 9/9 PASS (2026-12-24 live run)",
+    "cleanup_verification": "Runner cleanup PASS and teardown 10/10 PASS (2026-12-24 live run)",
     "residual_risks": [
       "RUN-3: instrumentation -e credentials are transiently present in adb/instrument argv and adbd logcat lines; use short-lived throwaway values, redact artifacts, scan evidence, and never use production credentials",
       "Installing openssh-server auto-enables ssh.socket; start-ssh refuses while it is active/enabled (operator disabled it 2026-12-23)",
@@ -163,8 +163,8 @@
     {"id": "LIF-08", "area": "lifecycle", "evidence": "M37", "status": "MANUAL PENDING"},
     {"id": "PERF-01", "area": "performance", "evidence": "PerfInstrumentedTest; perf-summary.py; M38", "status": "MANUAL PENDING (M38); not measured by PerfInstrumentedTest"},
     {"id": "PERF-02", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "MANUAL PENDING; not measured by PerfInstrumentedTest"},
-    {"id": "PERF-03", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "EMULATOR MEASURED (2026-12-24): Tight 3.00 fps, ZRLE 1.17 fps; no threshold defined; PHYSICAL DEVICE PENDING"},
-    {"id": "PERF-04", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "EMULATOR MEASURED (2026-12-24): Tight median 264.6 / p95 1087.7 ms, ZRLE 57.8 / 107.0 ms; no threshold defined; PHYSICAL DEVICE PENDING"},
+    {"id": "PERF-03", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "EMULATOR MEASURED (2026-12-24): Tight 7.70 fps, ZRLE 1.90 fps; no threshold defined; PHYSICAL DEVICE PENDING"},
+    {"id": "PERF-04", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "EMULATOR MEASURED (2026-12-24): Tight median 36.6 / p95 89.7 ms, ZRLE 35.1 / 94.1 ms; no threshold defined; PHYSICAL DEVICE PENDING"},
     {"id": "PERF-05", "area": "performance", "evidence": "M39", "status": "MANUAL PENDING"},
     {"id": "PERF-06", "area": "performance", "evidence": "VncSessionInstrumentedTest; M40", "status": "EMULATOR PARTIAL (2026-12-24: native memory growth assertion passed); M40 MANUAL PENDING"},
     {"id": "PERF-07", "area": "performance", "evidence": "PerfInstrumentedTest", "status": "MANUAL PENDING (M42); not measured by PerfInstrumentedTest"},

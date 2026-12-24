@@ -377,7 +377,8 @@ open class VncSession(
                     }
                 } ?: return
                 if (copied <= 0) return
-                frames.withFrame { bmp, _, _ -> bmp.prepareToDraw() }
+                // No prepareToDraw() here: it re-uploads the whole Bitmap for every
+                // rectangle. The hardware canvas uploads it once when it is drawn.
                 completed = progress.onRect(rect.x, rect.y, rect.width, rect.height)
 
                 val dirty = Rect(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height)

@@ -128,8 +128,8 @@ new test needed); run-group = `scripts/verify-device.sh` group.
 |---|---|---|---|---|
 | PERF-01 | Connection latency | `PerfInstrumentedTest` + `scripts/perf-summary.py`; M38 | performance | MANUAL PENDING (M38); not measured by `PerfInstrumentedTest` |
 | PERF-02 | First-frame time | `PerfInstrumentedTest` (Tight/ZRLE on :5974) | performance | MANUAL PENDING; not measured by `PerfInstrumentedTest` |
-| PERF-03 | Rendering frame rate | `PerfInstrumentedTest` + `perf-summary.py` | performance | EMULATOR MEASURED (2026-12-24): Tight 3.00 fps, ZRLE 1.17 fps; no threshold defined; PHYSICAL DEVICE PENDING |
-| PERF-04 | Frame processing duration | `PerfInstrumentedTest` + `perf-summary.py` | performance | EMULATOR MEASURED (2026-12-24): Tight median 264.6 / p95 1087.7 ms, ZRLE 57.8 / 107.0 ms; no threshold defined; PHYSICAL DEVICE PENDING |
+| PERF-03 | Rendering frame rate | `PerfInstrumentedTest` + `perf-summary.py` | performance | EMULATOR MEASURED (2026-12-24): Tight 7.70 fps, ZRLE 1.90 fps; no threshold defined; PHYSICAL DEVICE PENDING |
+| PERF-04 | Frame processing duration | `PerfInstrumentedTest` + `perf-summary.py` | performance | EMULATOR MEASURED (2026-12-24): Tight median 36.6 / p95 89.7 ms, ZRLE 35.1 / 94.1 ms; no threshold defined; PHYSICAL DEVICE PENDING |
 | PERF-05 | CPU consumption | Manual sampling (`top`/`dumpsys cpuinfo`) M39 | manual | MANUAL PENDING |
 | PERF-06 | Memory consumption | `VncSessionInstrumentedTest` memory assertion; M40 | session | EMULATOR PARTIAL (2026-12-24: native memory growth assertion passed); M40 MANUAL PENDING |
 | PERF-07 | Disconnect latency | `PerfInstrumentedTest` | performance | MANUAL PENDING (M42); not measured by `PerfInstrumentedTest` |
@@ -141,8 +141,8 @@ Thresholds and procedure: `DV10_PERFORMANCE_PROCEDURE.md`.
 
 Date: 2026-12-24 (UTC). **QUALIFIED on `emulator-5554`: 8 classes, 14/14 tests
 passed, 0 skipped, 13/13 host checks passed**, in one operator run.
-Evidence: `build/device-verification/dv10-external-20261224T003655Z/`; record:
-`DV10_E2_EXIT_REVIEW.md` section 12.
+Evidence: `build/device-verification/dv10-external-20261224T022703Z/`; record:
+`DV10_E2_EXIT_REVIEW.md` section 13 (first pass: section 12).
 
 This is emulator evidence. Manual M1-M42 and physical-device items stay open.
 Rows marked PARTIAL or MANUAL PENDING above cite a passing test that does not
