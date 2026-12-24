@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -396,7 +397,9 @@ class ConnectionDashboardInstrumentedTest {
 
         val ipv4Address = bounds(normalizedTextMatches("10.20.30.55:5900"))
         val title = bounds(normalizedTextMatches("CP17-AB Build runner over SSH"))
-        assertTrue("stacked address starts left of the title column", ipv4Address.left < title.left - tol)
+        // CP-17H: with large text the name has the full card width as well.
+        assertTrue("title and address share the card's start edge", kotlin.math.abs(ipv4Address.left - title.left) <= tol)
+        assertTrue("address is below the title", ipv4Address.top >= title.bottom - tol)
         assertTrue("stacked address uses the card width", ipv4Address.right <= viewport.right - tol)
         assertTrue("title stays inside the viewport", title.right <= viewport.right - tol)
 
@@ -470,7 +473,9 @@ class ConnectionDashboardInstrumentedTest {
         }
         assertFalse(ipv6Lines.any { it.isEmpty() })
 
-        val hostLayout = textLayoutFor(normalizedTextMatches("archive-lisbon-01.internal.example.com:5900"))
+        val hostAddress = normalizedTextMatches("archive-lisbon-01.internal.example.com:5900")
+        compose.onNodeWithTag("connectionList").performScrollToNode(hasAnyDescendant(hostAddress) or hostAddress)
+        val hostLayout = textLayoutFor(hostAddress)
         val hostLines = hostLayout.normalizedLines()
         assertEquals("archive-lisbon-01.internal.example.com:5900", hostLines.joinToString(""))
         assertTrue("hostname port stays intact", hostLines.any { it.endsWith(":5900") })

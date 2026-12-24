@@ -12,14 +12,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.vittix.drishtivnc.core.KeySyms
 import com.vittix.drishtivnc.data.ConnectionProfile
 import com.vittix.drishtivnc.data.DrishtiDatabase
 import com.vittix.drishtivnc.session.SessionViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -87,8 +91,7 @@ class RotationInstrumentedTest {
         }.isSuccess
     }
 
-    @Test
-    fun runningSessionSurvivesRotation() {
+    private fun connect() {
         scrollToProfile()
         compose.mainClock.autoAdvance = false
         try {
@@ -100,6 +103,39 @@ class RotationInstrumentedTest {
         } finally {
             compose.mainClock.autoAdvance = true
         }
+    }
+
+    private fun barsVisible(): Boolean {
+        var visible = false
+        compose.activityRule.scenario.onActivity {
+            visible = ViewCompat.getRootWindowInsets(it.window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.statusBars()) == true
+        }
+        return visible
+    }
+
+    @Test
+    fun fullscreenIsKeptAndHeldKeyIsReleasedOnRotation() {
+        connect()
+        compose.onNodeWithTag("extraKeysButton", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("extraKey-Ctrl", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { RfbTestServer.KeyEvent(KeySyms.CONTROL_L, true) in server.keyEvents() }
+        compose.onNodeWithTag("immersiveButton", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { !barsVisible() }
+        assertEquals("still held", RfbTestServer.KeyEvent(KeySyms.CONTROL_L, true), server.keyEvents().last())
+        landscape()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("exitFullscreenButton", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(5_000) { !barsVisible() }
+        compose.waitUntil(5_000) { server.keyEvents().last() == RfbTestServer.KeyEvent(KeySyms.CONTROL_L, false) }
+        compose.onNodeWithTag("exitFullscreenButton", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { barsVisible() }
+    }
+
+    @Test
+    fun runningSessionSurvivesRotation() {
+        connect()
         val before = session()
         assertNotNull(before)
         for (turn in listOf(::landscape, ::portrait)) {

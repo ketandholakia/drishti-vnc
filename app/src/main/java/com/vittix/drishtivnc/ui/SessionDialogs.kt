@@ -220,7 +220,8 @@ private fun FingerprintBlock(fingerprint: String, label: String, emphasized: Boo
             Text(label, style = MaterialTheme.typography.labelMedium)
             FingerprintFormat.lines(fingerprint).forEach { line ->
                 Text(
-                    text = line,
+                    // Large text may wrap, but only between two bytes.
+                    text = line.replace(":", ":\u200B"),
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,

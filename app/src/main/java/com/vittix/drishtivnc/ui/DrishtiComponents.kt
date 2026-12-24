@@ -284,13 +284,6 @@ internal fun DrishtiSearchField(
                 .widthIn(min = 0.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (value.isEmpty()) {
-                Text(
-                    placeholder,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color(LocalDrishtiAppColors.current.muted),
-                )
-            }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -308,6 +301,14 @@ internal fun DrishtiSearchField(
                             .heightIn(min = 48.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
+                        // Inside the field, so that it also names the field.
+                        if (value.isEmpty()) {
+                            Text(
+                                placeholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color(LocalDrishtiAppColors.current.muted),
+                            )
+                        }
                         innerTextField()
                     }
                 },

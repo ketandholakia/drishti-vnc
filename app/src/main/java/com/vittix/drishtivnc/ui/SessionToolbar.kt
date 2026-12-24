@@ -37,7 +37,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
@@ -336,7 +338,10 @@ private fun SessionMenuItem(
         leadingIcon = { Icon(icon, contentDescription = null) },
         onClick = onClick,
         colors = MenuDefaults.itemColors(textColor = content, leadingIconColor = content),
-        modifier = Modifier.heightIn(min = SessionControlMinTarget).testTag(testTag),
+        modifier = Modifier
+            .heightIn(min = SessionControlMinTarget)
+            .semantics { role = Role.Button }
+            .testTag(testTag),
     )
 }
 

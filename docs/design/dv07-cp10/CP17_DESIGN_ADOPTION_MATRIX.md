@@ -53,7 +53,7 @@ Statuses: **adopted** (in production code, host-verified), **compiled**
 | Extended keyboard redesign and modifier styling | E | — |
 | Certificate/auth dialog styling (neutral previous fingerprint block, new emphasis) | F | Done, see `DV07_CP17_F_EXIT_REVIEW.md` |
 | Expanded two-pane list/detail, landscape/two-pane session layouts | G | Done, see `DV07_CP17_G_EXIT_REVIEW.md` |
-| Accessibility/performance sweep and visual comparison | H, I | Authorised device |
+| Accessibility/performance sweep and visual comparison | H, I | H done, see `DV07_CP17_H_EXIT_REVIEW.md`; I needs an authorised device |
 
 ## Prototype-only (explicitly not implemented; require separate approval)
 

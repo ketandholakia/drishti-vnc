@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -326,7 +328,7 @@ fun ConnectionListScreen(
             dismissButton = {
                 TextButton(
                     onClick = { pendingDelete = null },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("cancelDelete"),
                 ) {
                     Text(stringResource(R.string.connection_cancel))
                 }
@@ -351,6 +353,7 @@ private fun ConnectionCard(
             fontScale = fontScale,
             addressLength = ConnectionPresentation.addressLine(profile).length,
         )
+        val largeText = fontScale > 1.15f
         val thumb = ConnectionPresentation.thumbnailSize(layout)
         val shape = RoundedCornerShape(DrishtiRadius.card)
         val scheme = MaterialTheme.colorScheme
@@ -369,7 +372,10 @@ private fun ConnectionCard(
             shadowElevation = DrishtiElevation.level1,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
+                .semantics {
+                    role = Role.Button
+                    if (selected != null) this.selected = selected
+                }
                 .testTag("connectionItem-${profile.name}"),
         ) {
             if (layout == ConnectionCardLayout.STACKED) {
@@ -382,14 +388,19 @@ private fun ConnectionCard(
                         horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
                     ) {
                         ConnectionCardThumbnail(profile, thumb)
-                        ProfileHeading(
-                            profile,
-                            modifier = Modifier
-                                .weight(1f)
-                                .widthIn(min = 0.dp),
-                        )
+                        if (largeText) Spacer(Modifier.weight(1f))
+                        if (!largeText) {
+                            ProfileHeading(
+                                profile,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .widthIn(min = 0.dp),
+                            )
+                        }
                         ConnectionOverflowMenu(profile, onEdit, onRequestDelete)
                     }
+                    // Beside the picture a large name would break inside words.
+                    if (largeText) ProfileHeading(profile, Modifier.fillMaxWidth())
                     ProfileAddress(profile, Modifier.fillMaxWidth())
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -484,7 +495,7 @@ private fun ProfileHeading(
         text = profile.name,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 2,
+        maxLines = if (LocalDensity.current.fontScale > 1.15f) 4 else 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
@@ -575,6 +586,7 @@ private fun ConnectionOverflowMenu(
                 },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
+                    .semantics { role = Role.Button }
                     .testTag("editProfile"),
             )
             DropdownMenuItem(
@@ -594,6 +606,7 @@ private fun ConnectionOverflowMenu(
                 },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
+                    .semantics { role = Role.Button }
                     .testTag("deleteProfile"),
             )
         }

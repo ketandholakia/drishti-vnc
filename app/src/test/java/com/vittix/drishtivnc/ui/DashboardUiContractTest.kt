@@ -162,8 +162,8 @@ class DashboardUiContractTest {
     @Test
     fun cp17B13_longHostnamesAndNamesAreNotEllipsized() {
         val source = dashboard()
-        // Profile name may occupy two lines; host address must never be capped or ellipsized.
-        assertTrue(source.contains("maxLines = 2"))
+        // Profile name may occupy two lines, four with large text; host address must never be capped or ellipsized.
+        assertTrue(source.contains("maxLines = if (LocalDensity.current.fontScale > 1.15f) 4 else 2"))
         val addressBlock = Regex("""Text\(\s*text = ConnectionPresentation\.addressDisplay\(profile\),[\s\S]{0,400}?\)""")
             .find(source)?.value
         assertTrue("addressDisplay Text not found", addressBlock != null)

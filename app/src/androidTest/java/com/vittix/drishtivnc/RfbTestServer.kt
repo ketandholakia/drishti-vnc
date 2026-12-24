@@ -15,19 +15,21 @@ import java.util.Collections
 
 /**
  * Minimal RFB 3.8 test server (None authentication, Raw encoding) that runs
- * inside the instrumentation process on loopback. It records pointer events
- * sent by the app so the gesture test can check clicks and wheel notches.
+ * inside the instrumentation process on loopback. It records pointer
+ * and key events sent by the app so tests can check what reached the server.
  */
 class RfbTestServer(
     private val width: Int = 512,
     private val height: Int = 512,
 ) {
     data class PointerEvent(val x: Int, val y: Int, val mask: Int)
+    data class KeyEvent(val keysym: Int, val down: Boolean)
 
     private val serverSocket = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = serverSocket.localPort
 
     private val pointerEvents = Collections.synchronizedList(mutableListOf<PointerEvent>())
+    private val keyEvents = Collections.synchronizedList(mutableListOf<KeyEvent>())
     @Volatile private var client: Socket? = null
     @Volatile private var running = true
     private var thread: Thread? = null
@@ -54,6 +56,8 @@ class RfbTestServer(
         } catch (_: Throwable) {
         }
     }
+
+    fun keyEvents(): List<KeyEvent> = synchronized(keyEvents) { keyEvents.toList() }
 
     fun pointerEvents(): List<PointerEvent> =
         synchronized(pointerEvents) { pointerEvents.toList() }
@@ -184,6 +188,9 @@ class RfbTestServer(
                 }
                 4 -> { // KeyEvent
                     input.readFully(scratch, 0, 7)
+                    var keysym = 0
+                    for (i in 3..6) keysym = (keysym shl 8) or (scratch[i].toInt() and 0xFF)
+                    keyEvents.add(KeyEvent(keysym, scratch[0].toInt() != 0))
                 }
                 5 -> { // PointerEvent
                     input.readFully(scratch, 0, 5)
