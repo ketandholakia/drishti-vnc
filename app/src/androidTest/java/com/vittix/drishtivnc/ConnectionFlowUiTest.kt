@@ -7,6 +7,9 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
@@ -113,6 +116,16 @@ class ConnectionFlowUiTest {
             compose.onAllNodesWithTag("extraKeysRow").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("extraKey-Esc").assertIsDisplayed()
+
+        // Ctrl for one key, then a held arrow, then a capital typed with Shift.
+        // The host's key log shows what the server received.
+        compose.onNodeWithTag("extraKey-Ctrl").performClick()
+        compose.onNodeWithContentDescription("Left arrow").performClick()
+        compose.onNodeWithContentDescription("Right arrow")
+            .performTouchInput { longClick(durationMillis = 900) }
+        compose.onNodeWithTag("extraKey-Shift").performClick()
+        compose.onNodeWithTag("imeField").performTextInput("z")
+        compose.waitForIdle()
 
         // The scroll toggle is in the same floating toolbar.
         compose.onNodeWithTag("scrollButton").performClick()

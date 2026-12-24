@@ -11,11 +11,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vittix.drishtivnc.data.ConnectionProfile
 import com.vittix.drishtivnc.data.DrishtiDatabase
+import com.vittix.drishtivnc.input.TouchStyle
 import com.vittix.drishtivnc.input.TouchpadController
 import com.vittix.drishtivnc.session.SessionViewModel
 import com.vittix.drishtivnc.ui.DrishtiTheme
 import com.vittix.drishtivnc.ui.RemoteSurfaceView
 import com.vittix.drishtivnc.ui.SessionScreen
+import com.vittix.drishtivnc.ui.TouchStylePreference
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,7 +39,9 @@ import org.junit.runner.RunWith
  * - pinch zooms the local view and makes it pannable without scrolling
  * - two-finger drag while zoomed pans the local view and sends no pointer
  *   or scroll events
- * - double tap toggles fit / 100% instead of sending a second click
+ * - double tap sends two clicks and does not zoom
+ * - the zoomed view follows the pointer
+ * - touch mode clicks and right-clicks under the finger
  */
 @RunWith(AndroidJUnit4::class)
 class GestureInstrumentedTest {
@@ -72,6 +76,9 @@ class GestureInstrumentedTest {
             port = server.port,
         )
         val activity = compose.activity
+        val preference = TouchStylePreference(context)
+        val savedStyle = preference.style
+        preference.style = TouchStyle.TOUCHPAD
         compose.setContent {
             DrishtiTheme {
                 SessionScreen(viewModel = viewModel, profile = profile, onBack = {})
@@ -203,39 +210,73 @@ class GestureInstrumentedTest {
                 server.pointerEvents().size,
             )
 
-            // 5. Double tap toggles fit / 100%. There was one normal tap click
-            // (first tap); the second tap toggles zoom instead of clicking.
+            // 5. Double tap is a remote double click and leaves the zoom alone.
             val baseDoubleTap = server.pointerEvents().size
             doubleTap(cx, cy)
-            val toggled = view.transformSnapshot()
-            assertTrue("double tap should return to fit mode: $toggled", toggled.fitMode)
-            assertTrue(
-                "double tap should restore fit scale: initial=${initial.scale} now=${toggled.scale}",
-                abs(toggled.scale - initial.scale) < 0.01f,
-            )
-            assertFalse("fit mode again has nothing to pan: $toggled", toggled.canPan)
-            assertTrue(
-                "double tap did not send the first click",
-                server.waitForNewPointerEvent(baseDoubleTap, 3_000) {
-                    it.mask == TouchpadController.BUTTON1
-                },
-            )
-            Thread.sleep(250)
-            val doubleTapMasks = server.pointerEvents().drop(baseDoubleTap).map { it.mask }
-            assertEquals(
-                "double tap must send exactly one left click press: $doubleTapMasks",
-                1,
-                doubleTapMasks.count { it == TouchpadController.BUTTON1 },
-            )
-            assertEquals(
-                "double tap must not send a right click: $doubleTapMasks",
-                0,
-                doubleTapMasks.count { it == TouchpadController.BUTTON3 },
-            )
-            assertTrue("left click release missing: $doubleTapMasks", doubleTapMasks.any { it == 0 })
+            val afterDoubleTap = view.transformSnapshot()
+            assertEquals("double tap must not zoom", panned.scale, afterDoubleTap.scale, 0.001f)
+            val doubleClick = newEvents(baseDoubleTap, 4)
+            assertEquals("double click: $doubleClick", listOf(1, 0, 1, 0), doubleClick.map { it.mask })
+            assertEquals("both clicks at one spot: $doubleClick", 1, doubleClick.map { it.x to it.y }.toSet().size)
+
+            // 6. The zoomed view follows the pointer into the corner.
+            repeat(12) { oneFingerSwipe(cx - 200f, cy - 200f, 400f, 400f) }
+            val followed = view.transformSnapshot()
+            val corner = server.pointerEvents().last()
+            assertEquals("pointer reaches the corner", 511 to 511, corner.x to corner.y)
+            val cornerX = followed.offsetX + corner.x * followed.scale
+            val cornerY = followed.offsetY + corner.y * followed.scale
+            assertTrue("pointer left the view: $cornerX,$cornerY in $followed",
+                cornerX in 0f..followed.viewWidth.toFloat() && cornerY in 0f..followed.viewHeight.toFloat())
+
+            // 7. Touch mode, chosen in the menu: act where the finger is.
+            compose.onNodeWithTag("zoomButton").performClick()
+            compose.onNodeWithTag("moreButton").performClick()
+            compose.onNodeWithTag("touchStyleButton").performClick()
+            compose.waitForIdle()
+            val fit = view.transformSnapshot()
+            assertTrue("zoom button returns to fit: $fit", fit.fitMode)
+            val tapX = fit.offsetX + 100 * fit.scale
+            val tapY = fit.offsetY + 300 * fit.scale
+            val baseTouch = server.pointerEvents().size
+            singleTap(tapX, tapY, holdMs = 60)
+            val touchClick = newEvents(baseTouch, 2)
+            assertEquals(listOf(1, 0), touchClick.map { it.mask })
+            assertTrue("click lands under the finger: $touchClick",
+                touchClick.all { abs(it.x - 100) <= 1 && abs(it.y - 300) <= 1 })
+            Thread.sleep(500)
+            val baseHold = server.pointerEvents().size
+            singleTap(tapX, tapY, holdMs = TouchpadController.LONG_PRESS_MS + 300)
+            val rightClick = newEvents(baseHold, 2)
+            assertEquals("long press right-clicks: $rightClick",
+                listOf(TouchpadController.BUTTON3, 0), rightClick.map { it.mask })
         } finally {
+            preference.style = savedStyle
             finish()
         }
+    }
+
+    /** Waits for [count] new events, then a little longer for unexpected ones. */
+    private fun newEvents(baseline: Int, count: Int): List<RfbTestServer.PointerEvent> {
+        awaitCondition(3_000) { server.pointerEvents().size >= baseline + count }
+        Thread.sleep(250)
+        return server.pointerEvents().drop(baseline)
+    }
+
+    private fun singleTap(x: Float, y: Float, holdMs: Long) {
+        val down = SystemClock.uptimeMillis()
+        singleTouch(MotionEvent.ACTION_DOWN, x, y, down, down)
+        Thread.sleep(holdMs)
+        singleTouch(MotionEvent.ACTION_UP, x, y, down, SystemClock.uptimeMillis())
+    }
+
+    private fun oneFingerSwipe(x: Float, y: Float, dx: Float, dy: Float) {
+        val down = SystemClock.uptimeMillis()
+        singleTouch(MotionEvent.ACTION_DOWN, x, y, down, down)
+        for (i in 1..4) singleTouch(MotionEvent.ACTION_MOVE, x + dx * i / 4, y + dy * i / 4, down, down + 16L * i)
+        singleTouch(MotionEvent.ACTION_UP, x + dx, y + dy, down, down + 80)
+        // Keep the next swipe from counting as a tap-drag.
+        Thread.sleep(50)
     }
 
     private fun waitForReadySurface(): RemoteSurfaceView {

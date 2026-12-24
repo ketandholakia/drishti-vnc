@@ -7,9 +7,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,6 +20,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,7 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.vittix.drishtivnc.R
-import com.vittix.drishtivnc.core.KeySyms
+import com.vittix.drishtivnc.input.TouchStyle
 
 private val ToolbarShape = RoundedCornerShape(28.dp)
 
@@ -57,11 +58,13 @@ internal fun SessionToolbar(
     extraKeysVisible: Boolean,
     scrollVisible: Boolean,
     immersive: Boolean,
+    touchStyle: TouchStyle,
     onKeyboard: () -> Unit,
     onExtraKeys: () -> Unit,
     onScroll: () -> Unit,
     onZoom: () -> Unit,
     onImmersive: () -> Unit,
+    onTouchStyle: (TouchStyle) -> Unit,
     onCtrlAltDel: () -> Unit,
     onSendClipboard: () -> Unit,
     onDisconnect: () -> Unit,
@@ -168,8 +171,10 @@ internal fun SessionToolbar(
                                 keyboardVisible = keyboardVisible,
                                 scrollVisible = scrollVisible,
                                 immersive = immersive,
+                                touchStyle = touchStyle,
                                 onScroll = onScroll,
                                 onImmersive = onImmersive,
+                                onTouchStyle = onTouchStyle,
                                 onCtrlAltDel = onCtrlAltDel,
                                 onSendClipboard = onSendClipboard,
                             )
@@ -222,8 +227,10 @@ private fun MoreControl(
     keyboardVisible: Boolean,
     scrollVisible: Boolean,
     immersive: Boolean,
+    touchStyle: TouchStyle,
     onScroll: () -> Unit,
     onImmersive: () -> Unit,
+    onTouchStyle: (TouchStyle) -> Unit,
     onCtrlAltDel: () -> Unit,
     onSendClipboard: () -> Unit,
 ) {
@@ -272,6 +279,22 @@ private fun MoreControl(
                     testTag = "scrollButton",
                 )
             }
+            val touch = touchStyle == TouchStyle.TOUCH
+            SessionMenuItem(
+                icon = if (touch) DrishtiIcons.Mouse else DrishtiIcons.Touch,
+                text = if (touch) {
+                    R.string.session_touch_style_use_touchpad
+                } else {
+                    R.string.session_touch_style_use_touch
+                },
+                hint = if (touch) {
+                    R.string.session_touch_style_use_touchpad_hint
+                } else {
+                    R.string.session_touch_style_use_touch_hint
+                },
+                onClick = choose { onTouchStyle(if (touch) TouchStyle.TOUCHPAD else TouchStyle.TOUCH) },
+                testTag = "touchStyleButton",
+            )
             SessionMenuItem(
                 icon = DrishtiIcons.Keyboard,
                 text = R.string.session_toolbar_ctrl_alt_del_description,
@@ -294,10 +317,22 @@ private fun SessionMenuItem(
     @StringRes text: Int,
     onClick: () -> Unit,
     testTag: String,
+    @StringRes hint: Int? = null,
 ) {
     val content = Color(LocalDrishtiSessionColors.current.toolbarContent)
     DropdownMenuItem(
-        text = { Text(stringResource(text)) },
+        text = {
+            Column {
+                Text(stringResource(text))
+                if (hint != null) {
+                    Text(
+                        text = stringResource(hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(LocalDrishtiSessionColors.current.toolbarContentMuted),
+                    )
+                }
+            }
+        },
         leadingIcon = { Icon(icon, contentDescription = null) },
         onClick = onClick,
         colors = MenuDefaults.itemColors(textColor = content, leadingIconColor = content),
@@ -319,47 +354,24 @@ internal fun ExitFullscreenControl(onClick: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** Held modifiers while the extra-keys row is closed; tapping one releases it. */
+/** Held modifiers while the extra keys are closed; tapping one releases it. */
 @Composable
-internal fun HeldModifiers(
-    ctrlHeld: Boolean,
-    altHeld: Boolean,
-    superHeld: Boolean,
-    onCtrl: () -> Unit,
-    onAlt: () -> Unit,
-    onSuper: () -> Unit,
-) {
+internal fun HeldModifiers(modifiers: ModifierKeys) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.testTag("heldModifiers"),
     ) {
-        if (ctrlHeld) {
-            HeldModifier(R.string.session_key_ctrl, R.string.session_modifier_ctrl_pressed, "heldModifier-Ctrl", onCtrl)
-        }
-        if (altHeld) {
-            HeldModifier(R.string.session_key_alt, R.string.session_modifier_alt_pressed, "heldModifier-Alt", onAlt)
-        }
-        if (superHeld) {
-            HeldModifier(
-                R.string.session_key_super,
-                R.string.session_modifier_super_pressed,
-                "heldModifier-Super",
-                onSuper,
+        ModifierKey.entries.filter { it in modifiers.held }.forEach { key ->
+            SessionControl(
+                onClick = { modifiers.toggle(key) },
+                label = stringResource(key.label),
+                selected = true,
+                stateDescription = stringResource(if (key in modifiers.locked) key.locked else key.pressed),
+                shape = CircleShape,
+                testTag = "heldModifier-${key.tag}",
             )
         }
     }
-}
-
-@Composable
-private fun HeldModifier(@StringRes label: Int, @StringRes state: Int, tag: String, onClick: () -> Unit) {
-    SessionControl(
-        onClick = onClick,
-        label = stringResource(label),
-        selected = true,
-        stateDescription = stringResource(state),
-        shape = CircleShape,
-        testTag = tag,
-    )
 }
 
 @Composable
@@ -408,108 +420,4 @@ internal fun ScrollStrip(
             )
         }
     }
-}
-
-private data class ExtraKey(
-    @StringRes val labelRes: Int,
-    val keysym: Int,
-    @StringRes val descriptionRes: Int? = null,
-)
-
-private val FUNCTION_KEY_LABEL_RES: List<Int> = listOf(
-    R.string.session_key_f1, R.string.session_key_f2, R.string.session_key_f3,
-    R.string.session_key_f4, R.string.session_key_f5, R.string.session_key_f6,
-    R.string.session_key_f7, R.string.session_key_f8, R.string.session_key_f9,
-    R.string.session_key_f10, R.string.session_key_f11, R.string.session_key_f12,
-)
-
-private val EXTRA_KEYS: List<ExtraKey> = listOf(
-    ExtraKey(R.string.session_key_esc, KeySyms.ESCAPE),
-    ExtraKey(R.string.session_key_tab, KeySyms.TAB),
-    ExtraKey(R.string.session_key_left, KeySyms.LEFT, R.string.session_scroll_left_description),
-    ExtraKey(R.string.session_key_up, KeySyms.UP, R.string.session_scroll_up_description),
-    ExtraKey(R.string.session_key_down, KeySyms.DOWN, R.string.session_scroll_down_description),
-    ExtraKey(R.string.session_key_right, KeySyms.RIGHT, R.string.session_scroll_right_description),
-    ExtraKey(R.string.session_key_home, KeySyms.HOME),
-    ExtraKey(R.string.session_key_end, KeySyms.END),
-    ExtraKey(R.string.session_key_pgup, KeySyms.PAGE_UP),
-    ExtraKey(R.string.session_key_pgdn, KeySyms.PAGE_DOWN),
-    ExtraKey(R.string.session_key_del, KeySyms.DELETE),
-) + KeySyms.F_KEYS.mapIndexed { index, keysym ->
-    ExtraKey(FUNCTION_KEY_LABEL_RES[index], keysym)
-}
-
-@Composable
-internal fun ExtraKeysRow(
-    ctrlHeld: Boolean,
-    altHeld: Boolean,
-    superHeld: Boolean,
-    onCtrl: () -> Unit,
-    onAlt: () -> Unit,
-    onSuper: () -> Unit,
-    onKey: (Int) -> Unit,
-) {
-    val colors = LocalDrishtiSessionColors.current
-    Surface(color = Color(colors.toolbarSurface), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-                .testTag("extraKeysRow"),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StickyKey(
-                labelRes = R.string.session_key_ctrl,
-                held = ctrlHeld,
-                tag = "extraKey-Ctrl",
-                pressedDescription = R.string.session_modifier_ctrl_pressed,
-                releasedDescription = R.string.session_modifier_ctrl_released,
-                onClick = onCtrl,
-            )
-            StickyKey(
-                labelRes = R.string.session_key_alt,
-                held = altHeld,
-                tag = "extraKey-Alt",
-                pressedDescription = R.string.session_modifier_alt_pressed,
-                releasedDescription = R.string.session_modifier_alt_released,
-                onClick = onAlt,
-            )
-            StickyKey(
-                labelRes = R.string.session_key_super,
-                held = superHeld,
-                tag = "extraKey-Super",
-                pressedDescription = R.string.session_modifier_super_pressed,
-                releasedDescription = R.string.session_modifier_super_released,
-                onClick = onSuper,
-            )
-            EXTRA_KEYS.forEach { key ->
-                val label = stringResource(key.labelRes)
-                SessionControl(
-                    onClick = { onKey(key.keysym) },
-                    label = label,
-                    contentDescription = key.descriptionRes?.let { stringResource(it) },
-                    testTag = "extraKey-$label",
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StickyKey(
-    @StringRes labelRes: Int,
-    held: Boolean,
-    tag: String,
-    @StringRes pressedDescription: Int,
-    @StringRes releasedDescription: Int,
-    onClick: () -> Unit,
-) {
-    SessionControl(
-        onClick = onClick,
-        label = stringResource(labelRes),
-        selected = held,
-        stateDescription = stringResource(if (held) pressedDescription else releasedDescription),
-        testTag = tag,
-    )
 }

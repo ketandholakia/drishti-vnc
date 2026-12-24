@@ -12,7 +12,6 @@ class TouchpadControllerTest {
         val pointers = mutableListOf<Pointer>()
         val zooms = mutableListOf<Triple<Float, Float, Float>>()
         val pans = mutableListOf<Pair<Float, Float>>()
-        var toggles = 0
 
         override fun sendPointer(x: Int, y: Int, buttonMask: Int) {
             pointers += Pointer(x, y, buttonMask)
@@ -24,10 +23,6 @@ class TouchpadControllerTest {
 
         override fun panBy(dx: Float, dy: Float) {
             pans += dx to dy
-        }
-
-        override fun toggleZoom() {
-            toggles++
         }
     }
 
@@ -260,13 +255,132 @@ class TouchpadControllerTest {
     }
 
     @Test
-    fun doubleTapTogglesZoomInsteadOfSecondClick() {
+    fun doubleTapSendsTwoClicksAtTheSameSpot() {
+        pad.setPosition(500f, 400f)
+        pad.down(1, 100f, 100f, 0)
+        pad.move(1, 104f, 103f, 20)
+        pad.up(1, 104f, 103f, 50)
+        pad.down(1, 108f, 98f, 150)
+        pad.move(1, 111f, 98f, 170)
+        pad.up(1, 111f, 98f, 200)
+        val presses = rec.pointers.filter { it.mask == TouchpadController.BUTTON1 }
+        assertEquals(listOf(Pointer(500, 400, 1), Pointer(500, 400, 1)), presses)
+        assertEquals(500, pad.pointerX)
+    }
+
+    @Test
+    fun slowDragKeepsFractionsOfARemotePixel() {
+        pad.viewportScale = 4f
+        pad.down(1, 100f, 100f, 0)
+        for (i in 1..40) pad.move(1, 100f + i, 100f, 10L * i)
+        // 40 view px / scale 4: each step alone is a quarter of a remote pixel.
+        assertEquals(10, pad.pointerX)
+    }
+
+    @Test
+    fun tapThenDragHoldsTheLeftButton() {
         pad.down(1, 100f, 100f, 0)
         pad.up(1, 100f, 100f, 50)
+        rec.pointers.clear()
         pad.down(1, 100f, 100f, 150)
-        pad.up(1, 100f, 100f, 200)
-        assertEquals(1, rec.toggles)
-        assertEquals(1, rec.pointers.count { it.mask == TouchpadController.BUTTON1 })
+        pad.move(1, 160f, 100f, 200)
+        pad.up(1, 180f, 100f, 260)
+        assertEquals(
+            listOf(Pointer(0, 0, 1), Pointer(60, 0, 1), Pointer(80, 0, 1), Pointer(80, 0, 0)),
+            rec.pointers,
+        )
+    }
+
+    @Test
+    fun smallCorrectionDoesNotBecomeALongPressDrag() {
+        pad.down(1, 100f, 100f, 0)
+        pad.move(1, 108f, 100f, 300)
+        assertEquals(false, pad.onLongPressTimeout())
+        assertTrue(rec.pointers.none { it.mask != 0 })
+    }
+
+    private fun touchStyle(canPan: Boolean = false) {
+        pad.style = TouchStyle.TOUCH
+        pad.viewportScale = 0.5f
+        pad.viewportOffsetX = 0f
+        pad.viewportOffsetY = 200f
+        pad.canPan = canPan
+    }
+
+    @Test
+    fun touchStyleTapClicksUnderTheFinger() {
+        touchStyle()
+        pad.down(1, 100f, 300f, 0)
+        pad.up(1, 103f, 302f, 400)
+        assertEquals(listOf(Pointer(200, 200, 1), Pointer(200, 200, 0)), rec.pointers)
+    }
+
+    @Test
+    fun touchStyleIgnoresTapsOutsideTheDesktop() {
+        touchStyle()
+        pad.down(1, 100f, 50f, 0)
+        pad.up(1, 100f, 50f, 60)
+        pad.down(1, 100f, 50f, 2000)
+        assertEquals(false, pad.onLongPressTimeout())
+        pad.up(1, 100f, 50f, 2600)
+        assertTrue(rec.pointers.isEmpty())
+    }
+
+    @Test
+    fun touchStyleLongPressRightClicksOnce() {
+        touchStyle()
+        pad.down(1, 100f, 300f, 0)
+        assertTrue(pad.onLongPressTimeout())
+        pad.move(1, 200f, 300f, 700)
+        pad.up(1, 200f, 300f, 800)
+        assertEquals(
+            listOf(Pointer(200, 200, TouchpadController.BUTTON3), Pointer(200, 200, 0)),
+            rec.pointers,
+        )
+    }
+
+    @Test
+    fun touchStyleDragScrollsAtFitAndPansWhenZoomed() {
+        touchStyle()
+        pad.down(1, 100f, 300f, 0)
+        for (i in 1..10) pad.move(1, 100f, 300f + 10 * i, 10L * i)
+        pad.up(1, 100f, 400f, 120)
+        assertTrue(rec.pointers.any { it.mask == TouchpadController.BUTTON4 })
+        assertTrue(rec.pointers.all { it.x == 200 && it.y == 200 })
+        assertTrue(rec.pans.isEmpty())
+        rec.pointers.clear()
+        touchStyle(canPan = true)
+        pad.down(1, 100f, 300f, 1000)
+        pad.move(1, 100f, 340f, 1010)
+        pad.up(1, 100f, 340f, 1020)
+        assertTrue(rec.pointers.isEmpty())
+        assertEquals(listOf(0f to 40f), rec.pans)
+    }
+
+    @Test
+    fun touchStyleTapDragFollowsTheFinger() {
+        touchStyle()
+        pad.down(1, 100f, 300f, 0)
+        pad.up(1, 100f, 300f, 50)
+        rec.pointers.clear()
+        pad.down(1, 102f, 300f, 150)
+        pad.move(1, 150f, 350f, 200)
+        pad.up(1, 150f, 350f, 250)
+        assertEquals(
+            listOf(Pointer(200, 200, 1), Pointer(300, 300, 1), Pointer(300, 300, 0)),
+            rec.pointers,
+        )
+    }
+
+    @Test
+    fun followOffsetKeepsThePointerVisibleInsideTheDesktop() {
+        fun follow(offset: Float, pointer: Float) =
+            TouchpadController.followOffset(offset, pointer, 2f, 1000, 1920, 100f)
+        assertEquals(-500f, follow(-500f, 500f), 0f)
+        assertEquals(-1300f, follow(-500f, 1100f), 0f)
+        assertEquals(-2840f, follow(-500f, 1919f), 0f)
+        assertEquals(0f, follow(-500f, 0f), 0f)
+        assertEquals(30f, TouchpadController.followOffset(30f, 5f, 0.4f, 1000, 1920, 100f), 0f)
     }
 
     @Test

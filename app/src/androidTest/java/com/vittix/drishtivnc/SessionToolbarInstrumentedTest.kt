@@ -16,11 +16,19 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.vittix.drishtivnc.core.KeySyms
+import com.vittix.drishtivnc.input.TouchStyle
 import com.vittix.drishtivnc.ui.DrishtiTheme
+import com.vittix.drishtivnc.ui.ExtraKeysRow
 import com.vittix.drishtivnc.ui.HeldModifiers
+import com.vittix.drishtivnc.ui.ModifierKey
+import com.vittix.drishtivnc.ui.ModifierKeys
 import com.vittix.drishtivnc.ui.SessionToolbar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,11 +55,13 @@ class SessionToolbarInstrumentedTest {
                     extraKeysVisible = false,
                     scrollVisible = false,
                     immersive = false,
+                    touchStyle = TouchStyle.TOUCHPAD,
                     onKeyboard = { calls += "keyboard" },
                     onExtraKeys = { calls += "extra" },
                     onScroll = { calls += "scroll" },
                     onZoom = { calls += "zoom" },
                     onImmersive = { calls += "immersive" },
+                    onTouchStyle = { calls += "style $it" },
                     onCtrlAltDel = { calls += "cad" },
                     onSendClipboard = { calls += "clipboard" },
                     onDisconnect = { calls += "disconnect" },
@@ -91,6 +101,7 @@ class SessionToolbarInstrumentedTest {
         listOf(
             "immersiveButton" to "immersive",
             "scrollButton" to "scroll",
+            "touchStyleButton" to "style TOUCH",
             "cadButton" to "cad",
             "sendClipboardButton" to "clipboard",
         ).forEach { (tag, call) ->
@@ -100,7 +111,7 @@ class SessionToolbarInstrumentedTest {
             assertEquals(call, calls.last())
             assertTrue("menu must close after $call", !exists("sessionMenu"))
         }
-        assertEquals(4, calls.size)
+        assertEquals(5, calls.size)
     }
 
     @Test
@@ -117,21 +128,59 @@ class SessionToolbarInstrumentedTest {
 
     @Test
     fun onlyHeldModifiersAreShownAndTappingReleases() {
-        compose.setContent {
-            DrishtiTheme {
-                HeldModifiers(
-                    ctrlHeld = true,
-                    altHeld = false,
-                    superHeld = false,
-                    onCtrl = { calls += "ctrl" },
-                    onAlt = {},
-                    onSuper = {},
-                )
-            }
-        }
+        val modifiers = ModifierKeys { keysym, down -> calls += "$keysym $down" }
+        modifiers.toggleLock(ModifierKey.CTRL)
+        calls.clear()
+        compose.setContent { DrishtiTheme { HeldModifiers(modifiers) } }
         assertTrue(!exists("heldModifier-Alt") && !exists("heldModifier-Super"))
         compose.onNodeWithTag("heldModifier-Ctrl").performClick()
-        assertEquals(listOf("ctrl"), calls)
+        assertEquals(listOf("${KeySyms.CONTROL_L} false"), calls)
+    }
+
+    @Test
+    fun extraKeysHoldLockRepeatAndKeepTheirSize() {
+        val modifiers = ModifierKeys { keysym, down -> calls += "$keysym $down" }
+        compose.setContent {
+            DrishtiTheme {
+                Box(Modifier.requiredWidth(360.dp)) {
+                    ExtraKeysRow(
+                        modifiers = modifiers,
+                        onKey = { calls += "key $it" },
+                        onKeyRepeat = { calls += "repeat $it" },
+                        onKeyRepeatEnd = { calls += "end" },
+                    )
+                }
+            }
+        }
+        // Everything up to Page Up / Page Down fits a small phone without scrolling.
+        listOf("Esc", "Tab", "Shift", "Home", "End", "PgUp", "Ctrl", "Alt", "Super", "PgDn").forEach {
+            compose.onNodeWithTag("extraKey-$it", useUnmergedTree = true).assertIsDisplayed()
+        }
+        listOf("Left arrow", "Up arrow", "Down arrow", "Right arrow").forEach {
+            compose.onNodeWithContentDescription(it)
+                .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        }
+        compose.onNodeWithTag("extraKey-Ctrl").performClick()
+        assertEquals(setOf(ModifierKey.CTRL), modifiers.held)
+        compose.onNodeWithTag("extraKey-Shift").performTouchInput { longClick() }
+        assertEquals(setOf(ModifierKey.SHIFT), modifiers.locked)
+
+        calls.clear()
+        compose.onNodeWithContentDescription("Left arrow").performClick()
+        assertEquals(listOf("key ${KeySyms.LEFT}"), calls)
+
+        calls.clear()
+        compose.onNodeWithContentDescription("Left arrow").performTouchInput { longClick(durationMillis = 1_000) }
+        compose.waitForIdle()
+        assertEquals("end", calls.last())
+        assertTrue("too few repeats: $calls", calls.count { it == "repeat ${KeySyms.LEFT}" } >= 3)
+        assertTrue("a repeat must not add a click: $calls", calls.none { it.startsWith("key") })
+
+        calls.clear()
+        compose.onNodeWithContentDescription("Left arrow").performClick()
+        assertEquals(listOf("key ${KeySyms.LEFT}"), calls)
+        compose.onNodeWithTag("extraKey-F12").performScrollTo().performClick()
+        assertEquals("key ${KeySyms.F_KEYS[11]}", calls.last())
     }
 
     private companion object {

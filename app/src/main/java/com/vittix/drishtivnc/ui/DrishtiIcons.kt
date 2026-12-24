@@ -236,6 +236,15 @@ internal object DrishtiIcons {
         moveTo(12f, 7f); lineTo(12f, 11f)
     }
 
+    /** A fingertip with a tap ring. */
+    val Touch: ImageVector = strokeIcon("DrishtiTouch") {
+        moveTo(9f, 21f); lineTo(9f, 10f)
+        arcToRelative(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 6f, dy1 = 0f)
+        lineTo(15f, 21f)
+        moveTo(5f, 10f)
+        arcToRelative(7f, 7f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 14f, dy1 = 0f)
+    }
+
     /** The prototype draws "fit" exactly like fullscreen, so this one is distinct. */
     val FitScreen: ImageVector = strokeIcon("DrishtiFitScreen") {
         moveTo(5f, 5f); lineTo(19f, 5f)

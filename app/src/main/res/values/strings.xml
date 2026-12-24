@@ -130,6 +130,25 @@
     <string name="session_certificate_trust_new">Trust new certificate</string>
     <string name="session_certificate_trust_and_connect">Trust and connect</string>
 
+    <string name="session_modifier_ctrl_locked">Ctrl locked</string>
+    <string name="session_modifier_alt_locked">Alt locked</string>
+    <string name="session_modifier_shift_locked">Shift locked</string>
+    <string name="session_modifier_super_locked">Super locked</string>
+    <string name="session_modifier_shift_pressed">Shift pressed</string>
+    <string name="session_modifier_shift_released">Shift released</string>
+    <string name="session_modifier_lock_action">Lock or release</string>
+    <string name="session_key_shift">Shift</string>
+    <string name="session_key_ins">Ins</string>
+    <string name="session_key_left_description">Left arrow</string>
+    <string name="session_key_up_description">Up arrow</string>
+    <string name="session_key_down_description">Down arrow</string>
+    <string name="session_key_right_description">Right arrow</string>
+    <string name="session_touch_style_use_touch">Use touch mode</string>
+    <string name="session_touch_style_use_touch_hint">Tap directly on what you want to click</string>
+    <string name="session_touch_style_use_touchpad">Use touchpad mode</string>
+    <string name="session_touch_style_use_touchpad_hint">Slide a finger to move the pointer</string>
+    <string name="session_touch_style_touch_on">Touch mode: tap to click, hold to right-click</string>
+    <string name="session_touch_style_touchpad_on">Touchpad mode: slide to move, tap to click</string>
     <string name="session_key_ctrl">Ctrl</string>
     <string name="session_key_alt">Alt</string>
     <string name="session_key_super">Super</string>

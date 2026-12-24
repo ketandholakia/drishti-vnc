@@ -14,31 +14,54 @@ interface TouchpadListener {
 
     /** Pan the local view (view pixels). */
     fun panBy(dx: Float, dy: Float)
+}
 
-    /** Toggle between fit-to-screen and 100%. */
-    fun toggleZoom()
+/** How finger gestures map to the remote pointer. */
+enum class TouchStyle {
+    /** The finger moves a pointer; actions happen at the pointer. */
+    TOUCHPAD,
+
+    /** Actions happen where the finger touches. */
+    TOUCH,
 }
 
 /**
- * Pure gesture-to-pointer logic for touchpad mode. Coordinates passed to the
- * down/move/up/cancel methods are view pixels; pointer positions sent to the
- * listener are remote desktop pixels.
+ * Pure gesture-to-pointer logic. Coordinates passed to the down/move/up/cancel
+ * methods are view pixels; pointer positions sent to the listener are remote
+ * desktop pixels.
  *
- * - one finger drag: relative pointer move
- * - tap: left click; two-finger tap: right click
- * - long press then drag: left button held while moving; release on lift
+ * Both styles:
+ * - tap: left click; double tap: double click; two-finger tap: right click
+ * - tap, then touch again and drag: left button held while moving
  * - two-finger drag: pans the local view when zoomed in; at fit-to-screen
  *   (nothing to pan) it sends wheel notches (vertical wheel, or horizontal
  *   buttons 6/7)
  * - pinch: local view zoom
- * - double tap: toggle fit/100%
+ *
+ * [TouchStyle.TOUCHPAD]: one-finger drag moves the pointer; long press then
+ * drag holds the left button.
+ *
+ * [TouchStyle.TOUCH]: one-finger drag pans, or scrolls at fit-to-screen; long
+ * press is a right click.
  *
  * Time is passed in by the caller so the whole state machine is JVM-testable.
  */
 class TouchpadController(
     private val listener: TouchpadListener,
     private val sensitivity: Float = 1f,
+    private val tapSlopPx: Float = TAP_SLOP_PX,
+    private val doubleTapSlopPx: Float = DOUBLE_TAP_SLOP_PX,
 ) {
+    var style: TouchStyle = TouchStyle.TOUCHPAD
+        set(value) {
+            if (field != value) cancel()
+            field = value
+        }
+
+    /** View position of the remote desktop's top-left corner. */
+    var viewportOffsetX: Float = 0f
+    var viewportOffsetY: Float = 0f
+
     var remoteWidth: Int = 0
     var remoteHeight: Int = 0
     var viewportScale: Float = 1f
@@ -46,10 +69,11 @@ class TouchpadController(
     /** True when the local view is zoomed in enough that panning can move it. */
     var canPan: Boolean = false
 
-    var pointerX: Int = 0
-        private set
-    var pointerY: Int = 0
-        private set
+    // Kept as fractions: a slow drag moves less than one remote pixel per event.
+    private var posX = 0f
+    private var posY = 0f
+    val pointerX: Int get() = posX.roundToInt()
+    val pointerY: Int get() = posY.roundToInt()
     var buttonMask: Int = 0
         private set
 
@@ -63,6 +87,11 @@ class TouchpadController(
     private var oneStartY = 0f
     private var oneStartTime = 0L
     private var oneMoved = 0f
+    private var oneStartPosX = 0f
+    private var oneStartPosY = 0f
+
+    /** This touch follows a tap closely enough to be a double tap or tap-drag. */
+    private var followsTap = false
 
     private var lastTapTime = Long.MIN_VALUE
     private var lastTapX = 0f
@@ -84,8 +113,13 @@ class TouchpadController(
     fun setDesktop(width: Int, height: Int) {
         remoteWidth = width
         remoteHeight = height
-        pointerX = clampX(pointerX.toFloat())
-        pointerY = clampY(pointerY.toFloat())
+        setPosition(posX, posY)
+    }
+
+    /** Places the pointer without telling the server. */
+    fun setPosition(x: Float, y: Float) {
+        posX = clamp(x, remoteWidth)
+        posY = clamp(y, remoteHeight)
     }
 
     fun down(pointerId: Int, x: Float, y: Float, timeMs: Long) {
@@ -98,6 +132,13 @@ class TouchpadController(
             oneStartY = y
             oneStartTime = timeMs
             oneMoved = 0f
+            oneStartPosX = posX
+            oneStartPosY = posY
+            wheelAccumX = 0f
+            wheelAccumY = 0f
+            followsTap = lastTapTime != Long.MIN_VALUE &&
+                (timeMs - lastTapTime) in 0..DOUBLE_TAP_MS &&
+                hypot(x - lastTapX, y - lastTapY) <= doubleTapSlopPx
             return
         }
         when (mode) {
@@ -111,6 +152,7 @@ class TouchpadController(
                 val c = centroid()
                 twoStartCx = c.first
                 twoStartCy = c.second
+                if (style == TouchStyle.TOUCH) placeAt(c.first, c.second) else restoreStartPosition()
                 twoLastCx = c.first
                 twoLastCy = c.second
                 twoLastDist = distance().coerceAtLeast(1f)
@@ -124,8 +166,8 @@ class TouchpadController(
 
     data class PointerPosition(val id: Int, val x: Float, val y: Float)
 
-    fun move(pointerId: Int, x: Float, y: Float, timeMs: Long) {
-        moveInternal(pointerId, x, y, timeMs, emitPointer = true)
+    fun move(pointerId: Int, x: Float, y: Float, @Suppress("UNUSED_PARAMETER") timeMs: Long) {
+        moveInternal(pointerId, x, y, emitPointer = true)
     }
 
     /**
@@ -134,7 +176,7 @@ class TouchpadController(
      * them one at a time would momentarily change the span and emit spurious
      * zoom (and scroll) events between the two pointer updates.
      */
-    fun moveAll(positions: List<PointerPosition>, timeMs: Long) {
+    fun moveAll(positions: List<PointerPosition>, @Suppress("UNUSED_PARAMETER") timeMs: Long) {
         if (positions.isEmpty()) return
         val primaryBeforeX = pointers[primaryId]?.x
         val primaryBeforeY = pointers[primaryId]?.y
@@ -153,17 +195,14 @@ class TouchpadController(
                 val p = pointers[primaryId] ?: return
                 val dx = p.x - (primaryBeforeX ?: p.x)
                 val dy = p.y - (primaryBeforeY ?: p.y)
-                if (mode == Mode.ONE) {
-                    oneMoved = maxOf(oneMoved, hypot(p.x - oneStartX, p.y - oneStartY))
-                }
-                if (dx != 0f || dy != 0f) movePointerBy(dx, dy)
+                if (dx != 0f || dy != 0f) primaryMoved(p.x, p.y, dx, dy)
             }
             Mode.TWO -> processTwoFinger()
             Mode.TWO_LIFTED, Mode.IGNORE, Mode.IDLE -> Unit
         }
     }
 
-    private fun moveInternal(pointerId: Int, x: Float, y: Float, timeMs: Long, emitPointer: Boolean) {
+    private fun moveInternal(pointerId: Int, x: Float, y: Float, emitPointer: Boolean) {
         val p = pointers[pointerId] ?: return
         val dx = x - p.x
         val dy = y - p.y
@@ -173,16 +212,65 @@ class TouchpadController(
         when (mode) {
             Mode.ONE, Mode.DRAG -> {
                 if (pointerId != primaryId) return
-                if (mode == Mode.ONE) {
-                    oneMoved = maxOf(oneMoved, hypot(x - oneStartX, y - oneStartY))
-                }
-                if (emitPointer) movePointerBy(dx, dy)
+                if (emitPointer) primaryMoved(x, y, dx, dy)
             }
             Mode.TWO -> processTwoFinger()
             Mode.TWO_LIFTED -> Unit
             Mode.IGNORE -> Unit
             Mode.IDLE -> Unit
         }
+    }
+
+    private fun primaryMoved(x: Float, y: Float, dx: Float, dy: Float) {
+        if (mode == Mode.DRAG) {
+            dragTo(x, y, dx, dy)
+            return
+        }
+        oneMoved = maxOf(oneMoved, hypot(x - oneStartX, y - oneStartY))
+        val moved = oneMoved > tapSlopPx
+        when {
+            followsTap -> if (moved) {
+                // Tap-drag: press where the tap clicked, then catch up.
+                followsTap = false
+                restoreStartPosition()
+                press()
+                dragTo(x, y, x - oneStartX, y - oneStartY)
+            }
+            style == TouchStyle.TOUCHPAD -> movePointerBy(dx, dy)
+            moved && canPan -> listener.panBy(dx, dy)
+            moved -> {
+                placeAt(oneStartX, oneStartY)
+                wheelBy(dx, dy)
+            }
+        }
+    }
+
+    private fun dragTo(x: Float, y: Float, dx: Float, dy: Float) {
+        if (style == TouchStyle.TOUCHPAD) {
+            movePointerBy(dx, dy)
+        } else {
+            placeAt(x, y)
+            listener.sendPointer(pointerX, pointerY, buttonMask)
+        }
+    }
+
+    private fun press() {
+        mode = Mode.DRAG
+        lastTapTime = Long.MIN_VALUE
+        buttonMask = BUTTON1
+        listener.sendPointer(pointerX, pointerY, buttonMask)
+    }
+
+    /** Undoes finger jitter so that a click lands where the pointer rested. */
+    private fun restoreStartPosition() = setPosition(oneStartPosX, oneStartPosY)
+
+    /** Moves the pointer under a view position; false when that is outside the desktop. */
+    private fun placeAt(viewX: Float, viewY: Float): Boolean {
+        val scale = viewportScale.coerceAtLeast(0.01f)
+        val x = (viewX - viewportOffsetX) / scale
+        val y = (viewY - viewportOffsetY) / scale
+        setPosition(x, y)
+        return x >= 0f && y >= 0f && x < remoteWidth && y < remoteHeight
     }
 
     private fun processTwoFinger() {
@@ -193,7 +281,7 @@ class TouchpadController(
         val panDy = c.second - twoLastCy
         val spanChange = abs(dist - twoStartSpan)
         val totalMove = hypot(c.first - twoStartCx, c.second - twoStartCy)
-        if (totalMove > TAP_SLOP_PX || spanChange > TAP_SLOP_PX) twoMoved = true
+        if (totalMove > tapSlopPx || spanChange > tapSlopPx) twoMoved = true
         val factor = dist / twoLastDist
         twoLastCx = c.first
         twoLastCy = c.second
@@ -210,25 +298,30 @@ class TouchpadController(
             // scrolls the remote desktop: fingers moving down pull the content
             // down (wheel up), moving right pulls it right (wheel left,
             // button 6).
-            val scale = viewportScale.coerceAtLeast(0.01f)
-            wheelAccumX += panDx / scale
-            wheelAccumY += panDy / scale
-            while (wheelAccumY >= WHEEL_STEP_PX) {
-                wheelAccumY -= WHEEL_STEP_PX
-                click(BUTTON4)
-            }
-            while (wheelAccumY <= -WHEEL_STEP_PX) {
-                wheelAccumY += WHEEL_STEP_PX
-                click(BUTTON5)
-            }
-            while (wheelAccumX >= WHEEL_STEP_PX) {
-                wheelAccumX -= WHEEL_STEP_PX
-                click(BUTTON6)
-            }
-            while (wheelAccumX <= -WHEEL_STEP_PX) {
-                wheelAccumX += WHEEL_STEP_PX
-                click(BUTTON7)
-            }
+            wheelBy(panDx, panDy)
+        }
+    }
+
+    private fun wheelBy(dx: Float, dy: Float) {
+        val scale = viewportScale.coerceAtLeast(0.01f)
+        val step = if (style == TouchStyle.TOUCH) TOUCH_WHEEL_STEP_PX else WHEEL_STEP_PX
+        wheelAccumX += dx / scale
+        wheelAccumY += dy / scale
+        while (wheelAccumY >= step) {
+            wheelAccumY -= step
+            click(BUTTON4)
+        }
+        while (wheelAccumY <= -step) {
+            wheelAccumY += step
+            click(BUTTON5)
+        }
+        while (wheelAccumX >= step) {
+            wheelAccumX -= step
+            click(BUTTON6)
+        }
+        while (wheelAccumX <= -step) {
+            wheelAccumX += step
+            click(BUTTON7)
         }
     }
 
@@ -236,42 +329,23 @@ class TouchpadController(
         if (!pointers.containsKey(pointerId)) return
         when (mode) {
             Mode.ONE -> {
-                val dt = timeMs - oneStartTime
-                val finalDistance = hypot(x - oneStartX, y - oneStartY)
-                val dragging = finalDistance > TAP_SLOP_PX || oneMoved > TAP_SLOP_PX
-                moveInternal(pointerId, x, y, timeMs, emitPointer = dragging)
+                oneMoved = maxOf(oneMoved, hypot(x - oneStartX, y - oneStartY))
+                if (oneMoved > tapSlopPx) moveInternal(pointerId, x, y, emitPointer = true)
                 pointers.remove(pointerId)
-                // moveInternal in ONE mode never changes the mode, so the tap
-                // check still sees the final position in oneMoved.
-                val doubleTap = dt in 0..TAP_MAX_MS &&
-                    oneMoved <= TAP_SLOP_PX &&
-                    (timeMs - lastTapTime) in 0..DOUBLE_TAP_MS &&
-                    hypot(x - lastTapX, y - lastTapY) <= DOUBLE_TAP_SLOP_PX
-                if (doubleTap) {
-                    lastTapTime = Long.MIN_VALUE
-                    listener.toggleZoom()
-                } else if (dt in 0..TAP_MAX_MS && oneMoved <= TAP_SLOP_PX) {
-                    lastTapTime = timeMs
-                    lastTapX = x
-                    lastTapY = y
-                    click(BUTTON1)
+                if (mode == Mode.DRAG) {
+                    releaseDrag()
                 } else {
-                    lastTapTime = Long.MIN_VALUE
+                    finishOneFinger(x, y, timeMs)
+                    mode = Mode.IDLE
                 }
-                mode = Mode.IDLE
             }
             Mode.DRAG -> {
-                moveInternal(pointerId, x, y, timeMs, emitPointer = true)
+                moveInternal(pointerId, x, y, emitPointer = true)
                 pointers.remove(pointerId)
-                if (pointerId == primaryId) {
-                    buttonMask = 0
-                    listener.sendPointer(pointerX, pointerY, 0)
-                    mode = if (pointers.isEmpty()) Mode.IDLE else Mode.IGNORE
-                    primaryId = -1
-                }
+                if (pointerId == primaryId) releaseDrag()
             }
             Mode.TWO -> {
-                moveInternal(pointerId, x, y, timeMs, emitPointer = false)
+                moveInternal(pointerId, x, y, emitPointer = false)
                 pointers.remove(pointerId)
                 if (pointers.isEmpty()) {
                     finishTwoFinger(timeMs)
@@ -289,6 +363,35 @@ class TouchpadController(
             }
             Mode.IDLE -> pointers.remove(pointerId)
         }
+    }
+
+    private fun releaseDrag() {
+        buttonMask = 0
+        listener.sendPointer(pointerX, pointerY, 0)
+        mode = if (pointers.isEmpty()) Mode.IDLE else Mode.IGNORE
+        primaryId = -1
+    }
+
+    private fun finishOneFinger(x: Float, y: Float, timeMs: Long) {
+        // The touch style has no pointer to nudge, so a slow tap is still a tap.
+        val maxTime = if (style == TouchStyle.TOUCH) LONG_PRESS_MS else TAP_MAX_MS
+        if (oneMoved > tapSlopPx || (timeMs - oneStartTime) !in 0..maxTime) {
+            lastTapTime = Long.MIN_VALUE
+            return
+        }
+        val onDesktop = when {
+            // Both clicks of a double click must land on the same spot.
+            followsTap || style == TouchStyle.TOUCHPAD -> {
+                restoreStartPosition()
+                true
+            }
+            else -> placeAt(oneStartX, oneStartY)
+        }
+        if (!onDesktop) return
+        lastTapTime = timeMs
+        lastTapX = x
+        lastTapY = y
+        click(BUTTON1)
     }
 
     private fun finishTwoFinger(timeMs: Long) {
@@ -309,6 +412,7 @@ class TouchpadController(
         pointers.clear()
         mode = Mode.IDLE
         primaryId = -1
+        followsTap = false
         wheelAccumX = 0f
         wheelAccumY = 0f
         lastTapTime = Long.MIN_VALUE
@@ -324,24 +428,34 @@ class TouchpadController(
         repeat(abs(dy)) { click(if (dy > 0) BUTTON5 else BUTTON4) }
     }
 
-    /** Call [LONG_PRESS_MS] after a single-finger down with no second finger. */
-    fun onLongPressTimeout() {
-        if (mode == Mode.ONE && pointers.size == 1 && oneMoved <= TAP_SLOP_PX) {
-            mode = Mode.DRAG
-            buttonMask = BUTTON1
-            listener.sendPointer(pointerX, pointerY, buttonMask)
+    /**
+     * Call [LONG_PRESS_MS] after a single-finger down with no second finger.
+     * Returns true when the long press did something the user should feel.
+     */
+    fun onLongPressTimeout(): Boolean {
+        if (mode != Mode.ONE || pointers.size != 1) return false
+        if (style == TouchStyle.TOUCH) {
+            // After a tap the finger may be about to drag.
+            if (followsTap || oneMoved > tapSlopPx) return false
+            mode = Mode.IGNORE
+            lastTapTime = Long.MIN_VALUE
+            if (!placeAt(oneStartX, oneStartY)) return false
+            click(BUTTON3)
+            return true
         }
+        // Tighter than a tap: slow, small pointer corrections must not grab.
+        if (oneMoved > tapSlopPx * LONG_PRESS_SLOP_FRACTION) return false
+        restoreStartPosition()
+        press()
+        return true
     }
 
     private fun movePointerBy(viewDx: Float, viewDy: Float) {
         val scale = viewportScale.takeIf { it > 0.01f } ?: 1f
-        val nextX = pointerX + viewDx / scale * sensitivity
-        val nextY = pointerY + viewDy / scale * sensitivity
-        val nx = clampX(nextX)
-        val ny = clampY(nextY)
-        if (nx == pointerX && ny == pointerY) return
-        pointerX = nx
-        pointerY = ny
+        val beforeX = pointerX
+        val beforeY = pointerY
+        setPosition(posX + viewDx / scale * sensitivity, posY + viewDy / scale * sensitivity)
+        if (pointerX == beforeX && pointerY == beforeY) return
         listener.sendPointer(pointerX, pointerY, buttonMask)
     }
 
@@ -350,11 +464,8 @@ class TouchpadController(
         listener.sendPointer(pointerX, pointerY, 0)
     }
 
-    private fun clampX(v: Float): Int =
-        if (remoteWidth <= 0) 0 else v.roundToInt().coerceIn(0, remoteWidth - 1)
-
-    private fun clampY(v: Float): Int =
-        if (remoteHeight <= 0) 0 else v.roundToInt().coerceIn(0, remoteHeight - 1)
+    private fun clamp(v: Float, size: Int): Float =
+        if (size <= 0) 0f else v.coerceIn(0f, (size - 1).toFloat())
 
     private fun centroid(): Pair<Float, Float> {
         var sx = 0f
@@ -389,5 +500,33 @@ class TouchpadController(
         const val TAP_SLOP_PX = 12f
         const val DOUBLE_TAP_SLOP_PX = 32f
         const val WHEEL_STEP_PX = 18f
+
+        /** About three text lines, so content roughly follows a one-finger swipe. */
+        const val TOUCH_WHEEL_STEP_PX = 48f
+        const val LONG_PRESS_SLOP_FRACTION = 0.5f
+
+        /**
+         * New view offset on one axis that keeps the pointer at least [margin]
+         * inside the view, without leaving the desktop's edges.
+         */
+        fun followOffset(
+            offset: Float,
+            pointer: Float,
+            scale: Float,
+            viewSize: Int,
+            remoteSize: Int,
+            margin: Float,
+        ): Float {
+            val scaled = remoteSize * scale
+            if (scaled <= viewSize) return offset
+            val inset = margin.coerceAtMost(viewSize / 3f)
+            val position = offset + pointer * scale
+            val wanted = when {
+                position < inset -> offset + inset - position
+                position > viewSize - inset -> offset - (position - (viewSize - inset))
+                else -> offset
+            }
+            return wanted.coerceIn(viewSize - scaled, 0f)
+        }
     }
 }

@@ -12,7 +12,9 @@ import android.util.AttributeSet
 import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.graphics.RectF
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -23,6 +25,7 @@ import com.vittix.drishtivnc.input.HardwareKeyDispatcher
 import com.vittix.drishtivnc.input.HoverDeltaTracker
 import com.vittix.drishtivnc.input.InputKeyAction
 import com.vittix.drishtivnc.input.InputSink
+import com.vittix.drishtivnc.input.TouchStyle
 import com.vittix.drishtivnc.input.TouchpadController
 import com.vittix.drishtivnc.input.TouchpadListener
 import com.vittix.drishtivnc.session.FrameInvalidation
@@ -91,7 +94,15 @@ class RemoteSurfaceView @JvmOverloads constructor(
     private var renderPosted = false
     private var pendingUpdateNanos = 0L
 
-    private val touchpad = TouchpadController(this)
+    private val touchpad = TouchpadController(
+        this,
+        tapSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+        doubleTapSlopPx = DOUBLE_TAP_SLOP_DP * resources.displayMetrics.density,
+    )
+    private val followMargin = FOLLOW_MARGIN_DP * resources.displayMetrics.density
+
+    /** Whether fingers move a pointer or act where they touch. */
+    var touchStyle: TouchStyle by touchpad::style
     private var longPressRunnable: Runnable? = null
 
     private val inputSink = object : InputSink {
@@ -241,9 +252,12 @@ class RemoteSurfaceView @JvmOverloads constructor(
         if (vw <= 0 || vh <= 0) return
 
         if (rw != remoteWidth || rh != remoteHeight) {
+            val firstDesktop = remoteWidth == 0
             remoteWidth = rw
             remoteHeight = rh
             touchpad.setDesktop(rw, rh)
+            // Start in the middle, like a real pointer, not in a corner.
+            if (firstDesktop) touchpad.setPosition(rw / 2f, rh / 2f)
             externalMouse.setDesktop(rw, rh)
             if (fitMode) computeFit(vw, vh) else clampOffsets(vw, vh)
         } else if (vw != viewWidth || vh != viewHeight) {
@@ -305,6 +319,8 @@ class RemoteSurfaceView @JvmOverloads constructor(
      */
     private fun updateTouchpadState() {
         touchpad.viewportScale = scale
+        touchpad.viewportOffsetX = offsetX
+        touchpad.viewportOffsetY = offsetY
         externalMouse.viewportScale = scale
         touchpad.canPan = remoteWidth > 0 && remoteHeight > 0 &&
             viewWidth > 0 && viewHeight > 0 &&
@@ -422,6 +438,16 @@ class RemoteSurfaceView @JvmOverloads constructor(
 
     override fun sendPointer(x: Int, y: Int, buttonMask: Int) {
         session?.sendPointer(x, y, buttonMask)
+        if (touchpad.style == TouchStyle.TOUCHPAD) followPointer(x, y)
+    }
+
+    /** Pans the zoomed view just enough to keep the pointer visible. */
+    private fun followPointer(x: Int, y: Int) {
+        if (!touchpad.canPan) return
+        offsetX = TouchpadController.followOffset(offsetX, x.toFloat(), scale, viewWidth, remoteWidth, followMargin)
+        offsetY = TouchpadController.followOffset(offsetY, y.toFloat(), scale, viewHeight, remoteHeight, followMargin)
+        updateTouchpadState()
+        scheduleRender()
     }
 
     override fun zoomBy(factor: Float, focusX: Float, focusY: Float) {
@@ -445,10 +471,6 @@ class RemoteSurfaceView @JvmOverloads constructor(
         clampOffsets()
         updateTouchpadState()
         scheduleRender()
-    }
-
-    override fun toggleZoom() {
-        toggleFit()
     }
 
     // ---- Touch handling ------------------------------------------------------
@@ -556,7 +578,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
         cancelLongPressCallback()
         val runnable = Runnable {
             longPressRunnable = null
-            touchpad.onLongPressTimeout()
+            if (touchpad.onLongPressTimeout()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             scheduleRender()
         }
         longPressRunnable = runnable
@@ -570,5 +592,7 @@ class RemoteSurfaceView @JvmOverloads constructor(
 
     companion object {
         private const val MAX_SCALE = 8f
+        private const val DOUBLE_TAP_SLOP_DP = 48f
+        private const val FOLLOW_MARGIN_DP = 64f
     }
 }

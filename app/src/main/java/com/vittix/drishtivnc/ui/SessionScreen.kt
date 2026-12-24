@@ -97,6 +97,7 @@ import com.vittix.drishtivnc.core.VncSecurityState
 import com.vittix.drishtivnc.core.VncSession
 import com.vittix.drishtivnc.data.ClipboardPolicy
 import com.vittix.drishtivnc.data.ConnectionProfile
+import com.vittix.drishtivnc.input.TouchStyle
 import com.vittix.drishtivnc.session.PendingPrompt
 import com.vittix.drishtivnc.session.PromptId
 import com.vittix.drishtivnc.session.SessionPrompt
@@ -252,25 +253,14 @@ fun SessionScreen(
     var scrollVisible by rememberSaveable { mutableStateOf(false) }
     var imeText by rememberSaveable { mutableStateOf("") }
 
-    var ctrlHeld by remember { mutableStateOf(false) }
-    var altHeld by remember { mutableStateOf(false) }
-    var superHeld by remember { mutableStateOf(false) }
-
-    fun releaseSticky() {
-        val s = viewModel.activeSession.value
-        if (ctrlHeld) {
-            s?.sendKey(KeySyms.CONTROL_L, false)
-            ctrlHeld = false
-        }
-        if (altHeld) {
-            s?.sendKey(KeySyms.ALT_L, false)
-            altHeld = false
-        }
-        if (superHeld) {
-            s?.sendKey(KeySyms.SUPER_L, false)
-            superHeld = false
-        }
+    val modifierKeys = remember(viewModel) {
+        ModifierKeys { keysym, down -> viewModel.activeSession.value?.sendKey(keysym, down) }
     }
+    LaunchedEffect(activeSession) { modifierKeys.forget() }
+
+    val touchStylePreference = remember(context) { TouchStylePreference(context) }
+    var touchStyle by remember { mutableStateOf(touchStylePreference.style) }
+
     fun sendKeyTap(keysym: Int) {
         val s = viewModel.activeSession.value ?: return
         s.sendKey(keysym, true)
@@ -278,22 +268,12 @@ fun SessionScreen(
     }
     fun sendNormalKey(keysym: Int) {
         if (keysym == 0) return
-        sendKeyTap(keysym)
-        releaseSticky()
-    }
-    fun toggleModifier(keysym: Int, held: Boolean, update: (Boolean) -> Unit) {
-        val s = viewModel.activeSession.value ?: return
-        if (held) {
-            s.sendKey(keysym, false)
-            update(false)
-        } else {
-            s.sendKey(keysym, true)
-            update(true)
-        }
+        sendKeyTap(modifierKeys.shifted(keysym))
+        modifierKeys.releaseUnlocked()
     }
     fun sendCtrlAltDel() {
         val s = viewModel.activeSession.value ?: return
-        releaseSticky()
+        modifierKeys.releaseAll()
         s.sendKey(KeySyms.CONTROL_L, true)
         s.sendKey(KeySyms.ALT_L, true)
         s.sendKey(KeySyms.DELETE, true)
@@ -333,6 +313,7 @@ fun SessionScreen(
             },
             update = { view ->
                 view.bind(viewModel)
+                view.touchStyle = touchStyle
                 surfaceView = view
             },
         )
@@ -453,9 +434,6 @@ fun SessionScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val onCtrl = { toggleModifier(KeySyms.CONTROL_L, ctrlHeld) { ctrlHeld = it } }
-                val onAlt = { toggleModifier(KeySyms.ALT_L, altHeld) { altHeld = it } }
-                val onSuper = { toggleModifier(KeySyms.SUPER_L, superHeld) { superHeld = it } }
                 val onImeText: (String) -> Unit = { new ->
                     val old = imeText
                     var prefix = 0
@@ -491,23 +469,13 @@ fun SessionScreen(
                     }
                     if (extraKeysVisible) {
                         ExtraKeysRow(
-                            ctrlHeld = ctrlHeld,
-                            altHeld = altHeld,
-                            superHeld = superHeld,
-                            onCtrl = onCtrl,
-                            onAlt = onAlt,
-                            onSuper = onSuper,
+                            modifiers = modifierKeys,
                             onKey = { ks -> sendNormalKey(ks) },
+                            onKeyRepeat = { ks -> sendKeyTap(ks) },
+                            onKeyRepeatEnd = { modifierKeys.releaseUnlocked() },
                         )
-                    } else if (ctrlHeld || altHeld || superHeld) {
-                        HeldModifiers(
-                            ctrlHeld = ctrlHeld,
-                            altHeld = altHeld,
-                            superHeld = superHeld,
-                            onCtrl = onCtrl,
-                            onAlt = onAlt,
-                            onSuper = onSuper,
-                        )
+                    } else if (modifierKeys.held.isNotEmpty()) {
+                        HeldModifiers(modifierKeys)
                     }
                 }
                 Row(
@@ -523,11 +491,25 @@ fun SessionScreen(
                         extraKeysVisible = extraKeysVisible,
                         scrollVisible = scrollVisible,
                         immersive = immersive,
+                        touchStyle = touchStyle,
                         onKeyboard = { keyboardVisible = !keyboardVisible },
                         onExtraKeys = { extraKeysVisible = !extraKeysVisible },
                         onScroll = { scrollVisible = !scrollVisible },
                         onZoom = { surfaceView?.toggleFit() },
                         onImmersive = { immersive = immersiveController?.toggle() == true },
+                        onTouchStyle = { style ->
+                            touchStyle = style
+                            touchStylePreference.style = style
+                            Toast.makeText(
+                                context,
+                                if (style == TouchStyle.TOUCH) {
+                                    R.string.session_touch_style_touch_on
+                                } else {
+                                    R.string.session_touch_style_touchpad_on
+                                },
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        },
                         onCtrlAltDel = { sendCtrlAltDel() },
                         onSendClipboard = { sendToolbarClipboard() },
                         onDisconnect = { leave() },

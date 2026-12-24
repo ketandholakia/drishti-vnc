@@ -31,6 +31,7 @@ class SessionUiContractTest {
     private fun sessionScreen(): String = listOf(
         "SessionScreen.kt",
         "SessionToolbar.kt",
+        "ExtraKeys.kt",
         "SessionDialogs.kt",
         "SessionPlatform.kt",
     ).joinToString("\n") {
