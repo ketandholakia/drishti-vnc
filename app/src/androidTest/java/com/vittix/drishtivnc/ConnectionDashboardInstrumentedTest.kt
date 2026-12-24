@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -111,6 +113,47 @@ class ConnectionDashboardInstrumentedTest {
 
         compose.onNodeWithTag("connectionItem-Office Workstation").performClick()
         assertEquals("Office Workstation", selected?.name)
+    }
+
+    @Test
+    fun twoPaneSelectsFirstAndConnectsFromTheDetail() {
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            // Smaller density: the same window measures as a tablet.
+            val tablet = Density(compose.activity.window.decorView.width / 900f, 1f)
+            CompositionLocalProvider(LocalDensity provides tablet) {
+                DrishtiTheme(darkTheme = false) {
+                    ConnectionListScreen(
+                        profiles = samples,
+                        onConnect = { calls += "connect ${it.id}" },
+                        onAdd = { calls += "add" },
+                        onEdit = { calls += "edit ${it.id}" },
+                        onDelete = { calls += "delete ${it.id}" },
+                        onAbout = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("detailName").assertIsDisplayed()
+        compose.onNodeWithTag("connectionItem-Design PC").performClick()
+        assertTrue("a card only selects: $calls", calls.isEmpty())
+        compose.onNodeWithTag("connectionItem-Design PC").assertIsSelected()
+        compose.onNodeWithTag("detailName").assertTextEquals("Design PC")
+        compose.onNodeWithTag("detailConnect").performClick()
+        compose.onNodeWithTag("detailEdit").performClick()
+        compose.onNodeWithTag("addProfile").performClick()
+        // The arrow on a card still connects in one step.
+        compose.onNodeWithTag("connectButton-3").performClick()
+        compose.onNodeWithTag("detailDelete").performClick()
+        compose.onNodeWithTag("confirmDelete").performClick()
+        assertEquals(listOf("connect 2", "edit 2", "add", "connect 3", "delete 2"), calls)
+
+        // Searching keeps both panes, even without a match.
+        compose.onNodeWithTag("searchField").performTextInput("Development")
+        compose.onNodeWithTag("detailName").assertTextEquals("Development Server")
+        compose.onNodeWithTag("searchField").performTextInput("zzz")
+        compose.onNodeWithTag("detailName").assertDoesNotExist()
+        compose.onNodeWithTag("searchField").assertIsDisplayed()
     }
 
     @Test

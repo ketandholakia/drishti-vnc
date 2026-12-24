@@ -125,6 +125,36 @@ class AdaptiveLayoutTest {
     }
 
     @Test
+    fun twoPaneNeedsExpandedWidthAndRegularHeight() {
+        assertEquals(false, AdaptiveLayout.twoPaneDashboard(839.9f, 800f))
+        assertEquals(true, AdaptiveLayout.twoPaneDashboard(840f, 480f))
+        assertEquals(true, AdaptiveLayout.twoPaneDashboard(1280f, 752f))
+        // Phones on their side.
+        assertEquals(false, AdaptiveLayout.twoPaneDashboard(914f, 387f))
+        assertEquals(false, AdaptiveLayout.twoPaneDashboard(1091f, 467f))
+        // A tablet in split screen, and turned upright.
+        assertEquals(false, AdaptiveLayout.twoPaneDashboard(640f, 752f))
+        assertEquals(false, AdaptiveLayout.twoPaneDashboard(800f, 1232f))
+    }
+
+    @Test
+    fun listPaneLeavesMostOfTheWindowForTheDetail() {
+        for (width in 840..2560) {
+            val list = AdaptiveLayout.listPaneWidthDp(width.toFloat())
+            assertEquals("list at $width", true, list in 340f..420f && list < width / 2f)
+        }
+    }
+
+    @Test
+    fun addButtonNeverCoversTheListItIsBeside() {
+        listOf(360f, 600f, 720f, 840f).forEach {
+            assertEquals("at $it", false, AdaptiveLayout.addButtonBesideList(it))
+        }
+        assertEquals(true, AdaptiveLayout.addButtonBesideList(914f))
+        assertEquals(true, AdaptiveLayout.addButtonBesideList(1280f))
+    }
+
+    @Test
     fun typingFieldMovesBesideTheToolbarOnlyInShortWideWindows() {
         assertEquals(true, AdaptiveLayout.typingFieldBesideToolbar(914f, 411f))
         assertEquals(true, AdaptiveLayout.typingFieldBesideToolbar(600f, 479f))

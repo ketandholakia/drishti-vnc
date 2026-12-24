@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,8 +41,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,9 +55,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.vittix.drishtivnc.R
@@ -81,7 +87,19 @@ fun ConnectionListScreen(
     val contentMaxWidth = rememberAdaptiveContentMaxWidth()
     val windowWidthDp = rememberWindowWidthDp()
     val gutterDp = AdaptiveLayout.dashboardGutterDp(windowWidthDp)
+    val availableHeightDp = rememberAvailableHeightDp()
+    val short = AdaptiveLayout.isShort(availableHeightDp)
     val scheme = MaterialTheme.colorScheme
+    // Decided without the search result, so that typing never moves the field.
+    val twoPane = !loading && profiles.isNotEmpty() &&
+        AdaptiveLayout.twoPaneDashboard(windowWidthDp, availableHeightDp)
+    var selectedId by rememberSaveable { mutableStateOf(-1L) }
+    val selected = if (!twoPane) {
+        null
+    } else {
+        filtered.firstOrNull { it.id == selectedId } ?: recent.firstOrNull() ?: filtered.firstOrNull()
+    }
+    val onCard: (ConnectionProfile) -> Unit = if (twoPane) ({ selectedId = it.id }) else onConnect
 
     val bodyState = when {
         loading -> DashboardBodyState.LOADING
@@ -90,21 +108,20 @@ fun ConnectionListScreen(
         else -> DashboardBodyState.LIST
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(scheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    val searchField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        DrishtiSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = stringResource(R.string.connection_search_placeholder),
+            clearDescription = stringResource(R.string.connection_search_clear),
+            modifier = fieldModifier,
+            testTag = "searchField",
+            clearTestTag = "searchClear",
+        )
+    }
+    val listPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, searchInTitleRow ->
         Column(
-            modifier = Modifier
-                .then(
-                    if (contentMaxWidth.isSpecified) Modifier.widthIn(max = contentMaxWidth) else Modifier,
-                )
-                .fillMaxSize()
-                .padding(horizontal = gutterDp.dp),
+            modifier = paneModifier,
             verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
         ) {
             Row(
@@ -117,8 +134,11 @@ fun ConnectionListScreen(
                     text = stringResource(R.string.connection_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = scheme.onBackground,
-                    modifier = Modifier.weight(1f),
+                    modifier = if (searchInTitleRow) Modifier else Modifier.weight(1f),
                 )
+                if (searchInTitleRow) {
+                    searchField(Modifier.weight(1f).padding(start = DrishtiSpacing.lg))
+                }
                 DrishtiIconButton(
                     icon = DrishtiIcons.Info,
                     contentDescription = stringResource(R.string.connection_about),
@@ -127,15 +147,7 @@ fun ConnectionListScreen(
                     testTag = "aboutButton",
                 )
             }
-            DrishtiSearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = stringResource(R.string.connection_search_placeholder),
-                clearDescription = stringResource(R.string.connection_search_clear),
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "searchField",
-                clearTestTag = "searchClear",
-            )
+            if (!searchInTitleRow) searchField(Modifier.fillMaxWidth())
             AnimatedContent(
                 targetState = bodyState,
                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
@@ -172,7 +184,13 @@ fun ConnectionListScreen(
                     DashboardBodyState.LIST -> LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = ConnectionPresentation.FAB_CLEARANCE_DP.dp)
+                            .padding(
+                                bottom = if (!twoPane && AdaptiveLayout.addButtonBesideList(windowWidthDp)) {
+                                    0.dp
+                                } else {
+                                    ConnectionPresentation.FAB_CLEARANCE_DP.dp
+                                },
+                            )
                             .testTag("connectionList"),
                         verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -186,6 +204,8 @@ fun ConnectionListScreen(
                             items(recent, key = { "recent-${it.id}" }) { profile ->
                                 ConnectionCard(
                                     profile = profile,
+                                    selected = if (twoPane) profile.id == selected?.id else null,
+                                    onClick = onCard,
                                     onConnect = onConnect,
                                     onEdit = onEdit,
                                     onRequestDelete = { pendingDelete = it },
@@ -204,6 +224,8 @@ fun ConnectionListScreen(
                         items(filtered, key = { "all-${it.id}" }) { profile ->
                             ConnectionCard(
                                 profile = profile,
+                                selected = if (twoPane) profile.id == selected?.id else null,
+                                onClick = onCard,
                                 onConnect = onConnect,
                                 onEdit = onEdit,
                                 onRequestDelete = { pendingDelete = it },
@@ -214,20 +236,69 @@ fun ConnectionListScreen(
             }
         }
 
-        if (!loading) {
-            FloatingActionButton(
-                onClick = onAdd,
-                shape = RoundedCornerShape(DrishtiRadius.prominent),
-                containerColor = scheme.primary,
-                contentColor = scheme.onPrimary,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = gutterDp.dp, bottom = DrishtiSpacing.xxl)
-                    .testTag("addProfile"),
+    }
+    val addButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+        FloatingActionButton(
+            onClick = onAdd,
+            shape = RoundedCornerShape(DrishtiRadius.prominent),
+            containerColor = scheme.primary,
+            contentColor = scheme.onPrimary,
+            modifier = buttonModifier.testTag("addProfile"),
+        ) {
+            Icon(
+                imageVector = DrishtiIcons.Add,
+                contentDescription = stringResource(R.string.connection_empty_add),
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(scheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (twoPane) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.xl),
+                modifier = Modifier.fillMaxSize().padding(horizontal = gutterDp.dp),
             ) {
-                Icon(
-                    imageVector = DrishtiIcons.Add,
-                    contentDescription = stringResource(R.string.connection_empty_add),
+                Box(Modifier.width(AdaptiveLayout.listPaneWidthDp(windowWidthDp).dp).fillMaxHeight()) {
+                    listPane(Modifier.fillMaxSize(), false)
+                    addButton(Modifier.align(Alignment.BottomEnd).padding(bottom = DrishtiSpacing.xxl))
+                }
+                VerticalDivider(color = scheme.outlineVariant)
+                Box(Modifier.weight(1f).padding(top = DrishtiSpacing.lg)) {
+                    selected?.let { profile ->
+                        // A new connection starts at the top of the pane.
+                        key(profile.id) {
+                            ConnectionDetailPane(
+                                profile = profile,
+                                onConnect = onConnect,
+                                onEdit = onEdit,
+                                onRequestDelete = { pendingDelete = it },
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            listPane(
+                Modifier
+                    .then(
+                        if (contentMaxWidth.isSpecified) Modifier.widthIn(max = contentMaxWidth) else Modifier,
+                    )
+                    .fillMaxSize()
+                    .padding(horizontal = gutterDp.dp),
+                short && windowWidthDp >= AdaptiveLayout.MEDIUM_MIN_WIDTH_DP,
+            )
+            if (!loading) {
+                addButton(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = gutterDp.dp, bottom = DrishtiSpacing.xxl),
                 )
             }
         }
@@ -267,6 +338,8 @@ fun ConnectionListScreen(
 @Composable
 private fun ConnectionCard(
     profile: ConnectionProfile,
+    selected: Boolean?,
+    onClick: (ConnectionProfile) -> Unit,
     onConnect: (ConnectionProfile) -> Unit,
     onEdit: (ConnectionProfile) -> Unit,
     onRequestDelete: (ConnectionProfile) -> Unit,
@@ -284,14 +357,19 @@ private fun ConnectionCard(
         val connectLabel = stringResource(R.string.connection_connect_to, profile.name)
 
         Surface(
-            onClick = { onConnect(profile) },
+            onClick = { onClick(profile) },
             shape = shape,
             color = scheme.surface,
             contentColor = scheme.onSurface,
-            border = BorderStroke(1.dp, scheme.outlineVariant),
+            border = if (selected == true) {
+                BorderStroke(2.dp, scheme.primary)
+            } else {
+                BorderStroke(1.dp, scheme.outlineVariant)
+            },
             shadowElevation = DrishtiElevation.level1,
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
                 .testTag("connectionItem-${profile.name}"),
         ) {
             if (layout == ConnectionCardLayout.STACKED) {
@@ -373,7 +451,11 @@ private fun ConnectionCard(
 }
 
 @Composable
-private fun ConnectionCardThumbnail(profile: ConnectionProfile, size: CardThumbnailSize) {
+private fun ConnectionCardThumbnail(profile: ConnectionProfile, size: CardThumbnailSize) =
+    ProfileThumbnail(profile, size.widthDp.dp, size.heightDp.dp)
+
+@Composable
+internal fun ProfileThumbnail(profile: ConnectionProfile, width: Dp, height: Dp, modifier: Modifier = Modifier) {
     val path = profile.thumbnailPath
     // Keyed by lastUsedAt too: the file path is stable per profile, so a newer
     // session overwrites the same file and must be decoded again.
@@ -387,8 +469,9 @@ private fun ConnectionCardThumbnail(profile: ConnectionProfile, size: CardThumbn
         } else {
             null
         },
-        width = size.widthDp.dp,
-        height = size.heightDp.dp,
+        width = width,
+        height = height,
+        modifier = modifier,
     )
 }
 
@@ -408,7 +491,7 @@ private fun ProfileHeading(
 }
 
 @Composable
-private fun ProfileAddress(
+internal fun ProfileAddress(
     profile: ConnectionProfile,
     modifier: Modifier = Modifier,
 ) {
@@ -426,7 +509,7 @@ private fun ProfileAddress(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileBadges(
+internal fun ProfileBadges(
     profile: ConnectionProfile,
     modifier: Modifier = Modifier,
 ) {

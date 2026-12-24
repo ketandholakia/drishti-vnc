@@ -214,8 +214,11 @@ class DashboardUiContractTest {
                 !stacked.contains("horizontalArrangement = Arrangement.End"),
         )
         assertTrue(
-            "list reserves FAB clearance so controls never sit behind the floating button",
-            source.contains(".padding(bottom = ConnectionPresentation.FAB_CLEARANCE_DP.dp)"),
+            "list reserves FAB clearance unless the button sits beside it",
+            Regex(
+                """if \(!twoPane && AdaptiveLayout\.addButtonBesideList\(windowWidthDp\)\) \{\s*0\.dp\s*""" +
+                    """\} else \{\s*ConnectionPresentation\.FAB_CLEARANCE_DP\.dp""",
+            ).containsMatchIn(source),
         )
     }
 

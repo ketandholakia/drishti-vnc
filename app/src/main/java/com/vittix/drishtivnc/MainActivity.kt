@@ -1,5 +1,10 @@
 package com.vittix.drishtivnc
 
+import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -44,6 +49,13 @@ class MainActivity : FragmentActivity() {
                 var editingExisting by rememberSaveable { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
 
+                // After rotation the saved screen is back before the profiles are.
+                // Wait for them: a missing profile would close the session screen
+                // and make the editor drop its restored changes.
+                if (profileState == null && (screen == "session" || screen == "edit" && editingExisting)) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                    return@DrishtiTheme
+                }
                 when (screen) {
                     "about" -> AboutScreen(onBack = { screen = "list" })
                     "edit" -> {

@@ -209,6 +209,12 @@
     <string name="connection_delete_body">Delete “%1$s”? This removes the saved server from this device.</string>
     <string name="connection_delete_confirm">Delete</string>
     <string name="connection_cancel">Cancel</string>
+    <string name="connection_connect">Connect</string>
+    <string name="connection_detail_last_used">Last connected</string>
+    <string name="connection_detail_never">Never</string>
+    <string name="connection_detail_username">Username</string>
+    <string name="connection_detail_quality">Quality</string>
+    <string name="connection_detail_clipboard">Clipboard</string>
     <string name="connection_connect_to">Connect to %1$s</string>
     <string name="connection_thumbnail_frame">Last frame of %1$s</string>
     <string name="connection_badge_tls_required">TLS required</string>

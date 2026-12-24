@@ -398,6 +398,43 @@ fun ProfileEditorScreen(
         if (advancedExpanded) R.string.profile_section_expanded else R.string.profile_section_collapsed,
     )
 
+    // On its side a phone has no height for a button bar above the keyboard:
+    // the actions move into the title row, where Close replaces Cancel.
+    val short = AdaptiveLayout.isShort(rememberAvailableHeightDp())
+    val errorBanner: @Composable () -> Unit = {
+        error?.let { message -> DrishtiErrorBanner(message = message, testTag = "profileError") }
+    }
+    val saveButton: @Composable (Modifier) -> Unit = { modifier ->
+        DrishtiPrimaryButton(
+            text = stringResource(if (saving) R.string.profile_actions_saving else R.string.profile_actions_save),
+            onClick = { submit() },
+            enabled = !saving,
+            testTag = "saveProfile",
+            modifier = modifier,
+        )
+    }
+    val deleteButton: @Composable (Modifier) -> Unit = { modifier ->
+        TextButton(
+            onClick = {
+                if (saving) return@TextButton
+                scope.launch(Dispatchers.IO) {
+                    val existing = initial ?: return@launch
+                    val refs = existing.secretRefs()
+                    repository.delete(existing.id)
+                    if (secrets != null) secrets.removeAll(refs)
+                    withContext(Dispatchers.Main) { onDone() }
+                }
+            },
+            enabled = !saving,
+            modifier = modifier.heightIn(min = 48.dp).testTag("profileDelete"),
+        ) {
+            Text(
+                text = stringResource(R.string.profile_actions_delete),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -429,8 +466,15 @@ fun ProfileEditorScreen(
                     text = stringResource(if (isNew) R.string.profile_title_new else R.string.profile_title_edit),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
+                if (short) {
+                    if (!isNew) deleteButton(Modifier)
+                    saveButton(Modifier)
+                }
+            }
+            if (short && error != null) {
+                Box(Modifier.padding(horizontal = DrishtiSpacing.lg, vertical = DrishtiSpacing.xs)) { errorBanner() }
             }
 
             Column(
@@ -934,62 +978,28 @@ fun ProfileEditorScreen(
                 Spacer(Modifier.heightIn(min = DrishtiSpacing.xs))
             }
 
-            HorizontalDivider(color = Color(LocalDrishtiAppColors.current.divider))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DrishtiSpacing.lg, vertical = DrishtiSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.sm),
-            ) {
-                error?.let { message ->
-                    DrishtiErrorBanner(
-                        message = message,
-                        testTag = "profileError",
-                    )
-                }
-                DrishtiPrimaryButton(
-                    text = stringResource(
-                        if (saving) R.string.profile_actions_saving else R.string.profile_actions_save,
-                    ),
-                    onClick = { submit() },
-                    enabled = !saving,
-                    testTag = "saveProfile",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
+            if (!short) {
+                HorizontalDivider(color = Color(LocalDrishtiAppColors.current.divider))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DrishtiSpacing.lg, vertical = DrishtiSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.sm),
                 ) {
-                    DrishtiSecondaryButton(
-                        text = stringResource(R.string.profile_actions_cancel),
-                        onClick = onDone,
-                        enabled = !saving,
-                        testTag = "profileCancel",
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!isNew) {
-                        TextButton(
-                            onClick = {
-                                if (saving) return@TextButton
-                                scope.launch(Dispatchers.IO) {
-                                    val existing = initial ?: return@launch
-                                    val refs = existing.secretRefs()
-                                    repository.delete(existing.id)
-                                    if (secrets != null) secrets.removeAll(refs)
-                                    withContext(Dispatchers.Main) { onDone() }
-                                }
-                            },
+                    errorBanner()
+                    saveButton(Modifier.fillMaxWidth())
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.md),
+                    ) {
+                        DrishtiSecondaryButton(
+                            text = stringResource(R.string.profile_actions_cancel),
+                            onClick = onDone,
                             enabled = !saving,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("profileDelete"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.profile_actions_delete),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                            testTag = "profileCancel",
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!isNew) deleteButton(Modifier.weight(1f))
                     }
                 }
             }

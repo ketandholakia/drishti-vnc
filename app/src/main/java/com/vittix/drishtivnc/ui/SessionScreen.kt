@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -147,6 +148,8 @@ fun SessionScreen(
     DisposableEffect(immersiveController) {
         onDispose { immersiveController?.exit() }
     }
+    // A recreated window (rotation, resize) starts with visible system bars.
+    LaunchedEffect(immersiveController) { if (immersive) immersiveController?.enter() }
     val sessionRunning = state is SessionState.Running
     LaunchedEffect(sessionRunning) {
         if (!sessionRunning && immersive) {
@@ -270,6 +273,8 @@ fun SessionScreen(
         ModifierKeys { keysym, down -> viewModel.activeSession.value?.sendKey(keysym, down) }
     }
     LaunchedEffect(activeSession) { modifierKeys.forget() }
+    // The connection outlives this screen on rotation: leave no key held down.
+    DisposableEffect(modifierKeys) { onDispose { modifierKeys.releaseAll() } }
 
     val touchStylePreference = remember(context) { TouchStylePreference(context) }
     var touchStyle by remember { mutableStateOf(touchStylePreference.style) }
@@ -648,6 +653,7 @@ private fun ConnectingSheet(
             .statusBarsPadding()
             .navigationBarsPadding()
             .displayCutoutPadding()
+            .widthIn(max = 560.dp)
             .fillMaxWidth()
             .padding(DrishtiSpacing.md),
         shape = RoundedCornerShape(DrishtiRadius.prominent),

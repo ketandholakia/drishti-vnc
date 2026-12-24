@@ -52,7 +52,7 @@ Statuses: **adopted** (in production code, host-verified), **compiled**
 | Session floating toolbar compact/overflow variant and shared bottom container | D | **adopted 2026-12-24** (`DV07_CP17_D_EXIT_REVIEW.md`); device acceptance pending |
 | Extended keyboard redesign and modifier styling | E | — |
 | Certificate/auth dialog styling (neutral previous fingerprint block, new emphasis) | F | Done, see `DV07_CP17_F_EXIT_REVIEW.md` |
-| Expanded two-pane list/detail, landscape/two-pane session layouts | G | — |
+| Expanded two-pane list/detail, landscape/two-pane session layouts | G | Done, see `DV07_CP17_G_EXIT_REVIEW.md` |
 | Accessibility/performance sweep and visual comparison | H, I | Authorised device |
 
 ## Prototype-only (explicitly not implemented; require separate approval)

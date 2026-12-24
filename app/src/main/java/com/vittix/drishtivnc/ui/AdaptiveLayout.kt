@@ -1,6 +1,8 @@
 package com.vittix.drishtivnc.ui
 
 import android.annotation.SuppressLint
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -53,6 +55,25 @@ internal object AdaptiveLayout {
     fun typingFieldBesideToolbar(windowWidthDp: Float, windowHeightDp: Float): Boolean =
         classify(windowWidthDp) != WindowWidthClass.COMPACT && windowHeightDp < COMPACT_HEIGHT_MAX_DP
 
+    /**
+     * List and detail side by side. The height counts too: a phone on its side
+     * is 840 dp wide or more, but too short for a useful second pane, and there
+     * a tap on a connection should connect as it does upright.
+     */
+    fun twoPaneDashboard(windowWidthDp: Float, availableHeightDp: Float): Boolean =
+        classify(windowWidthDp) == WindowWidthClass.EXPANDED && !isShort(availableHeightDp)
+
+    /** Width of the list pane; the detail pane gets the rest. */
+    fun listPaneWidthDp(windowWidthDp: Float): Float = (windowWidthDp * 0.42f).coerceIn(340f, 420f)
+
+    /** Too short for separate title, search and button rows. */
+    fun isShort(availableHeightDp: Float): Boolean = availableHeightDp < COMPACT_HEIGHT_MAX_DP
+
+    /** Whether the add button fits beside the centered list instead of over it. */
+    fun addButtonBesideList(windowWidthDp: Float): Boolean =
+        (windowWidthDp - contentMaxWidthDp(windowWidthDp)) / 2 >=
+            ConnectionPresentation.FAB_SIZE_DP + dashboardGutterDp(windowWidthDp)
+
     /** Horizontal gutter for the connection dashboard and other list surfaces. */
     fun dashboardGutterDp(windowWidthDp: Float): Float = when (classify(windowWidthDp)) {
         WindowWidthClass.COMPACT -> 16f
@@ -83,6 +104,14 @@ internal fun rememberWindowHeightDp(): Float {
         return with(LocalDensity.current) { containerSize.height.toDp().value }
     }
     return LocalConfiguration.current.screenHeightDp.toFloat()
+}
+
+/** Window height without the system bars; the on-screen keyboard does not change it. */
+@Composable
+internal fun rememberAvailableHeightDp(): Float {
+    val density = LocalDensity.current
+    val bars = WindowInsets.systemBars
+    return rememberWindowHeightDp() - with(density) { (bars.getTop(density) + bars.getBottom(density)).toDp().value }
 }
 
 @Composable
