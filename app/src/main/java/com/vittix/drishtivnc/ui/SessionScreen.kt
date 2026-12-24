@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -341,33 +342,11 @@ fun SessionScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 6.dp),
+                    .displayCutoutPadding()
+                    // Keep the badges clear of the exit-fullscreen button.
+                    .padding(top = 6.dp, start = if (immersive) 60.dp else 0.dp, end = if (immersive) 60.dp else 0.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                SessionToolbar(
-                    fitMode = fitMode,
-                    keyboardVisible = keyboardVisible,
-                    extraKeysVisible = extraKeysVisible,
-                    scrollVisible = scrollVisible,
-                    immersive = immersive,
-                    onKeyboard = { keyboardVisible = !keyboardVisible },
-                    onExtraKeys = { extraKeysVisible = !extraKeysVisible },
-                    onScroll = { scrollVisible = !scrollVisible },
-                    onZoom = { surfaceView?.toggleFit() },
-                    onImmersive = { immersive = immersiveController?.toggle() == true },
-                    onCtrlAltDel = { sendCtrlAltDel() },
-                    onSendClipboard = { sendToolbarClipboard() },
-                    onDisconnect = { leave() },
-                )
-                if (scrollVisible) {
-                    Spacer(Modifier.height(4.dp))
-                    ScrollStrip(
-                        onLeft = { surfaceView?.scrollNotches(-1, 0) },
-                        onUp = { surfaceView?.scrollNotches(0, -1) },
-                        onDown = { surfaceView?.scrollNotches(0, 1) },
-                        onRight = { surfaceView?.scrollNotches(1, 0) },
-                    )
-                }
                 if (clipboardMode != ClipboardPolicy.DISABLED) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -452,41 +431,113 @@ fun SessionScreen(
                 }
             }
 
+            if (immersive) {
+                ExitFullscreenControl(
+                    onClick = { immersive = immersiveController?.toggle() == true },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(8.dp),
+                )
+            }
+
+            // Shared bottom stack: everything is laid out in flow, so the
+            // modifiers and key rows can never cover the toolbar.
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding(),
+                    .navigationBarsPadding()
+                    .displayCutoutPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (extraKeysVisible) {
-                    ExtraKeysRow(
-                        ctrlHeld = ctrlHeld,
-                        altHeld = altHeld,
-                        superHeld = superHeld,
-                        onCtrl = { toggleModifier(KeySyms.CONTROL_L, ctrlHeld) { ctrlHeld = it } },
-                        onAlt = { toggleModifier(KeySyms.ALT_L, altHeld) { altHeld = it } },
-                        onSuper = { toggleModifier(KeySyms.SUPER_L, superHeld) { superHeld = it } },
-                        onKey = { ks -> sendNormalKey(ks) },
-                    )
+                val onCtrl = { toggleModifier(KeySyms.CONTROL_L, ctrlHeld) { ctrlHeld = it } }
+                val onAlt = { toggleModifier(KeySyms.ALT_L, altHeld) { altHeld = it } }
+                val onSuper = { toggleModifier(KeySyms.SUPER_L, superHeld) { superHeld = it } }
+                val onImeText: (String) -> Unit = { new ->
+                    val old = imeText
+                    var prefix = 0
+                    while (prefix < old.length && prefix < new.length && old[prefix] == new[prefix]) prefix++
+                    val removed = old.length - prefix
+                    val inserted = new.substring(prefix)
+                    if (removed > 0) {
+                        repeat(removed) { sendNormalKey(KeySyms.BACKSPACE) }
+                    }
+                    for (ks in KeySyms.keysymsForText(inserted)) {
+                        sendNormalKey(ks)
+                    }
+                    imeText = new
                 }
-                if (keyboardVisible) {
-                    ImeInputField(
-                        value = imeText,
-                        onValueChange = { new ->
-                            val old = imeText
-                            var prefix = 0
-                            while (prefix < old.length && prefix < new.length && old[prefix] == new[prefix]) prefix++
-                            val removed = old.length - prefix
-                            val inserted = new.substring(prefix)
-                            if (removed > 0) {
-                                repeat(removed) { sendNormalKey(KeySyms.BACKSPACE) }
-                            }
-                            for (ks in KeySyms.keysymsForText(inserted)) {
-                                sendNormalKey(ks)
-                            }
-                            imeText = new
-                        },
+                val windowWidth = rememberWindowWidthDp()
+                val typingBeside = AdaptiveLayout.typingFieldBesideToolbar(windowWidth, rememberWindowHeightDp())
+                // The toolbar and typing field are measured first; the optional
+                // rows get the height that is left and scroll when it is short.
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState(), reverseScrolling = true),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (scrollVisible) {
+                        ScrollStrip(
+                            onLeft = { surfaceView?.scrollNotches(-1, 0) },
+                            onUp = { surfaceView?.scrollNotches(0, -1) },
+                            onDown = { surfaceView?.scrollNotches(0, 1) },
+                            onRight = { surfaceView?.scrollNotches(1, 0) },
+                        )
+                    }
+                    if (extraKeysVisible) {
+                        ExtraKeysRow(
+                            ctrlHeld = ctrlHeld,
+                            altHeld = altHeld,
+                            superHeld = superHeld,
+                            onCtrl = onCtrl,
+                            onAlt = onAlt,
+                            onSuper = onSuper,
+                            onKey = { ks -> sendNormalKey(ks) },
+                        )
+                    } else if (ctrlHeld || altHeld || superHeld) {
+                        HeldModifiers(
+                            ctrlHeld = ctrlHeld,
+                            altHeld = altHeld,
+                            superHeld = superHeld,
+                            onCtrl = onCtrl,
+                            onAlt = onAlt,
+                            onSuper = onSuper,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = AdaptiveLayout.sessionGutterDp(windowWidth).dp)
+                        .padding(bottom = if (keyboardVisible && !typingBeside) 0.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SessionToolbar(
+                        fitMode = fitMode,
+                        keyboardVisible = keyboardVisible,
+                        extraKeysVisible = extraKeysVisible,
+                        scrollVisible = scrollVisible,
+                        immersive = immersive,
+                        onKeyboard = { keyboardVisible = !keyboardVisible },
+                        onExtraKeys = { extraKeysVisible = !extraKeysVisible },
+                        onScroll = { scrollVisible = !scrollVisible },
+                        onZoom = { surfaceView?.toggleFit() },
+                        onImmersive = { immersive = immersiveController?.toggle() == true },
+                        onCtrlAltDel = { sendCtrlAltDel() },
+                        onSendClipboard = { sendToolbarClipboard() },
+                        onDisconnect = { leave() },
                     )
+                    if (keyboardVisible && typingBeside) {
+                        ImeInputField(value = imeText, onValueChange = onImeText, modifier = Modifier.weight(1f))
+                    }
+                }
+                if (keyboardVisible && !typingBeside) {
+                    ImeInputField(value = imeText, onValueChange = onImeText)
                 }
             }
         }
@@ -537,7 +588,7 @@ fun SessionScreen(
 
 
 @Composable
-private fun ImeInputField(value: String, onValueChange: (String) -> Unit) {
+private fun ImeInputField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalDrishtiSessionColors.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -546,7 +597,7 @@ private fun ImeInputField(value: String, onValueChange: (String) -> Unit) {
         focusRequester.requestFocus()
         keyboard?.show()
     }
-    Surface(color = Color(colors.toolbarSurface), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Color(colors.toolbarSurface), modifier = modifier.fillMaxWidth()) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,

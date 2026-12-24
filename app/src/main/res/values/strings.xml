@@ -56,23 +56,19 @@
     <string name="session_ssh_tunnel_active">SSH tunnel active</string>
     <string name="session_ard_notice">macOS Screen Sharing (ARD) authentication is not encrypted for third-party VNC clients. Use an SSH tunnel to protect the session.</string>
 
-    <string name="session_toolbar_keys">Keys</string>
-    <string name="session_toolbar_hide_keys">Hide keys</string>
-    <string name="session_toolbar_extra">Extra</string>
-    <string name="session_toolbar_scroll">Scroll</string>
-    <string name="session_toolbar_zoom_100_label">100%</string>
-    <string name="session_toolbar_zoom_fit_label">Fit</string>
+    <string name="session_toolbar_description">Session controls</string>
+    <string name="session_toolbar_keyboard_description">Keyboard</string>
+    <string name="session_toolbar_extra_keys_description">Extra keys</string>
+    <string name="session_toolbar_scroll_description">Scroll controls</string>
+    <string name="session_toolbar_more_description">More controls</string>
+    <string name="session_toolbar_show_scroll">Show scroll controls</string>
+    <string name="session_toolbar_hide_scroll">Hide scroll controls</string>
     <string name="session_toolbar_zoom_100_description">Zoom to 100%</string>
     <string name="session_toolbar_fit_screen_description">Fit to screen</string>
-    <string name="session_toolbar_fullscreen_label">Full</string>
-    <string name="session_toolbar_exit_fullscreen_label">Exit full</string>
     <string name="session_toolbar_enter_fullscreen_description">Enter fullscreen</string>
     <string name="session_toolbar_exit_fullscreen_description">Exit fullscreen</string>
-    <string name="session_toolbar_ctrl_alt_del_label">Ctrl+Alt+Del</string>
     <string name="session_toolbar_ctrl_alt_del_description">Send Ctrl+Alt+Del</string>
-    <string name="session_toolbar_send_clipboard_label">Send clipboard</string>
     <string name="session_toolbar_send_clipboard_description">Send phone clipboard to remote</string>
-    <string name="session_toolbar_disconnect_label">Disconnect</string>
     <string name="session_toolbar_disconnect_description">Disconnect session</string>
 
     <string name="session_keyboard_visible">Keyboard shown</string>

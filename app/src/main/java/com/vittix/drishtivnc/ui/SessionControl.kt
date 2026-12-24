@@ -15,15 +15,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,6 +53,7 @@ internal fun SessionControl(
     selected: Boolean? = null,
     destructive: Boolean = false,
     onOverlay: Boolean = false,
+    shape: Shape = SessionControlShape,
     testTag: String? = null,
 ) {
     val colors = LocalDrishtiSessionColors.current
@@ -93,11 +97,11 @@ internal fun SessionControl(
     }
     val controlModifier = modifier
         .sizeIn(minWidth = SessionControlMinTarget, minHeight = SessionControlMinTarget)
-        .clip(SessionControlShape)
+        .clip(shape)
         .background(background)
         .then(
             if (focused) {
-                Modifier.border(2.dp, Color(colors.focusIndicator), SessionControlShape)
+                Modifier.border(2.dp, Color(colors.focusIndicator), shape)
             } else {
                 Modifier
             },
@@ -125,7 +129,7 @@ internal fun SessionControl(
         ) {
             if (icon != null) {
                 Box(modifier = Modifier.size(SessionControlIconSize), contentAlignment = Alignment.Center) {
-                    icon()
+                    CompositionLocalProvider(LocalContentColor provides contentColor) { icon() }
                 }
             }
             if (label != null) {

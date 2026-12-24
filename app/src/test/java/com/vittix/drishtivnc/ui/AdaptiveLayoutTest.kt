@@ -123,4 +123,13 @@ class AdaptiveLayoutTest {
         assertEquals(720f, AdaptiveLayout.dashboardContentMaxWidthDp(840f), 0f)
         assertEquals(720f, AdaptiveLayout.dashboardContentMaxWidthDp(1280f), 0f)
     }
+
+    @Test
+    fun typingFieldMovesBesideTheToolbarOnlyInShortWideWindows() {
+        assertEquals(true, AdaptiveLayout.typingFieldBesideToolbar(914f, 411f))
+        assertEquals(true, AdaptiveLayout.typingFieldBesideToolbar(600f, 479f))
+        assertEquals(false, AdaptiveLayout.typingFieldBesideToolbar(411f, 914f))
+        assertEquals(false, AdaptiveLayout.typingFieldBesideToolbar(599f, 411f))
+        assertEquals(false, AdaptiveLayout.typingFieldBesideToolbar(1280f, 800f))
+    }
 }

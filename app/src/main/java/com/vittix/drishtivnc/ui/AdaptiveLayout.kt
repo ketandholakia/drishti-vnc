@@ -22,6 +22,7 @@ internal object AdaptiveLayout {
     const val MEDIUM_MIN_WIDTH_DP = 600
     const val EXPANDED_MIN_WIDTH_DP = 840
     const val READABLE_MAX_WIDTH_DP = 720
+    const val COMPACT_HEIGHT_MAX_DP = 480
 
     fun classify(widthDp: Float): WindowWidthClass = when {
         widthDp < MEDIUM_MIN_WIDTH_DP -> WindowWidthClass.COMPACT
@@ -43,6 +44,15 @@ internal object AdaptiveLayout {
         WindowWidthClass.EXPANDED -> 24f
     }
 
+    /**
+     * Short, wide windows (phone landscape) put the typing field next to the
+     * toolbar: above the on-screen keyboard there is no height for both. Uses
+     * the window size, which the keyboard does not change, so the field never
+     * moves while it has the input focus.
+     */
+    fun typingFieldBesideToolbar(windowWidthDp: Float, windowHeightDp: Float): Boolean =
+        classify(windowWidthDp) != WindowWidthClass.COMPACT && windowHeightDp < COMPACT_HEIGHT_MAX_DP
+
     /** Horizontal gutter for the connection dashboard and other list surfaces. */
     fun dashboardGutterDp(windowWidthDp: Float): Float = when (classify(windowWidthDp)) {
         WindowWidthClass.COMPACT -> 16f
@@ -63,6 +73,16 @@ internal fun rememberWindowWidthDp(): Float {
         return with(LocalDensity.current) { containerSize.width.toDp().value }
     }
     return LocalConfiguration.current.screenWidthDp.toFloat()
+}
+
+@SuppressLint("ConfigurationScreenWidthHeight")
+@Composable
+internal fun rememberWindowHeightDp(): Float {
+    val containerSize = LocalWindowInfo.current.containerSize
+    if (containerSize.height > 0) {
+        return with(LocalDensity.current) { containerSize.height.toDp().value }
+    }
+    return LocalConfiguration.current.screenHeightDp.toFloat()
 }
 
 @Composable

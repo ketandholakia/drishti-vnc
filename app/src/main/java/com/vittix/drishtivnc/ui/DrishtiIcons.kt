@@ -192,4 +192,104 @@ internal object DrishtiIcons {
         arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
         lineTo(15f, 5f)
     }
+
+    val Keyboard: ImageVector = strokeIcon("DrishtiKeyboard") {
+        moveTo(5f, 6f); lineTo(19f, 6f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(21f, 16f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(5f, 18f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(3f, 8f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+        moveTo(7f, 10f); lineTo(7.01f, 10f)
+        moveTo(11f, 10f); lineTo(11.01f, 10f)
+        moveTo(15f, 10f); lineTo(15.01f, 10f)
+        moveTo(7f, 14f); lineTo(17f, 14f)
+    }
+
+    /** A key cap with the Ctrl caret; the prototype has no extra-keys symbol. */
+    val ExtraKeys: ImageVector = strokeIcon("DrishtiExtraKeys") {
+        moveTo(7f, 4f); lineTo(17f, 4f)
+        arcToRelative(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 3f, dy1 = 3f)
+        lineTo(20f, 17f)
+        arcToRelative(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -3f, dy1 = 3f)
+        lineTo(7f, 20f)
+        arcToRelative(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -3f, dy1 = -3f)
+        lineTo(4f, 7f)
+        arcToRelative(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 3f, dy1 = -3f)
+        close()
+        moveTo(8f, 13f); lineTo(12f, 9f); lineTo(16f, 13f)
+    }
+
+    val Mouse: ImageVector = strokeIcon("DrishtiMouse") {
+        moveTo(12f, 3f); lineTo(12f, 3f)
+        arcToRelative(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 5f, dy1 = 5f)
+        lineTo(17f, 16f)
+        arcToRelative(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -5f, dy1 = 5f)
+        lineTo(12f, 21f)
+        arcToRelative(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -5f, dy1 = -5f)
+        lineTo(7f, 8f)
+        arcToRelative(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 5f, dy1 = -5f)
+        close()
+        moveTo(12f, 7f); lineTo(12f, 11f)
+    }
+
+    /** The prototype draws "fit" exactly like fullscreen, so this one is distinct. */
+    val FitScreen: ImageVector = strokeIcon("DrishtiFitScreen") {
+        moveTo(5f, 5f); lineTo(19f, 5f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(21f, 17f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(5f, 19f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(3f, 7f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+        moveTo(8f, 10f); lineTo(16f, 10f); lineTo(16f, 14f); lineTo(8f, 14f); close()
+    }
+
+    /** "1:1", drawn as paths so it does not grow with the font scale. */
+    val ActualSize: ImageVector = strokeIcon("DrishtiActualSize") {
+        moveTo(4f, 9f); lineTo(6.5f, 7f); lineTo(6.5f, 17f)
+        moveTo(15.5f, 9f); lineTo(18f, 7f); lineTo(18f, 17f)
+        moveTo(11f, 10f); lineTo(11.01f, 10f)
+        moveTo(11f, 14f); lineTo(11.01f, 14f)
+    }
+
+    val Fullscreen: ImageVector = strokeIcon("DrishtiFullscreen") {
+        moveTo(4f, 9f); lineTo(4f, 4f); lineTo(9f, 4f)
+        moveTo(20f, 9f); lineTo(20f, 4f); lineTo(15f, 4f)
+        moveTo(4f, 15f); lineTo(4f, 20f); lineTo(9f, 20f)
+        moveTo(20f, 15f); lineTo(20f, 20f); lineTo(15f, 20f)
+    }
+
+    val ExitFullscreen: ImageVector = strokeIcon("DrishtiExitFullscreen") {
+        moveTo(9f, 4f); lineTo(9f, 9f); lineTo(4f, 9f)
+        moveTo(15f, 4f); lineTo(15f, 9f); lineTo(20f, 9f)
+        moveTo(9f, 20f); lineTo(9f, 15f); lineTo(4f, 15f)
+        moveTo(15f, 20f); lineTo(15f, 15f); lineTo(20f, 15f)
+    }
+
+    val Disconnect: ImageVector = strokeIcon("DrishtiDisconnect") {
+        moveTo(12f, 3f); lineTo(12f, 11f)
+        moveTo(6.3f, 7.3f)
+        arcToRelative(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = false, dx1 = 11.4f, dy1 = 0f)
+    }
+
+    val Clipboard: ImageVector = strokeIcon("DrishtiClipboard") {
+        moveTo(7f, 4f); lineTo(17f, 4f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = 2f)
+        lineTo(19f, 19f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = 2f)
+        lineTo(7f, 21f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -2f, dy1 = -2f)
+        lineTo(5f, 6f)
+        arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = 2f, dy1 = -2f)
+        close()
+        moveTo(9f, 4f); lineTo(9f, 3f); lineTo(15f, 3f); lineTo(15f, 4f)
+        moveTo(9f, 10f); lineTo(15f, 10f)
+        moveTo(9f, 14f); lineTo(15f, 14f)
+    }
 }

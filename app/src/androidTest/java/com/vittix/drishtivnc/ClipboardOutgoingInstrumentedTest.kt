@@ -70,6 +70,9 @@ class ClipboardOutgoingInstrumentedTest {
                 setClipboard(context, token!!)
             }
             compose.waitForIdle()
+            // CP-17D: sending the clipboard lives in the toolbar's "More" menu.
+            compose.onNodeWithTag("moreButton").performClick()
+            waitForTagWithManualClock(compose, "sendClipboardButton", 5_000)
             compose.onNodeWithTag("sendClipboardButton").performClick()
             compose.waitForIdle()
             Thread.sleep(500)
