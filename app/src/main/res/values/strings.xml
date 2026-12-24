@@ -102,6 +102,11 @@
     <string name="session_modifier_super_released">Super released</string>
 
     <string name="session_password_required">Password required</string>
+    <string name="session_password_message">%1$s (%2$s:%3$d) asks for its VNC password.</string>
+    <string name="session_secret_show">Show %1$s</string>
+    <string name="session_secret_hide">Hide %1$s</string>
+    <string name="session_ssh_password_message">Sign in to the SSH server %2$s as %1$s.</string>
+    <string name="session_ssh_passphrase_message">Unlock the private key used to sign in to %2$s as %1$s.</string>
     <string name="session_password_label">Password</string>
     <string name="session_save_password_label">Save password for this profile</string>
     <string name="session_password_storage_notice">Saved passwords are stored encrypted. Only send passwords to servers you trust.</string>
@@ -122,15 +127,18 @@
     <string name="session_ssh_passphrase_save_label">Save key passphrase</string>
     <string name="session_ssh_passphrase_field">Key passphrase</string>
 
-    <string name="session_certificate_changed_title">Certificate changed - connection blocked</string>
+    <string name="session_certificate_changed_title">Server certificate changed</string>
     <string name="session_certificate_trust_title">Trust this server certificate?</string>
-    <string name="session_certificate_changed_message">The certificate presented by this server does not match the fingerprint saved for this profile. This can indicate a man-in-the-middle attack.</string>
-    <string name="session_certificate_known_sha256">Known SHA-256: %1$s</string>
-    <string name="session_certificate_first_connection_message">This is the first connection to this server. Check the certificate details before trusting it.</string>
-    <string name="session_certificate_subject">Subject: %1$s</string>
-    <string name="session_certificate_issuer">Issuer: %1$s</string>
+    <string name="session_certificate_changed_message">This server presented a different certificate from the one you trusted before. It may have been renewed, but someone could also be intercepting the connection. Check the new fingerprint with the person who runs the server before you trust it.</string>
+    <string name="session_certificate_known_sha256">Previously trusted SHA-256</string>
+    <string name="session_certificate_first_connection_message">This is the first connection to this server. Check that this fingerprint matches the one on the server before you trust it.</string>
+    <string name="session_certificate_subject">Issued to: %1$s</string>
+    <string name="session_certificate_issuer">Issued by: %1$s</string>
     <string name="session_certificate_validity">Valid: %1$s to %2$s</string>
-    <string name="session_certificate_sha256">SHA-256: %1$s</string>
+    <string name="session_certificate_sha256">SHA-256</string>
+    <string name="session_certificate_new_sha256">New SHA-256</string>
+    <string name="session_certificate_fingerprint_description">%1$s fingerprint, %2$s</string>
+    <string name="session_certificate_server">Server: %1$s</string>
     <string name="session_certificate_trust_new">Trust new certificate</string>
     <string name="session_certificate_trust_and_connect">Trust and connect</string>
 

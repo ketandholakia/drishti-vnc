@@ -644,14 +644,22 @@ private fun ConnectingSheet(
     val colors = LocalDrishtiSessionColors.current
     val progressDescription = stringResource(R.string.session_connection_progress)
     Surface(
-        modifier = modifier.fillMaxWidth().padding(12.dp),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .displayCutoutPadding()
+            .fillMaxWidth()
+            .padding(DrishtiSpacing.md),
+        shape = RoundedCornerShape(DrishtiRadius.prominent),
         tonalElevation = 6.dp,
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                // The certificate prompt scrolls inside, below fixed buttons.
+                .then(
+                    if (prompt is SessionPrompt.Certificate) Modifier else Modifier.verticalScroll(rememberScrollState()),
+                )
+                .padding(DrishtiSpacing.lg)
                 .testTag("connectingSheet"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -660,6 +668,7 @@ private fun ConnectingSheet(
                     key(pending.id) {
                         CertificatePrompt(
                             prompt = prompt,
+                            address = stringResource(R.string.session_address, profile.host, profile.port),
                             onTrust = { onTrustCertificate(pending.id) },
                             onReject = { onRejectCertificate(pending.id) },
                         )
@@ -720,6 +729,11 @@ private fun ConnectingSheet(
                         SecretPrompt(
                             promptId = pending.id,
                             title = stringResource(R.string.session_ssh_password_title),
+                            message = stringResource(
+                                R.string.session_ssh_password_message,
+                                profile.sshUsername,
+                                profile.sshHost.ifBlank { profile.host },
+                            ),
                             notice = prompt.notice,
                             saveLabel = stringResource(R.string.session_ssh_password_save_label),
                             defaultSave = prompt.defaultSave,
@@ -738,6 +752,11 @@ private fun ConnectingSheet(
                         SecretPrompt(
                             promptId = pending.id,
                             title = stringResource(R.string.session_ssh_passphrase_title),
+                            message = stringResource(
+                                R.string.session_ssh_passphrase_message,
+                                profile.sshUsername,
+                                profile.sshHost.ifBlank { profile.host },
+                            ),
                             notice = prompt.notice,
                             saveLabel = stringResource(R.string.session_ssh_passphrase_save_label),
                             defaultSave = prompt.defaultSave,

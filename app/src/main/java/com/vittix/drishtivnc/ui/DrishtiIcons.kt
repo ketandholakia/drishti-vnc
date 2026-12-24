@@ -123,6 +123,26 @@ internal object DrishtiIcons {
         lineTo(16f, 11f)
     }
 
+    val Eye: ImageVector = strokeIcon("DrishtiEye") { eye() }
+
+    val EyeOff: ImageVector = strokeIcon("DrishtiEyeOff") {
+        eye()
+        moveTo(4f, 20f); lineTo(20f, 4f)
+    }
+
+    private fun PathBuilder.eye() {
+        moveTo(2.5f, 12f)
+        curveTo(5f, 7.5f, 8.2f, 5.5f, 12f, 5.5f)
+        curveTo(15.8f, 5.5f, 19f, 7.5f, 21.5f, 12f)
+        curveTo(19f, 16.5f, 15.8f, 18.5f, 12f, 18.5f)
+        curveTo(8.2f, 18.5f, 5f, 16.5f, 2.5f, 12f)
+        close()
+        moveTo(9f, 12f)
+        arcToRelative(3f, 3f, 0f, isMoreThanHalf = true, isPositiveArc = true, dx1 = 6f, dy1 = 0f)
+        arcToRelative(3f, 3f, 0f, isMoreThanHalf = true, isPositiveArc = true, dx1 = -6f, dy1 = 0f)
+        close()
+    }
+
     val Warn: ImageVector = strokeIcon("DrishtiWarn") {
         moveTo(12f, 4f); lineTo(21f, 20f); lineTo(3f, 20f); close()
         moveTo(12f, 10f); lineTo(12f, 14f)
