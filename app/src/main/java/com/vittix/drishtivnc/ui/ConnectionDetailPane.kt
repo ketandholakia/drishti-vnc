@@ -56,7 +56,7 @@ internal fun ConnectionDetailPane(
             Column(verticalArrangement = Arrangement.spacedBy(DrishtiSpacing.xs)) {
                 Text(
                     text = profile.name,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.semantics { heading() }.testTag("detailName"),
                 )

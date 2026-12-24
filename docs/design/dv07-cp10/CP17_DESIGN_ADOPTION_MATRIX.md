@@ -41,19 +41,19 @@ Statuses: **adopted** (in production code, host-verified), **compiled**
 | Light/dark appearance | adopted | Token driven |
 | Adaptive phone/landscape/tablet single column + gutters + 720 dp cap | adopted | Two-pane list/detail deferred (subphase G) |
 | Restrained fade state transition | adopted | 180 ms in / 120 ms out, opacity only |
-| Rendered visual parity vs HTML mockup | **not verified** | No device/emulator renderer available; device checklist prepared |
-| TalkBack / font scale / rotation device checks | **not executed** | Instrumentation compiled only |
+| Rendered visual parity vs HTML mockup | emulator, compared 2026-12-24 | `DV07_CP17_DEVICE_ACCEPTANCE.md` |
+| TalkBack / font scale / rotation device checks | font scale and rotation pass on emulator; TalkBack open | `DV07_CP17_DEVICE_ACCEPTANCE.md` |
 
 ## Deferred to later CP-17 subphases
 
 | Element | Subphase | Dependency |
 |---|---|---|
-| Profile editor grouped-card modernisation | C | — |
+| Profile editor grouped-card modernisation | C | Done, see `DV07_CP17_C_EXIT_REVIEW.md` |
 | Session floating toolbar compact/overflow variant and shared bottom container | D | **adopted 2026-12-24** (`DV07_CP17_D_EXIT_REVIEW.md`); device acceptance pending |
-| Extended keyboard redesign and modifier styling | E | — |
+| Extended keyboard redesign and modifier styling | E | Done, see `DV07_CP17_E_EXIT_REVIEW.md` |
 | Certificate/auth dialog styling (neutral previous fingerprint block, new emphasis) | F | Done, see `DV07_CP17_F_EXIT_REVIEW.md` |
 | Expanded two-pane list/detail, landscape/two-pane session layouts | G | Done, see `DV07_CP17_G_EXIT_REVIEW.md` |
-| Accessibility/performance sweep and visual comparison | H, I | H done, see `DV07_CP17_H_EXIT_REVIEW.md`; I needs an authorised device |
+| Accessibility/performance sweep and visual comparison | H, I | H done, see `DV07_CP17_H_EXIT_REVIEW.md`; I emulator qualified, open items in `DV07_CP17_DEVICE_ACCEPTANCE.md` |
 
 ## Prototype-only (explicitly not implemented; require separate approval)
 

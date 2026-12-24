@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -439,14 +438,14 @@ fun ProfileEditorScreen(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding()
-            .background(MaterialTheme.colorScheme.background),
+            .imePadding(),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.TopCenter)
+                // Before fillMaxSize, which would otherwise win.
                 .widthIn(max = PROFILE_EDITOR_MAX_WIDTH_DP.dp)
-                .align(Alignment.TopCenter),
+                .fillMaxSize(),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -464,7 +463,7 @@ fun ProfileEditorScreen(
                 Spacer(Modifier.width(DrishtiSpacing.sm))
                 Text(
                     text = stringResource(if (isNew) R.string.profile_title_new else R.string.profile_title_edit),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )

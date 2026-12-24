@@ -238,9 +238,9 @@
     <string name="profile_host_label">Host address</string>
     <string name="profile_host_supporting">IPv4, IPv6 or DNS name.</string>
     <string name="profile_port_label">Port</string>
-    <string name="profile_port_supporting">1–65535. The default VNC port is 5900.</string>
+    <string name="profile_port_supporting">1–65535</string>
     <string name="profile_username_label">Username</string>
-    <string name="profile_username_supporting">Used for the VNC/ARD session. Optional.</string>
+    <string name="profile_username_supporting">Used for the VNC/ARD session.</string>
     <string name="profile_password_note">Passwords are never stored in the profile. They are requested when you connect, and saved encrypted only when you choose to.</string>
     <string name="profile_save_vnc_password">Save VNC password</string>
     <string name="profile_save_vnc_password_supporting">Stored encrypted on this device after a successful connect.</string>

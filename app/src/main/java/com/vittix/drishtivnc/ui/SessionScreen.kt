@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -49,6 +50,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -477,23 +479,25 @@ fun SessionScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (scrollVisible) {
-                        ScrollStrip(
-                            onLeft = { surfaceView?.scrollNotches(-1, 0) },
-                            onUp = { surfaceView?.scrollNotches(0, -1) },
-                            onDown = { surfaceView?.scrollNotches(0, 1) },
-                            onRight = { surfaceView?.scrollNotches(1, 0) },
-                        )
-                    }
-                    if (extraKeysVisible) {
-                        ExtraKeysRow(
-                            modifiers = modifierKeys,
-                            onKey = { ks -> sendNormalKey(ks) },
-                            onKeyRepeat = { ks -> sendKeyTap(ks) },
-                            onKeyRepeatEnd = { modifierKeys.releaseUnlocked() },
-                        )
-                    } else if (modifierKeys.held.isNotEmpty()) {
-                        HeldModifiers(modifierKeys)
+                    KeyboardOrder {
+                        if (scrollVisible) {
+                            ScrollStrip(
+                                onLeft = { surfaceView?.scrollNotches(-1, 0) },
+                                onUp = { surfaceView?.scrollNotches(0, -1) },
+                                onDown = { surfaceView?.scrollNotches(0, 1) },
+                                onRight = { surfaceView?.scrollNotches(1, 0) },
+                            )
+                        }
+                        if (extraKeysVisible) {
+                            ExtraKeysRow(
+                                modifiers = modifierKeys,
+                                onKey = { ks -> sendNormalKey(ks) },
+                                onKeyRepeat = { ks -> sendKeyTap(ks) },
+                                onKeyRepeatEnd = { modifierKeys.releaseUnlocked() },
+                            )
+                        } else if (modifierKeys.held.isNotEmpty()) {
+                            HeldModifiers(modifierKeys)
+                        }
                     }
                 }
                 Row(
@@ -702,31 +706,30 @@ private fun ConnectingSheet(
                             text = stringResource(R.string.session_transport_consent_message),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(
-                                enabled = !answered,
-                                onClick = {
-                                    answered = true
-                                    onDenyTransport(pending.id)
-                                },
-                                modifier = Modifier.testTag("transportConsentCancel"),
-                            ) {
-                                Text(stringResource(R.string.session_action_cancel))
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Button(
+                        PromptActions {
+                            OutlinedButton(
                                 enabled = !answered,
                                 onClick = {
                                     answered = true
                                     onAllowTransport(pending.id)
                                 },
-                                modifier = Modifier.testTag("transportConsentContinue"),
+                                shape = RoundedCornerShape(DrishtiRadius.standard),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("transportConsentContinue"),
                             ) {
                                 Text(stringResource(R.string.session_transport_consent_continue))
                             }
+                            DrishtiPrimaryButton(
+                                text = stringResource(R.string.session_action_cancel),
+                                enabled = !answered,
+                                onClick = {
+                                    answered = true
+                                    onDenyTransport(pending.id)
+                                },
+                                testTag = "transportConsentCancel",
+                            )
                         }
                     }
                 }

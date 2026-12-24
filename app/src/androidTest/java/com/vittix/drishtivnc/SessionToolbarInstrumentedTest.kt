@@ -3,10 +3,12 @@ package com.vittix.drishtivnc
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vittix.drishtivnc.core.KeySyms
@@ -27,6 +30,7 @@ import com.vittix.drishtivnc.input.TouchStyle
 import com.vittix.drishtivnc.ui.DrishtiTheme
 import com.vittix.drishtivnc.ui.ExtraKeysRow
 import com.vittix.drishtivnc.ui.HeldModifiers
+import com.vittix.drishtivnc.ui.KeyboardOrder
 import com.vittix.drishtivnc.ui.ModifierKey
 import com.vittix.drishtivnc.ui.ModifierKeys
 import com.vittix.drishtivnc.ui.SessionToolbar
@@ -193,5 +197,21 @@ class SessionToolbarInstrumentedTest {
             "moreButton" to "More controls",
             "disconnectButton" to "Disconnect session",
         )
+    }
+
+    @Test
+    fun arrowKeysKeepTheirPlacesInRightToLeftLayouts() {
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                DrishtiTheme {
+                    KeyboardOrder {
+                        ExtraKeysRow(ModifierKeys { _, _ -> }, onKey = {}, onKeyRepeat = {}, onKeyRepeatEnd = {})
+                    }
+                }
+            }
+        }
+        val left = compose.onNodeWithContentDescription("Left arrow").getUnclippedBoundsInRoot()
+        val right = compose.onNodeWithContentDescription("Right arrow").getUnclippedBoundsInRoot()
+        assertTrue("$left before $right", left.right <= right.left)
     }
 }

@@ -262,7 +262,7 @@ private fun PromptHeader(
 
 /** Buttons wrap onto the next line instead of scrolling out of sight. */
 @Composable
-private fun PromptActions(content: @Composable () -> Unit) {
+internal fun PromptActions(content: @Composable () -> Unit) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(DrishtiSpacing.sm, Alignment.End),

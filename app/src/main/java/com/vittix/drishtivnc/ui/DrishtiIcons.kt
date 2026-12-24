@@ -14,9 +14,11 @@ import androidx.compose.ui.unit.dp
  * (24dp viewport, 2px stroke). Icons are tinted by [androidx.compose.material3.Icon].
  */
 internal object DrishtiIcons {
-    private fun strokeIcon(name: String, path: PathBuilder.() -> Unit): ImageVector =
+    private fun strokeIcon(name: String, mirrored: Boolean = false, path: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = name,
+            // Points the other way in right-to-left layouts.
+            autoMirror = mirrored,
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
@@ -149,7 +151,7 @@ internal object DrishtiIcons {
         moveTo(12f, 17f); lineTo(12.01f, 17f)
     }
 
-    val ChevronRight: ImageVector = strokeIcon("DrishtiChevronRight") {
+    val ChevronRight: ImageVector = strokeIcon("DrishtiChevronRight", mirrored = true) {
         moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f)
     }
 
@@ -157,7 +159,7 @@ internal object DrishtiIcons {
         moveTo(5f, 9f); lineTo(12f, 16f); lineTo(19f, 9f)
     }
 
-    val Back: ImageVector = strokeIcon("DrishtiBack") {
+    val Back: ImageVector = strokeIcon("DrishtiBack", mirrored = true) {
         moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -271,5 +272,19 @@ class ProfileEditorInstrumentedTest {
         compose.waitUntil(5_000) { store.inserts.get() == 1 }
         assertEquals(1, store.inserts.get())
         compose.onNodeWithTag("saveProfile").assertExists()
+    }
+
+    @Test
+    fun formKeepsAReadableWidthOnATablet() {
+        compose.setContent {
+            val tablet = Density(compose.activity.window.decorView.width / 1280f, 1f)
+            CompositionLocalProvider(LocalDensity provides tablet) {
+                DrishtiTheme { ProfileEditorScreen(initial = null, repository = ProfileRepository(FakeStore(), FakeThumbnails()), onDone = {}) }
+            }
+        }
+        val root = compose.onRoot().fetchSemanticsNode().size.width
+        val save = compose.onNodeWithTag("saveProfile").fetchSemanticsNode().boundsInRoot
+        assertTrue("save button is ${save.width} of $root px wide", save.width <= root * 720f / 1280f)
+        assertEquals("centered", root / 2f, save.center.x, 2f)
     }
 }

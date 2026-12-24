@@ -1,10 +1,10 @@
 package com.vittix.drishtivnc
 
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,19 +53,21 @@ class MainActivity : FragmentActivity() {
                 // Wait for them: a missing profile would close the session screen
                 // and make the editor drop its restored changes.
                 if (profileState == null && (screen == "session" || screen == "edit" && editingExisting)) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                    ScreenSurface {}
                     return@DrishtiTheme
                 }
                 when (screen) {
-                    "about" -> AboutScreen(onBack = { screen = "list" })
+                    "about" -> ScreenSurface { AboutScreen(onBack = { screen = "list" }) }
                     "edit" -> {
                         val existing = if (editingExisting) profiles.firstOrNull { it.id == editingId } else null
-                        ProfileEditorScreen(
-                            initial = existing,
-                            repository = repository,
-                            onDone = { screen = "list" },
-                            secrets = secrets,
-                        )
+                        ScreenSurface {
+                            ProfileEditorScreen(
+                                initial = existing,
+                                repository = repository,
+                                onDone = { screen = "list" },
+                                secrets = secrets,
+                            )
+                        }
                     }
                     "session" -> {
                         val profile = profiles.firstOrNull { it.id == selectedId }
@@ -104,3 +106,8 @@ class MainActivity : FragmentActivity() {
         }
     }
 }
+
+/** Colors the area behind the system bars, and icons and text that name no color. */
+@Composable
+private fun ScreenSurface(content: @Composable () -> Unit) =
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize(), content = content)
