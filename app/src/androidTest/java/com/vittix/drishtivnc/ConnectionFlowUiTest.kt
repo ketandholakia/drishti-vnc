@@ -138,7 +138,18 @@ class ConnectionFlowUiTest {
         // Give the native thread a moment to flush the queued keys.
         Thread.sleep(500)
 
+        // Both ways out ask first, and staying keeps the session.
         compose.onNodeWithTag("disconnectButton").performClick()
+        compose.onNodeWithTag("stayConnected").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("confirmDisconnect").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("sessionToolbar").assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("confirmDisconnect").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("confirmDisconnect").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("addProfile").fetchSemanticsNodes().isNotEmpty()
         }

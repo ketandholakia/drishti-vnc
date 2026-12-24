@@ -244,7 +244,20 @@ fun SessionScreen(
             viewModel.connect(profile)
         }
     }
-    BackHandler { leave() }
+    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
+    // Nothing is lost while connecting, so only a running session asks first.
+    BackHandler { if (sessionRunning) confirmDisconnect = true else leave() }
+    LaunchedEffect(sessionRunning) { if (!sessionRunning) confirmDisconnect = false }
+    if (confirmDisconnect && sessionRunning) {
+        DisconnectDialog(
+            profileName = profile.name,
+            onDisconnect = {
+                confirmDisconnect = false
+                leave()
+            },
+            onStay = { confirmDisconnect = false },
+        )
+    }
 
     var surfaceView by remember { mutableStateOf<RemoteSurfaceView?>(null) }
     var fitMode by remember { mutableStateOf(true) }
@@ -512,7 +525,7 @@ fun SessionScreen(
                         },
                         onCtrlAltDel = { sendCtrlAltDel() },
                         onSendClipboard = { sendToolbarClipboard() },
-                        onDisconnect = { leave() },
+                        onDisconnect = { confirmDisconnect = true },
                     )
                     if (keyboardVisible && typingBeside) {
                         ImeInputField(value = imeText, onValueChange = onImeText, modifier = Modifier.weight(1f))

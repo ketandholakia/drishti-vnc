@@ -5,12 +5,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -359,5 +362,32 @@ internal fun PasswordPrompt(
     Text(
         text = stringResource(R.string.session_password_storage_notice),
         style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** Asks before a running session is closed by the toolbar or the Back button. */
+@Composable
+internal fun DisconnectDialog(profileName: String, onDisconnect: () -> Unit, onStay: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onStay,
+        title = { Text(stringResource(R.string.session_disconnect_title)) },
+        text = { Text(stringResource(R.string.session_disconnect_body, profileName)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDisconnect,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("confirmDisconnect"),
+            ) {
+                Text(stringResource(R.string.session_disconnect_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onStay,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("stayConnected"),
+            ) {
+                Text(stringResource(R.string.session_disconnect_stay))
+            }
+        },
     )
 }

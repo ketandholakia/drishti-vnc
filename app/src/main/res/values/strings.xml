@@ -70,6 +70,10 @@
     <string name="session_toolbar_ctrl_alt_del_description">Send Ctrl+Alt+Del</string>
     <string name="session_toolbar_send_clipboard_description">Send phone clipboard to remote</string>
     <string name="session_toolbar_disconnect_description">Disconnect session</string>
+    <string name="session_disconnect_title">Disconnect?</string>
+    <string name="session_disconnect_body">You will leave the session with \u201C%1$s\u201D.</string>
+    <string name="session_disconnect_confirm">Disconnect</string>
+    <string name="session_disconnect_stay">Stay connected</string>
 
     <string name="session_keyboard_visible">Keyboard shown</string>
     <string name="session_keyboard_hidden">Keyboard hidden</string>
