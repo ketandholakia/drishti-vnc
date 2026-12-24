@@ -56,6 +56,11 @@ class ClipboardOutgoingInstrumentedTest {
         try {
             compose.mainClock.autoAdvance = false
             try {
+                // The test server is unencrypted and the profile policy prefers
+                // encryption, so the app asks for explicit consent first.
+                waitForTagWithManualClock(compose, "transportConsentContinue", 30_000)
+                compose.onNodeWithTag("transportConsentContinue").performClick()
+                compose.mainClock.advanceTimeBy(100)
                 waitForTagWithManualClock(compose, "sessionToolbar", 30_000)
             } finally {
                 compose.mainClock.autoAdvance = true

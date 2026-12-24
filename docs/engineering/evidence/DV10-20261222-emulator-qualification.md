@@ -21,7 +21,8 @@ Run directory: `build/device-verification/dv10-final3/`.
 ## Not executed / pending
 
 - 8 instrumentation classes requiring external VNC/SSH servers, credentials or
-  instrumentation arguments (15 tests): BLOCKED, listed in
+  instrumentation arguments (**14 tests**; corrected from an earlier 15-test
+  wording): BLOCKED, listed in
   `device-qualification/DV10_INSTRUMENTATION_RESULTS.md`; execution procedure
   in `device-qualification/DV10_EXTERNAL_VNC_QUALIFICATION_PLAN.md`.
 - Manual checklist M1–M41, performance thresholds, physical-device run: PENDING.
@@ -53,3 +54,20 @@ Run directory: `build/device-verification/dv10-final3/`.
 - This run covered the final source and scripts after the data-preservation
   remediation in `scripts/lib/adb.sh`, `scripts/verify-device.sh`,
   `scripts/qualify-emulator.sh` and `scripts/qualify-instrumentation.py`.
+
+## DV-10-E2 tooling update (2026-12-23)
+
+DV-10-E2 added hardened VNC/SSH fixture start/stop scripts, forced-askpass
+encrypted key generation, guarded ADB reverse/push/exact-key-cleanup helpers,
+the WSL-safe `scripts/run-external-qualification.sh`, the read-only
+`scripts/verify-teardown-external.sh`, secret-safe artifact tooling, and
+mocked regression tests. The assistant executed only non-privileged
+verification: syntax checks exit 0; mocked suites passed (preflight 14 cases,
+fixture/ADB all checks, Python tools 60 checks, external runner all checks,
+external teardown all checks); `git diff --check` exit 0. Real preflight
+without throwaway credentials or cached sudo was exit 2 BLOCKED
+(`pass=93 blocked=4 fail=0`).
+
+External qualification then passed 14/14 on `emulator-5554` on 2026-12-24
+(00:36 UTC operator run). See `device-qualification/DV10_E2_EXIT_REVIEW.md`
+section 12 for evidence, hashes and open items.

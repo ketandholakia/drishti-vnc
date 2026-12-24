@@ -145,7 +145,7 @@ assert_no_secret_in_logcat() { # <label> <secret>...
       # The adbd daemon logs the literal `am instrument -e vncPassword ...`
       # shell command line from the test harness. Filter those harness lines;
       # any occurrence in app/system/user logs still fails the check.
-      if grep -F -- "$secret" "$log" | grep -v ' adbd ' | grep -v 'adbd service requested' | grep -q .; then
+      if grep -F -- "$secret" "$log" | grep -v ' adbd ' | grep -v 'adbd service requested' | grep . >/dev/null; then
         echo "::error::Test secret appeared in app/system logcat after $label (redacted)"
         status=1
       fi

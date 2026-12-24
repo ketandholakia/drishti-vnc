@@ -4,6 +4,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vittix.drishtivnc.data.ConnectionProfile
@@ -78,6 +80,11 @@ class PerfInstrumentedTest {
         try {
             compose.mainClock.autoAdvance = false
             try {
+                // The test server is unencrypted and the profile policy prefers
+                // encryption, so the app asks for explicit consent first.
+                waitForTagWithManualClock(compose, "transportConsentContinue", 30_000)
+                compose.onNodeWithTag("transportConsentContinue").performClick()
+                compose.mainClock.advanceTimeBy(100)
                 waitForTagWithManualClock(compose, "sessionToolbar", 30_000)
             } finally {
                 compose.mainClock.autoAdvance = true

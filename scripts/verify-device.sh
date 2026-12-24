@@ -272,7 +272,7 @@ if [ -n "$AAPT2" ] && command -v python3 >/dev/null 2>&1; then
   for pair in "$APK:$APP_PACKAGE:app" "$TEST_APK:$TEST_PACKAGE:test"; do
     file="${pair%%:*}"; rest="${pair#*:}"; pkg="${rest%%:*}"; label="${rest#*:}"
     [ -f "$file" ] || continue
-    badging=$("$AAPT2" dump badging "$file" 2>/dev/null | head -1 || true)
+    badging=$("$AAPT2" dump badging "$file" 2>/dev/null | sed -n '1p' || true)
     name=$(printf '%s' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
     version=$(printf '%s' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
     if [ "$name" = "$pkg" ]; then

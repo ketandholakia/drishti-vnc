@@ -1,11 +1,14 @@
 package com.vittix.drishtivnc
 
+import android.util.Log
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,10 +47,15 @@ class ConnectionFlowUiTest {
         compose.onNodeWithTag("profileHost").performTextInput(host!!)
         compose.onNodeWithTag("profilePort").performTextClearance()
         compose.onNodeWithTag("profilePort").performTextInput(port.toString())
-        compose.onNodeWithTag("saveProfile").performScrollTo().performClick()
+        compose.onNodeWithTag("saveProfile").performClick()
 
+        // The list is lazy and sorted by name, so with other saved profiles the
+        // new row may not be composed until it is scrolled into view.
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("connectionItem-$profileName").fetchSemanticsNodes().isNotEmpty()
+            runCatching {
+                compose.onNodeWithTag("connectionList")
+                    .performScrollToNode(hasTestTag("connectionItem-$profileName"))
+            }.isSuccess
         }
         // The connecting sheet shows an indeterminate progress indicator.
         // Turn off auto-advance so Compose's idle wait does not chase that
@@ -56,12 +64,33 @@ class ConnectionFlowUiTest {
         try {
             compose.onNodeWithTag("connectionItem-$profileName").performClick()
 
+            // The test server is unencrypted and the profile policy prefers
+            // encryption, so the app asks for explicit consent first.
+            waitForTagWithManualClock(compose, "transportConsentContinue", 30_000)
+            compose.onNodeWithTag("transportConsentContinue").performClick()
+            compose.mainClock.advanceTimeBy(100)
+
             // TigerVNC uses VncAuth, so the connecting sheet asks for the password.
             waitForTagWithManualClock(compose, "passwordField", 30_000)
             compose.onNodeWithTag("passwordField").performTextInput(password)
             // Let the text field recompose with the password before clicking.
             compose.mainClock.advanceTimeBy(100)
-            compose.onNodeWithTag("passwordSubmit").performClick()
+            // The keyboard may still be sliding in and moving the sheet, so a tap
+            // can miss the button. Tap again only while it is still enabled; an
+            // accepted tap disables it.
+            var taps = 0
+            compose.waitUntil(10_000) {
+                val pending = compose
+                    .onAllNodes(hasTestTag("passwordSubmit") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+                if (pending) {
+                    runCatching { compose.onNodeWithTag("passwordSubmit").performClick() }
+                    taps++
+                    compose.mainClock.advanceTimeBy(200)
+                }
+                !pending
+            }
+            Log.i("ConnectionFlowUiTest", "password submit taps=$taps")
 
             // Running means the first full frame arrived and the toolbar appeared.
             waitForTagWithManualClock(compose, "sessionToolbar", 30_000)

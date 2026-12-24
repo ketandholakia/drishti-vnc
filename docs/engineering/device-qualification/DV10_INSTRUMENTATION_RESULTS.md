@@ -30,22 +30,26 @@ output is in `raw-*.txt`; totals are in `summary.json`.
 
 Runner: `qualify-emulator: PASS (preflight, install, launch, self-contained tests)`.
 
-## Classes not run in this qualification
+## External-server classes (DV-10-E2, 2026-12-24)
 
-These require a live external VNC/SSH server, special credentials, or
-instrumentation arguments that are not available in the emulator environment.
-They are reported separately and were not marked as passed.
+Not part of the 2026-12-22 run above. Executed in one operator run with
+`bash scripts/live-external-qualification.sh`: 14 passed, 0 failed, 0 skipped,
+13/13 host checks passed. Evidence:
+`build/device-verification/dv10-external-20261224T003655Z/`.
 
-| Class | Tests | Prerequisite | Status |
-| --- | --- | --- | --- |
-| `ClipboardIncomingInstrumentedTest` | 1 | TigerVNC on port 78 with `xclip` | BLOCKED — external VNC server |
-| `ClipboardOutgoingInstrumentedTest` | 1 | TigerVNC server | BLOCKED — external VNC server |
-| `ConnectionFlowUiTest` | 1 | `vncHost`/`vncPort` instrumentation arguments + VNC server | BLOCKED — external VNC server |
-| `PerfInstrumentedTest` | 2 | TigerVNC session endpoint | BLOCKED — external VNC server |
-| `SecretLeakInstrumentedTest` | 1 | Live VNC credentials/server | BLOCKED — external server + credentials |
-| `SecurityInstrumentedTest` | 3 | TLS TigerVNC server and certificate fixtures | BLOCKED — external VNC server |
-| `SshTunnelInstrumentedTest` | 3 | OpenSSH server on port 2222 | BLOCKED — external SSH server |
-| `VncSessionInstrumentedTest` | 2 | `vncHost` instrumentation argument | BLOCKED — external VNC server |
+| Class | Tests | Passed |
+| --- | --- | --- |
+| `ClipboardIncomingInstrumentedTest` | 1 | 1 |
+| `ClipboardOutgoingInstrumentedTest` | 1 | 1 |
+| `ConnectionFlowUiTest` | 1 | 1 |
+| `PerfInstrumentedTest` | 2 | 2 |
+| `SecretLeakInstrumentedTest` | 1 | 1 |
+| `SecurityInstrumentedTest` | 3 | 3 |
+| `SshTunnelInstrumentedTest` | 3 | 3 |
+| `VncSessionInstrumentedTest` | 2 | 2 |
+
+Earlier unsuccessful attempts and the fixes they led to are in
+`DV10_E2_EXIT_REVIEW.md` sections 9-11.
 
 ## Coverage notes
 

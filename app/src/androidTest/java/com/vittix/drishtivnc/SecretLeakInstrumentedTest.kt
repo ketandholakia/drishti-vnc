@@ -40,6 +40,7 @@ class SecretLeakInstrumentedTest {
                 ConnectionProfile(name = "Secret logcat test", host = host!!, port = port),
                 password,
                 saveVnc = false,
+                onUnencryptedTransport = { true },
             )
             assertTrue("connect failed: ${outcome.error}", outcome.running)
             SystemClock.sleep(300)

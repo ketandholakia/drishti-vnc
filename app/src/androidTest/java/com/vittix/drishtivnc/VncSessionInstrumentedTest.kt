@@ -132,7 +132,13 @@ class VncSessionInstrumentedTest {
 
     private fun newSession(): VncSession {
         val chars = password.toCharArray()
-        return VncSession(VncConfig(requireNotNull(host), port), { chars })
+        // The test server is unencrypted; without a consent handler the session
+        // fails closed before authenticating.
+        return VncSession(
+            VncConfig(requireNotNull(host), port),
+            { chars },
+            unencryptedTransportConsent = { true },
+        )
     }
 
     private fun requireServer() {

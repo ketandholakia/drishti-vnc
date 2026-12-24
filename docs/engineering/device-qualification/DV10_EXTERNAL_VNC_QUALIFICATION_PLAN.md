@@ -1,12 +1,14 @@
 # DV-10 — External VNC / SSH Qualification Plan
 
-Date: 2026-12-22 (UTC)
-Status: **PLANNED — NOT EXECUTED**
+Date: 2026-12-22 (UTC); reviewed in DV-10-E1 and tooling implemented in DV-10-E2 on 2026-12-23 (UTC)
+Status: **DV-10-E2 TOOLING IMPLEMENTED — LIVE EXECUTION NOT EXECUTED (DEFERRED TO OPERATOR)**
 
-Eight instrumentation classes (15 tests) could not run in the emulator
+Eight instrumentation classes (14 tests) could not run in the emulator
 qualification because they need live external VNC/SSH servers, credentials or
 instrumentation arguments. This plan defines how to run them without touching
-physical devices, user data or the host network beyond loopback.
+physical devices, user data or the host network beyond loopback. (The earlier
+"15 tests" wording was an arithmetic error; source and the table below define
+14 test methods. See `DV10_E1_EXTERNAL_TEST_MATRIX.md`.)
 
 ## 1. Prerequisites (host side)
 
@@ -38,7 +40,11 @@ physical devices, user data or the host network beyond loopback.
 | 5977 | TigerVNC :77 | X509Vnc (cert B) | cert-swap / changed pin |
 | 5978 | TigerVNC :78 | None | clipboard round trip with `xclip` |
 
-From the emulator the host loopback is `10.0.2.2`.
+From the emulator the host loopback is `10.0.2.2` on a same-host Linux CI
+runner. For the local WSL2 + Windows emulator topology this assumption must be
+validated: see `DV10_E1_NETWORK_TOPOLOGY.md` for the preferred loopback +
+`adb reverse` path; do not rely on `10.0.2.2` reaching WSL2 loopback without
+validation.
 
 `scripts/start-ssh-servers.sh` starts two throwaway OpenSSH daemons on the
 host: `:2222` (host key A, password + Ed25519 key users, TCP forwarding
@@ -49,9 +55,13 @@ in this qualification.
 
 ## 3. Blocked classes and required arguments
 
-Run each class through `scripts/qualify-instrumentation.py` with the same
-`adb`, serial and output directory conventions used for the emulator run.
-Arguments below are the instrumentation `-e` keys read by each class.
+Run each class through `scripts/qualify-instrumentation.py` (or the WSL-safe
+orchestrator `scripts/run-external-qualification.sh`, which invokes it) with
+explicit `ADB_BIN`/`ANDROID_SERIAL`. In the local WSL2 + Windows emulator
+topology the runner passes `vncHost=127.0.0.1` and `sshHost=127.0.0.1` with
+validated per-port `adb reverse` mappings; the `10.0.2.2` values shown in some
+older CI notes apply only to same-host Linux CI. Arguments below are the
+instrumentation `-e` keys read by each class.
 
 | # | Class | Tests | Server / args | Expected outcome |
 | --- | --- | --- | --- | --- |
@@ -95,10 +105,76 @@ Arguments below are the instrumentation `-e` keys read by each class.
 
 ## 6. Exit criteria for external qualification
 
-- All 15 blocked tests executed with a recorded exit code; pass/fail honest
-  and non-zero exit on failure.
+- All 14 blocked tests executed with a recorded exit code; pass/fail honest
+  and non-zero exit on failure; skipped required tests are not counted as
+  passes.
 - Fixture servers stopped and host state restored.
 - Matrix rows previously marked `BLOCKED` updated with evidence or an
   explicit failure.
 - Remaining manual checklist items (M1–M41) and physical-device items stay
   separately tracked; this plan does not claim them.
+
+## 7. DV-10-E2 tooling and operator runbook (qualified 2026-12-24)
+
+Implemented and mocked-verified tooling:
+
+- `scripts/start-vnc-servers.sh` / `scripts/stop-vnc-servers.sh`: private
+  `0700` state, `0600` password/key/log files, `-passwdfile` (no VNC password
+  argv), explicit `-interface 127.0.0.1`/`-listen 127.0.0.1`, loopback
+  assertions, tracked PID/PGID/start-time/cmdline metadata, bounded readiness,
+  failure trap cleanup, verified idempotent stop.
+- `scripts/start-ssh-servers.sh` / `scripts/stop-ssh-servers.sh`: loopback
+  `ListenAddress 127.0.0.1`, encrypted client key via forced askpass helper
+  and private `0600` secret file (no `ssh-keygen -N` argv), account prechecks,
+  immediate daemon recording, bounded readiness, port `5999` closed assertion,
+  cleanup only of accounts/PIDs/`/run/sshd` created by this run.
+- `scripts/lib/adb.sh`: serial-scoped `reverse --list`/conflict
+  check/add/verify/remove-recorded helpers, rejection of `--remove-all` and
+  changed mappings, guarded Windows-path `push` restricted to
+  `/data/local/tmp/<file>`, and the narrow operator-approved exact-path
+  cleanup helper for `/data/local/tmp/dvnc_ed25519` while preserving the
+  generic shell `rm` guard.
+- `scripts/qualify-instrumentation.py`: `--arg`, `--arg-env`,
+  `--expect-class`, `--redact-env`, fresh output directory, local-network
+  permission restore, skip/incomplete/crashed/failed/blocked non-qualification,
+  private `0600` artifacts, and destructive-argument refusal.
+- `scripts/run-external-qualification.sh`: validates all ten WSL fixture
+  listeners, Windows `127.0.0.1` forwarding banners, pre-existing reverse
+  mappings, and device-side reachability before any test; runs the 8 classes /
+  14 methods with per-class fresh evidence; performs clipboard/keylog/perf/
+  secret host checks; always removes only recorded reverse mappings and the
+  pushed key in an `EXIT`/`INT`/`TERM` trap; scans evidence for raw secrets.
+- `scripts/verify-teardown-external.sh`: read-only verification of WSL and
+  Windows fixture ports, displays/locks, state directories, known fixture
+  process command lines (including clipboard helpers), accounts, optional
+  `/run/sshd`, reverse snapshot restoration, pushed-key absence, and evidence
+  secret scan.
+
+### Operator prerequisite: no system sshd
+
+`start-ssh-servers.sh` refuses to run while a system sshd is running, active or
+enabled, and preflight reports this as BLOCKED. Installing `openssh-server`
+enables `ssh.socket` automatically. If SSH into this WSL host is not needed:
+
+```bash
+sudo systemctl disable --now ssh.socket
+```
+
+### Operator execution command (interactive WSL bash from repository root)
+
+The script generates fresh random throwaway credentials unless
+`VNC_PASSWORD`, `SSH_PASSWORD` and `SSH_KEY_PASSPHRASE` are already exported.
+Never supply production credentials.
+
+```bash
+bash scripts/live-external-qualification.sh
+```
+
+On exit, the trap always runs the stop scripts for any started fixture steps
+and `scripts/verify-teardown-external.sh` (checking accounts `dvncpw`/`dvnckey`,
+`/run/sshd` when it was absent before the run, fixture processes, WSL/Windows
+ports, displays/locks, state directories, reverse snapshot, pushed-key
+absence, and raw-secret scan). A cleanup or teardown verification failure
+forces a non-zero exit even if tests passed. If sudo blocks or refuses
+interactively, stop and rerun the printed sub-command after resolving sudo;
+never grant passwordless sudo or weaken the preflight contract.
