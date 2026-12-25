@@ -223,6 +223,18 @@ jobs:
       - name: Start TigerVNC (VncAuth, None, perf, X509/TLS, clipboard) and x11vnc
         run: scripts/start-vnc-servers.sh
 
+      # The runner image enables its own SSH service. start-ssh-servers.sh
+      # refuses to run next to one, so turn it off on this throwaway machine.
+      - name: Turn off the runner's own SSH service
+        run: |
+          set -euo pipefail
+          sudo systemctl disable --now ssh.socket ssh.service
+          . scripts/lib/fixture-common.sh
+          if fixture_system_sshd_conflicts; then
+            echo "::error::a system SSH service is still on"
+            exit 1
+          fi
+
       - name: Start OpenSSH test servers (password and Ed25519 key users)
         run: bash scripts/start-ssh-servers.sh
 
