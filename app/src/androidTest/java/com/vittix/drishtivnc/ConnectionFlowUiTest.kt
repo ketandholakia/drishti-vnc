@@ -127,13 +127,13 @@ class ConnectionFlowUiTest {
         compose.onNodeWithTag("imeField").performTextInput("z")
         compose.waitForIdle()
 
-        // The scroll toggle is in the same floating toolbar.
-        compose.onNodeWithTag("scrollButton").performClick()
+        // The scroll toggle is in the toolbar, or in its menu on a narrow screen.
+        tapScrollButton()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag("scrollStrip").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("scrollDown").assertIsDisplayed()
-        compose.onNodeWithTag("scrollButton").performClick()
+        tapScrollButton()
 
         // Give the native thread a moment to flush the queued keys.
         Thread.sleep(500)
@@ -153,5 +153,13 @@ class ConnectionFlowUiTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("addProfile").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun tapScrollButton() {
+        if (compose.onAllNodesWithTag("scrollButton").fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("moreButton").performClick()
+        }
+        compose.onNodeWithTag("scrollButton").performClick()
+        compose.waitForIdle()
     }
 }

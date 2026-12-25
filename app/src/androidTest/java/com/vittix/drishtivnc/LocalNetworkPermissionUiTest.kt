@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import com.vittix.drishtivnc.data.ConnectionProfile
@@ -116,7 +117,16 @@ class LocalNetworkPermissionUiTest {
     private fun findDenyButton(device: UiDevice): UiObject2? {
         val candidates = device.findObjects(By.res(PATTERN_DENY_RESOURCE)) +
             device.findObjects(By.text(DENY_TEXT))
-        return candidates.firstOrNull { it.isEnabled } ?: candidates.firstOrNull()
+        // A button that goes stale between being found and being read belongs
+        // to a dialog that has just closed, so it no longer counts.
+        val live = candidates.mapNotNull { button ->
+            try {
+                button to button.isEnabled
+            } catch (_: StaleObjectException) {
+                null
+            }
+        }
+        return (live.firstOrNull { (_, enabled) -> enabled } ?: live.firstOrNull())?.first
     }
 
     /**
@@ -131,7 +141,11 @@ class LocalNetworkPermissionUiTest {
         val deadline = SystemClock.uptimeMillis() + 5_000
         while (SystemClock.uptimeMillis() < deadline) {
             if (candidate != null) {
-                candidate.click()
+                try {
+                    candidate.click()
+                } catch (_: StaleObjectException) {
+                    // Closed or redrawn since it was found; look again below.
+                }
                 val settleUntil = SystemClock.uptimeMillis() + 500
                 while (SystemClock.uptimeMillis() < settleUntil) {
                     if (findDenyButton(device) == null) return true
